@@ -770,8 +770,17 @@ internal sealed class ClashFocusHandler(
 
     private static void CollectElements(Document document, ClashIssue issue, (string ModelName, string ModelPath, string? CentralPath) project, CollectedClashElements state)
     {
-        AddElement(issue.FirstElement, itemNumber: 1);
-        AddElement(issue.SecondElement, itemNumber: 2);
+        // Resolve the local anchor before converting a linked type's report point.
+        if (issue.FirstElement?.MatchesProject(project.ModelName, project.ModelPath, project.CentralPath) != true)
+        {
+            AddElement(issue.SecondElement, itemNumber: 2);
+            AddElement(issue.FirstElement, itemNumber: 1);
+        }
+        else
+        {
+            AddElement(issue.FirstElement, itemNumber: 1);
+            AddElement(issue.SecondElement, itemNumber: 2);
+        }
 
         void AddElement(ClashElement? item, int itemNumber)
         {
@@ -812,6 +821,9 @@ internal sealed class ClashFocusHandler(
 
             bool linkLoaded = false;
             var candidates = new List<LinkedClashElement>();
+            var instances = new List<(LinkedClashElement Element, Box3D Box)>();
+            Box3D? point = null;
+            double tolerance = UnitManager.MmToFoot(50);
             var misses = new List<string>();
             foreach (LoadedLink link in matchedLinks)
             {
@@ -819,7 +831,15 @@ internal sealed class ClashFocusHandler(
                 state.MatchedLinkInstances.Add(link.Instance);
 
                 Element? linked = id.ToElementOrDefault(link.Document);
-                if (linked is not null and not RevitLinkInstance and not ElementType)
+                if (linked is FamilySymbol symbol && state.LocalElements.Count == 1
+                    && ClashGeometryExtractor.TryGetHostBox(state.LocalElements[0]) is { } anchor
+                    && ToInternalPoint(document, issue.PointMeters, anchor) is { } target)
+                {
+                    point = target;
+                    CollectNearbyInstances(link, symbol, target, tolerance, instances);
+                    misses.Add($"{link.ModelPath} -> no unique instance near clash point");
+                }
+                else if (linked is not null and not RevitLinkInstance and not ElementType)
                 {
                     candidates.Add(new LinkedClashElement(link.Instance, linked, link.Transform));
                 }
@@ -829,6 +849,17 @@ internal sealed class ClashFocusHandler(
                 }
             }
 
+            if (candidates.Count == 0 && point is { } location)
+            {
+                int index = ClashSectionBoxMath.PickUniqueInstance(location, instances.Select(x => x.Box).ToArray(), tolerance);
+                if (index >= 0)
+                {
+                    LinkedClashElement match = instances[index].Element;
+                    candidates.Add(match);
+                    _logger.LogInformation("Clash {Clash}: linked type {TypeId} resolved to instance {InstanceId} in link {LinkId}",
+                        issue.Name, item.Id, ElementIdHelper.GetRaw(match.Element.Id), ElementIdHelper.GetRaw(match.Instance.Id));
+                }
+            }
             if (candidates.Count > 0)
             {
                 state.LinkedGroups.Add(candidates);
@@ -851,6 +882,26 @@ internal sealed class ClashFocusHandler(
                 {
                     state.MissingLinks.Add(item);
                 }
+            }
+        }
+    }
+
+    private static void CollectNearbyInstances(LoadedLink link, FamilySymbol symbol, Box3D point, double tolerance,
+        List<(LinkedClashElement Element, Box3D Box)> matches)
+    {
+        using Transform inverse = link.Transform.Inverse;
+        var hostPoint = new XYZ(point.MinX, point.MinY, point.MinZ);
+        XYZ center = inverse.OfPoint(hostPoint);
+        var offset = new XYZ(tolerance, tolerance, tolerance);
+        using var outline = new Outline(center - offset, center + offset);
+        using var nearby = new BoundingBoxIntersectsFilter(outline);
+        using var ofType = new FamilyInstanceFilter(link.Document, symbol.Id);
+        using var collector = new FilteredElementCollector(link.Document);
+        foreach (Element instance in collector.WherePasses(nearby).WherePasses(ofType))
+        {
+            if (ClashGeometryExtractor.TryGetHostBox(instance, link.Transform) is { } box)
+            {
+                matches.Add((new LinkedClashElement(link.Instance, instance, link.Transform), box));
             }
         }
     }

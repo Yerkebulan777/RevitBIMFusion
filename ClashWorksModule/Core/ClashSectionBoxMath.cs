@@ -128,6 +128,32 @@ internal readonly record struct Box3D(double MinX, double MinY, double MinZ, dou
 
 internal static class ClashSectionBoxMath
 {
+    // A type ID can represent many floors or several placements of the same link.
+    public static int PickUniqueInstance(Box3D point, IReadOnlyList<Box3D> boxes, double tolerance)
+    {
+        int best = -1;
+        double nearest = double.PositiveInfinity;
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            double distance = Math.Sqrt(point.SquaredDistanceTo(boxes[i]));
+            if (distance > tolerance)
+            {
+                continue;
+            }
+
+            if (Math.Abs(distance - nearest) < 1e-6)
+            {
+                best = -1;
+            }
+            else if (distance < nearest)
+            {
+                nearest = distance;
+                best = i;
+            }
+        }
+        return best;
+    }
+
     public static Box3D ComputeFocusBox(Box3D primaryBox, Box3D? secondaryBox, Box3D? solidIntersectionBox, double margin, double maxClearanceGap)
     {
         if (solidIntersectionBox is { } exact)
