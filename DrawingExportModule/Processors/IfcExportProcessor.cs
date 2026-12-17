@@ -1,13 +1,13 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using CommonUtils.FileSystem;
 using DrawingExportModule.Core;
+using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
 namespace DrawingExportModule.Processors;
 
-public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IExportProcessor
+public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger, NwcViewService viewService) : IExportProcessor
 {
     public ExportType Type => ExportType.Ifc;
 
@@ -15,25 +15,23 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger) : IEx
     {
         logger.LogInformation("Starting IFC export for {FileName}", request.RevitFileName);
 
-        string outputPath = request.OutputFilePath!;
-
-        var options = new IFCExportOptions
+        Document doc = uidoc.Document;
+        return viewService.Export3D(doc, request, "IFC", "IFC", logger, (view, folder, fileName) =>
         {
-            FileVersion = IFCVersion.IFC2x3,
-            ExportBaseQuantities = false,
-            WallAndColumnSplitting = false,
-        };
+            var options = new IFCExportOptions
+            {
+                FileVersion = IFCVersion.IFC2x3,
+                ExportBaseQuantities = false,
+                WallAndColumnSplitting = false,
+                FilterViewId = view.Id
+            };
 
-        bool succeeded = StagedExport.Run(outputPath, logger, (exportDir, fileName) =>
-        {
-            if (!TransactionHelper.CreateTransaction(uidoc.Document, "IFC export", () => { _ = uidoc.Document.Export(exportDir, fileName, options); }, logger))
+            options.AddOption("SitePlacement", "Shared"); // same coordinates as the NWC export
+            viewService.HideElementsByName(doc, view);
+            if (!TransactionHelper.CreateTransaction(doc, "IFC export", () => { _ = doc.Export(folder, fileName, options); }, logger))
             {
                 throw new InvalidOperationException("IFC export transaction did not complete");
             }
         });
-
-        return succeeded
-            ? ExportResult.Success(outputPath)
-            : ExportResult.Failure($"IFC file was not created at {outputPath}.");
     }
 }

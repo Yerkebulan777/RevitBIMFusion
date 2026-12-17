@@ -81,9 +81,9 @@ public sealed class NwcViewService(ILogger Logger)
 
         try
         {
-            if (!TransactionHelper.CreateTransaction(doc, "Clean up NWC export view", () => { _ = doc.Delete(view.Id); }, logger: null))
+            if (!TransactionHelper.CreateTransaction(doc, "Clean up 3D export view", () => { _ = doc.Delete(view.Id); }, logger: null))
             {
-                throw new InvalidOperationException("Clean up NWC export view transaction did not complete");
+                throw new InvalidOperationException("Clean up 3D export view transaction did not complete");
             }
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
@@ -131,7 +131,7 @@ public sealed class NwcViewService(ILogger Logger)
                 return;
             }
 
-            bool configured = TransactionHelper.CreateTransaction(doc, "Configure 3D view for NWC export", () =>
+            bool configured = TransactionHelper.CreateTransaction(doc, "Configure 3D view for export", () =>
             {
                 if (changeDetailLevel)
                 {
@@ -164,16 +164,16 @@ public sealed class NwcViewService(ILogger Logger)
 
     private void SetServiceViewSectionBox(Document doc, View3D view, bool active)
     {
-        if (!TransactionHelper.CreateTransaction(doc, "Set section box on the NWC service view", () =>
+        if (!TransactionHelper.CreateTransaction(doc, "Set section box on the 3D service view", () =>
             {
                 view.IsSectionBoxActive = active;
             }, Logger))
         {
-            throw new InvalidOperationException($"Cannot set section box on the NWC service view to {active}.");
+            throw new InvalidOperationException($"Cannot set section box on the 3D service view to {active}.");
         }
     }
 
-    private void HideElementsByName(Document doc, View3D view)
+    internal void HideElementsByName(Document doc, View3D view)
     {
         try
         {
@@ -191,15 +191,15 @@ public sealed class NwcViewService(ILogger Logger)
                 return;
             }
 
-            if (TransactionHelper.CreateTransaction(doc, "Hide elements by name for NWC export",
+            if (TransactionHelper.CreateTransaction(doc, "Hide elements by name for 3D export",
                 () => view.HideElements(elementsToHide), Logger))
             {
-                Logger.LogDebug("Hidden by name in NWC export view {ViewId}: {Count}", view.Id, elementsToHide.Count);
+                Logger.LogDebug("Hidden by name in 3D export view {ViewId}: {Count}", view.Id, elementsToHide.Count);
             }
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
-            Logger.LogWarning(ex, "Failed to hide elements by name in NWC export view {ViewId}", view.Id);
+            Logger.LogWarning(ex, "Failed to hide elements by name in 3D export view {ViewId}", view.Id);
         }
     }
 }

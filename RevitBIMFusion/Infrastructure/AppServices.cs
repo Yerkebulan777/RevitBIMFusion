@@ -31,7 +31,7 @@ public static class AppServices
 
         var nwcViewService = new NwcViewService(LoggerFactory.CreateLogger<NwcViewService>());
 
-        var ifcProcessor = new IfcExportProcessor(LoggerFactory.CreateLogger<IfcExportProcessor>());
+        var ifcProcessor = new IfcExportProcessor(LoggerFactory.CreateLogger<IfcExportProcessor>(), nwcViewService);
 
         var paperSizeManager = new PaperSizeManager(LoggerFactory.CreateLogger<PaperSizeManager>());
 
