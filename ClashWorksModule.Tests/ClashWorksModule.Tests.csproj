@@ -35,7 +35,6 @@
         <Compile Include="..\ClashWorksModule\Core\ClashLog.cs" Link="ClashWorksModule\Core\ClashLog.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashMessageSeverity.cs" Link="ClashWorksModule\Core\ClashMessageSeverity.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashOpeningDecision.cs" Link="ClashWorksModule\Core\ClashOpeningDecision.cs" />
-        <Compile Include="..\ClashWorksModule\Core\ClashOpeningLegacyTasks.cs" Link="ClashWorksModule\Core\ClashOpeningLegacyTasks.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashOpeningPartAtom.cs" Link="ClashWorksModule\Core\ClashOpeningPartAtom.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashOpeningPresentation.cs" Link="ClashWorksModule\Core\ClashOpeningPresentation.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashOpeningSettings.cs" Link="ClashWorksModule\Core\ClashOpeningSettings.cs" />

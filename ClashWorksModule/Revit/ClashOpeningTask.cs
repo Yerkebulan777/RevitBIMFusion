@@ -87,8 +87,7 @@ internal static class ClashOpeningTask
         Candidate? Match,
         ClashOpeningDecision.Resolution Resolution,
         SymbolChoice Symbols,
-        HostedOpeningFamily? OpeningFamily,
-        FamilyInstance? LegacyTask);
+        HostedOpeningFamily? OpeningFamily);
 
     private sealed record OpeningPlan(
         ClashOpeningElement Host,
@@ -107,7 +106,6 @@ internal static class ClashOpeningTask
         Element? ExistingElement,
         string? HostBoundsWarning,
         HostedOpeningFamily? OpeningFamily,
-        FamilyInstance? LegacyTask,
         string Clash) : IDisposable
     {
         public void Dispose() => Frame.Dispose();
@@ -290,7 +288,6 @@ internal static class ClashOpeningTask
                 decision.Match?.Element,
                 warning,
                 decision.OpeningFamily,
-                decision.LegacyTask,
                 scope.Clash);
         }
         catch
@@ -445,14 +442,8 @@ internal static class ClashOpeningTask
         (Candidate? match, ClashOpeningDecision.Resolution resolution) =
             ClashOpeningDecision.Plan(requirements, ClashOpeningSearch.FindCandidates(query), CheckTaskTypeAndLevel);
 
-        // A task of a removed GloryHole family still occupies the spot: the current families cannot update or merge it,
-        // so execution deletes it and places the bundled task anew.
-        FamilyInstance? legacy = scope.Mode == ClashOpeningMode.Task && resolution.Action == ClashOpeningActionKind.Create
-            ? ClashOpeningSearch.FindNearbyLegacyTask(query)
-            : null;
-
         HostedOpeningFamily? openingFamily = ResolveOpeningFamily(scope, match);
-        return new PlanDecision(match, resolution, symbols, openingFamily, legacy);
+        return new PlanDecision(match, resolution, symbols, openingFamily);
 
         bool CheckTaskTypeAndLevel(Candidate? candidate) =>
             scope.Mode == ClashOpeningMode.Task && candidate?.Element is FamilyInstance task
@@ -499,11 +490,7 @@ internal static class ClashOpeningTask
             plan.Level.Name,
             clearanceMm,
             existingId,
-            string.Join(" · ", new[]
-            {
-                plan.HostBoundsWarning,
-                plan.LegacyTask is { } legacy ? $"заменит старое ID {ElementIdHelper.GetRaw(legacy.Id)}" : null,
-            }.Where(text => !string.IsNullOrWhiteSpace(text))));
+            plan.HostBoundsWarning);
 
         OverlaySegment[] segments = displayAction == ClashOpeningActionKind.AlreadyCurrent
             ? []
@@ -542,13 +529,6 @@ internal static class ClashOpeningTask
 
         ElementId id = RunTransaction(document, transactionName, "Проверьте семейство и доступ на запись.", () =>
         {
-            if (plan.LegacyTask is { } legacy)
-            {
-                _ = document.Delete(legacy.Id);
-                _logger.LogInformation("Clash {Clash}: legacy task {Id} ({Family}) deleted before placing the new one",
-                    plan.Clash, ElementIdHelper.GetRaw(legacy.Id), legacy.Symbol.FamilyName);
-            }
-
             // The family is loaded in this transaction, so a rejected task rolls the load back too.
             // Its type was chosen by name, before the family was in the model.
             FamilySymbol symbol = LoadBundledTaskSymbol(document, plan.Symbols.SelectedName);
