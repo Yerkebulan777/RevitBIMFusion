@@ -21,8 +21,6 @@ public sealed record ExportRequest
 
     internal const string DwgSearchPattern = "*.dwg";
 
-    internal string DwgCompleteMarkerPath => Path.Combine(ExportDirectoryPath, ".rbf-dwg-export-complete");
-
     public string? OutputFilePath
     {
         get
@@ -85,41 +83,5 @@ public sealed record ExportRequest
     {
         string path = FilePathHelper.GetCentralModelPath(doc);
         return FromRevitPath(path, exportType, doc.Application.Username) with { StandardPrinterOnly = true };
-    }
-
-    public bool IsFreshOutputAvailable(string revitFilePath, out string outputPath)
-    {
-        outputPath = string.Empty;
-        TimeSpan maxAge = TimeSpan.FromDays(30);
-
-        if (ExportType == ExportType.Dwg)
-        {
-            string directory = ExportDirectoryPath;
-            if (!OutputFreshness.IsFreshWithManifest(revitFilePath, DwgCompleteMarkerPath, directory, DwgSearchPattern, maxAge))
-            {
-                return false;
-            }
-
-            outputPath = directory;
-            return true;
-        }
-
-        string[] extensions = FileOutputExtensions;
-        if (extensions.Length == 0)
-        {
-            return false;
-        }
-
-        foreach (string extension in extensions)
-        {
-            string filePath = Path.Combine(ExportDirectoryPath, $"{RevitFileName}{extension}");
-            if (!OutputFreshness.IsFresh(revitFilePath, filePath, maxAge))
-            {
-                return false;
-            }
-        }
-
-        outputPath = Path.Combine(ExportDirectoryPath, $"{RevitFileName}{extensions[0]}");
-        return true;
     }
 };

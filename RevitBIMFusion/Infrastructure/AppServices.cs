@@ -58,7 +58,7 @@ public static class AppServices
         var documentResaver = new DocumentResaver(LoggerFactory.CreateLogger<DocumentResaver>());
 
         IEnumerable<ExportWorkerCommand> exportCommands = processors.Select(processor =>
-            new ExportWorkerCommand(processor.Type, taskExecutor, LoggerFactory.CreateLogger<ExportWorkerCommand>()));
+            new ExportWorkerCommand(processor.Type, taskExecutor));
         _workerCommands =
         [
             .. exportCommands,

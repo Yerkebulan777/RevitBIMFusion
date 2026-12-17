@@ -43,8 +43,7 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
         string failureMessage;
         try
         {
-            File.Delete(request.DwgCompleteMarkerPath);
-            // Старые DWG (переименованные/удалённые листы) не должны попасть в маркер; не удалился — бросит, экспорт упадёт.
+            // Старые DWG (переименованные/удалённые листы) не должны остаться в итоговой папке; не удалился — бросит, экспорт упадёт.
             foreach (string stale in Directory.GetFiles(exportDir, ExportRequest.DwgSearchPattern))
             {
                 File.Delete(stale);
@@ -54,7 +53,6 @@ public sealed class DwgExportProcessor(ILogger<DwgExportProcessor> logger, Sheet
 
             if (batch.SuccessCount == batch.TotalCount)
             {
-                OutputFreshness.WriteManifest(request.DwgCompleteMarkerPath, exportDir, ExportRequest.DwgSearchPattern);
                 logger.LogInformation("DWG done: {Total}, {Output}", batch.TotalCount, PathNormalizer.SanitizeForLog(exportDir));
                 return ExportResult.Success(exportDir);
             }

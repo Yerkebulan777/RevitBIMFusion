@@ -28,7 +28,6 @@
         <Compile Include="..\CommonUtils\FileSystem\DirectoryLocator.cs" Link="CommonUtils\FileSystem\DirectoryLocator.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileSystem\FileCleaner.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileValidator.cs" Link="CommonUtils\FileSystem\FileValidator.cs" />
-        <Compile Include="..\CommonUtils\FileSystem\OutputFreshness.cs" Link="CommonUtils\FileSystem\OutputFreshness.cs" />
         <Compile Include="..\CommonUtils\FileSystem\StagedExport.cs" Link="CommonUtils\FileSystem\StagedExport.cs" />
         <Compile Include="..\CommonUtils\Helpers\BatchSplitter.cs" Link="CommonUtils\Helpers\BatchSplitter.cs" />
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\Helpers\StringHelper.cs" />
