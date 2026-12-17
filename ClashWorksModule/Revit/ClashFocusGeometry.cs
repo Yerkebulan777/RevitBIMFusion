@@ -9,8 +9,7 @@ namespace ClashWorksModule.Revit;
 /// <summary>An element of a link model involved in the clash: its instance, element and link transform.</summary>
 internal sealed record LinkedClashElement(RevitLinkInstance Instance, Element Element, Transform Transform);
 
-// The phase is the one of the view the clash is shown on: a task matched by geometry must belong to it.
-internal sealed record FocusOpeningContext(Document Document, ClashIssue Issue, ClashOpeningSettings Settings, ElementId? PhaseId);
+internal sealed record FocusOpeningContext(Document Document, ClashIssue Issue, ClashOpeningSettings Settings);
 
 internal sealed record FocusGeometryResult(Box3D FocusBox, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview);
 
@@ -172,7 +171,7 @@ internal static class ClashFocusGeometry
                 intersectionSolids.Any(solid => Math.Abs(solid.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume));
             FocusOpeningContext context = input.OpeningContext;
             return ClashOpeningTask.TryBuildPreview(new OpeningPreviewRequest(
-                context.Document, context.Issue, firstService, secondService, context.Settings, context.PhaseId, preExtracted));
+                context.Document, context.Issue, firstService, secondService, context.Settings, preExtracted));
         }
     }
 

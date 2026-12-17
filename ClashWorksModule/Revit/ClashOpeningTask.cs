@@ -22,20 +22,15 @@ internal sealed record ClashOpeningPreview(
     bool IsError = false,
     bool ResolveOnly = false);
 
-internal sealed record ClashOpeningExecutionResult(
-    bool Succeeded,
-    string Message,
-    ClashOpeningPreview? UpdatedPreview,
-    bool ResolveNow = false);
+internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null);
 
-/// <summary>One clash whose task or opening is previewed. <see cref="PhaseId"/> is the phase of the view the clash is shown on.</summary>
+/// <summary>One clash whose task or opening is previewed.</summary>
 internal sealed record OpeningPreviewRequest(
     Document Document,
     ClashIssue Issue,
     ClashOpeningElement First,
     ClashOpeningElement Second,
     ClashOpeningSettings Settings,
-    ElementId? PhaseId = null,
     PreExtractedClashSolids? PreExtracted = null);
 
 /// <summary>One plan: the clashes it serves and what they need. <paramref name="Clash"/> names the request in the log.</summary>
@@ -44,7 +39,6 @@ internal sealed record OpeningPlanRequest(
     IReadOnlyList<(ClashOpeningElement First, ClashOpeningElement Second)> Pairs,
     ClashOpeningSettings Settings,
     string Clash,
-    ElementId? PhaseId = null,
     PreExtractedClashSolids? PreExtracted = null);
 
 internal static class ClashOpeningTask
@@ -52,7 +46,7 @@ internal static class ClashOpeningTask
     private sealed record ResolvedPair(ClashOpeningElement Host, ClashOpeningElement Source, ClashOpeningServiceKind Kind);
 
     // What every step of one plan works with. The frame belongs to the plan once it is built.
-    private sealed record PlanScope(Document Document, string Clash, ClashOpeningMode Mode, Transform Frame, ElementId? PhaseId, ResolvedPair Primary)
+    private sealed record PlanScope(Document Document, string Clash, ClashOpeningMode Mode, Transform Frame, ResolvedPair Primary)
     {
         public bool IsWall => Primary.Host.Element is Wall;
     }
@@ -155,7 +149,7 @@ internal static class ClashOpeningTask
         try
         {
             var planRequest = new OpeningPlanRequest(
-                request.Document, [(request.First, request.Second)], request.Settings, request.Issue.Name, request.PhaseId, request.PreExtracted);
+                request.Document, [(request.First, request.Second)], request.Settings, request.Issue.Name, request.PreExtracted);
             using OpeningPlan plan = BuildPlan(planRequest);
             return ToPreview(request.Issue, plan);
         }
@@ -195,16 +189,31 @@ internal static class ClashOpeningTask
 
         if (plan.Action == ClashOpeningActionKind.AlreadyCurrent && plan.ExistingElement is { } current)
         {
+            _logger.LogInformation(
+                "Clash {Clash}: opening {Mode} already current: id={Id}, host={HostId}",
+                request.Clash,
+                plan.Mode,
+                ElementIdHelper.GetRaw(current.Id),
+                ElementIdHelper.GetRaw(plan.Host.Element.Id));
             uiDocument.Selection.SetElementIds([current.Id]);
             uiDocument.RefreshActiveView();
             string noun = plan.Mode == ClashOpeningMode.Opening ? "Отверстие" : "Задание";
             ClashOpeningPreview? preview = singleIssue is null ? null : ToPreview(singleIssue, plan);
             // Nothing is placed: the clash is resolved right away.
-            return new ClashOpeningExecutionResult(true, $"{noun} уже актуально (ID {ElementIdHelper.GetRaw(current.Id)}).", preview, ResolveNow: true);
+            return new ClashOpeningExecutionResult(true, $"{noun} уже актуально (ID {ElementIdHelper.GetRaw(current.Id)}).", preview, ResolveNow: true, ElementId: current.Id);
         }
 
         if (resolveOnly)
         {
+            string existingText = plan.ExistingElement is { } existing
+                ? ElementIdHelper.GetRaw(existing.Id).ToString(CultureInfo.InvariantCulture)
+                : "none";
+            _logger.LogWarning(
+                "Clash {Clash}: resolve-only {Mode} aborted because model changed (action={Action}, existing={Existing})",
+                request.Clash,
+                plan.Mode,
+                plan.Action,
+                existingText);
             const string changed = "Модель изменилась — проверьте расчёт и нажмите снова.";
             return new ClashOpeningExecutionResult(false, changed, singleIssue is null ? null : ToPreview(singleIssue, plan));
         }
@@ -219,7 +228,7 @@ internal static class ClashOpeningTask
         ClashOpeningPreview? updatedPreview = singleIssue is null
             ? null
             : ToPreview(singleIssue, plan, ElementIdHelper.GetRaw(id));
-        return new ClashOpeningExecutionResult(true, message, updatedPreview);
+        return new ClashOpeningExecutionResult(true, message, updatedPreview, ElementId: id);
     }
 
     private static OpeningPlan BuildPlan(OpeningPlanRequest request)
@@ -239,7 +248,7 @@ internal static class ClashOpeningTask
         }
 
         Transform frame = ClashOpeningGeometry.CreateFrame(primary.Host, primary.Source);
-        var scope = new PlanScope(request.Document, request.Clash, mode, frame, request.PhaseId, primary);
+        var scope = new PlanScope(request.Document, request.Clash, mode, frame, primary);
         PlanMeasurements? measured = null;
         try
         {
@@ -254,10 +263,12 @@ internal static class ClashOpeningTask
             ClashOpeningDecision.Resolution resolution = decision.Resolution;
 
             string? warning = ClashOpeningGeometry.CheckHostBoundsWarning(measured.HostBox, resolution.Sized);
+            string levelText = FormattableString.Invariant($"{level.Name} ({UnitManager.FootToWholeMm(level.ProjectElevation):0} mm)");
             // One line per plan, preview included: it answers why the button offers what it does.
             _logger.LogInformation(
-                "Clash {Clash}: opening plan: mode={Mode}, pairs={Pairs}, phase={Phase}, required={Required}, existing={Existing}, action={Action}, sized={Sized} (mm)",
-                scope.Clash, mode, pairs.Count, DescribePhase(request.PhaseId),
+                "Clash {Clash}: opening plan: mode={Mode}, host={HostId}, source={SourceId}, pairs={Pairs}, level={Level}, required={Required}, existing={Existing}, action={Action}, sized={Sized} (mm)",
+                scope.Clash, mode, ElementIdHelper.GetRaw(primary.Host.Element.Id), ElementIdHelper.GetRaw(primary.Source.Element.Id),
+                pairs.Count, levelText,
                 ClashGeometryBounds.DescribeMm(measured.Required), ClashOpeningSearch.Describe(decision.Match),
                 resolution.Action, ClashGeometryBounds.DescribeMm(resolution.Sized));
             return new OpeningPlan(
@@ -289,9 +300,6 @@ internal static class ClashOpeningTask
             measured?.ExtractedHost?.Dispose();
         }
     }
-
-    private static string DescribePhase(ElementId? phaseId) =>
-        phaseId is { } phase ? ElementIdHelper.GetRaw(phase).ToString(CultureInfo.InvariantCulture) : "-";
 
     private static List<ResolvedPair> ResolvePairs(IReadOnlyList<(ClashOpeningElement First, ClashOpeningElement Second)> pairs)
     {
@@ -401,7 +409,7 @@ internal static class ClashOpeningTask
         double mergeGap = UnitManager.MmToFoot(settings.MergeGapMm);
         var query = new ExistingTargetQuery(
             scope.Clash, scope.Document, scope.Primary.Host, scope.Mode, taskFamily, measured.PairKeys, scope.Frame, measured.Depth,
-            measured.Required, mergeGap, scope.PhaseId);
+            measured.Required, mergeGap);
         var sizing = new ClashOpeningDecision.Sizing(
             level.ProjectElevation, UnitManager.MmToFoot(settings.SizeStepMm), ElevationStep(scope, settings), scope.IsWall);
         var requirements = new ClashOpeningDecision.Requirements(
@@ -536,8 +544,11 @@ internal static class ClashOpeningTask
             return task.Id;
         });
 
-        _logger.LogInformation("Clash {Clash}: opening task {Action} succeeded: id={Id}, family={Family}, pairs={PairCount}",
-            plan.Clash, plan.Action, ElementIdHelper.GetRaw(id), TaskFamilyName, plan.PairKeys.Length);
+        Element? placedTask = id.ToElementOrDefault(document);
+        string workset = placedTask is null ? "-" : ClashOpeningHostedFamily.DescribeWorkset(document, placedTask);
+        _logger.LogInformation(
+            "Clash {Clash}: opening task {Action} succeeded: id={Id}, family={Family}, pairs={PairCount}, workset={Workset}",
+            plan.Clash, plan.Action, ElementIdHelper.GetRaw(id), TaskFamilyName, plan.PairKeys.Length, workset);
         return (id, Outcome(plan, id));
     }
 
@@ -577,6 +588,7 @@ internal static class ClashOpeningTask
 
         ElementId id = RunTransaction(document, transactionName, "Проверьте геометрию конструкции.", () =>
         {
+            double hostVolumeBefore = MeasureElementSolidVolume(plan.Host.Element);
             Element created;
             if (plan.OpeningFamily is { } family)
             {
@@ -594,10 +606,8 @@ internal static class ClashOpeningTask
                 created = CreateOpeningElement(document, plan);
             }
             document.Regenerate();
-            if (created is FamilyInstance placed)
-            {
-                ClashOpeningHostedFamily.LogState(placed);
-            }
+            double hostVolumeAfter = MeasureElementSolidVolume(plan.Host.Element);
+            ClashOpeningHostedFamily.LogState(created, plan.Host.Element, plan.Action, hostVolumeBefore, hostVolumeAfter);
 
             using Transform toOpening = plan.Frame.Inverse;
             Box3D? actualBox = ClashOpeningSearch.ReadExistingOpeningBox(created, plan.Frame, toOpening, plan.Depth, plan.IsWall);
@@ -676,10 +686,20 @@ internal static class ClashOpeningTask
         if (transaction.Commit() != TransactionStatus.Committed)
         {
             string reason = failures.Reason is { } text ? text : defaultFailureReason;
+            string errorDetails = failures.Errors.Count > 0 ? $"; errors=[{string.Join("; ", failures.Errors)}]" : "";
+            string warningDetails = failures.Warnings.Count > 0 ? $"; warnings=[{string.Join("; ", failures.Warnings)}]" : "";
             throw new ClashOpeningException($"Операция отменена. {reason}")
             {
-                Details = $"transaction \"{transactionName}\" rolled back"
+                Details = $"transaction \"{transactionName}\" rolled back{errorDetails}{warningDetails}"
             };
+        }
+        if (failures.Warnings.Count > 0)
+        {
+            _logger.LogWarning(
+                "Transaction \"{Transaction}\" committed with {Count} Revit warning(s): {Warnings}",
+                transactionName,
+                failures.Warnings.Count,
+                string.Join("; ", failures.Warnings));
         }
         return id;
     }
@@ -901,24 +921,43 @@ internal static class ClashOpeningTask
         return string.Format(CultureInfo.InvariantCulture, "{0:0.#} × {1:0.#} × {2:0.#} мм", widthMm, heightMm, thicknessMm);
     }
 
+    private static double MeasureElementSolidVolume(Element element)
+    {
+        try
+        {
+            using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element);
+            return geometry.Solids.Sum(solid => Math.Abs(solid.Volume));
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException)
+        {
+            return 0;
+        }
+    }
+
     private sealed class RollBackTaskFailures : IFailuresPreprocessor
     {
-        public string? Reason { get; private set; }
+        public List<string> Errors { get; } = [];
+        public List<string> Warnings { get; } = [];
+        public string? Reason => Errors.Count > 0 ? Errors[0] : null;
 
         public FailureProcessingResult PreprocessFailures(FailuresAccessor failures)
         {
             foreach (FailureMessageAccessor message in failures.GetFailureMessages())
             {
                 FailureDefinitionId id = message.GetFailureDefinitionId();
-                if (message.GetSeverity() >= FailureSeverity.Error
+                FailureSeverity severity = message.GetSeverity();
+                if (severity >= FailureSeverity.Error
                     || id == BuiltInFailures.OverlapFailures.DuplicateInstances
                     || id == BuiltInFailures.PerformanceFailures.DuplicateInstances)
                 {
-                    Reason = message.GetDescriptionText();
-                    return FailureProcessingResult.ProceedWithRollBack;
+                    Errors.Add(message.GetDescriptionText());
+                }
+                else if (severity == FailureSeverity.Warning)
+                {
+                    Warnings.Add(message.GetDescriptionText());
                 }
             }
-            return FailureProcessingResult.Continue;
+            return Errors.Count > 0 ? FailureProcessingResult.ProceedWithRollBack : FailureProcessingResult.Continue;
         }
     }
 }

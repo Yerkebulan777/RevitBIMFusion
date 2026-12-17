@@ -473,7 +473,7 @@ internal sealed class ClashFocusHandler(
                 // Looked up by name every time: a remembered id outlives an undo and follows a view the user renamed.
                 (View3D target, string? viewOrigin) = ClashReviewView.GetOrCreate(document);
                 // The opening preview is computed before the review view is activated.
-                var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, ViewHelper.GetPhaseId(target));
+                var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings);
                 var geometryInput = new FocusGeometryInput(
                     issue.Name, collected.LocalElements, linkedElements, localBounds, clashPoint, plan.Mode, openingContext);
                 FocusGeometryResult geometry = ClashFocusGeometry.ComputeFocusGeometry(geometryInput);
@@ -609,8 +609,8 @@ internal sealed class ClashFocusHandler(
             return new ClashHandlerUpdate(null, null, true);
         }
 
-        // The solids the pair search resolved are measured afresh; the phase is the one of the view the clash is shown on.
-        var previewRequest = new OpeningPreviewRequest(document, request.Issue, pair.First, pair.Second, request.OpeningSettings, ReviewPhaseId(document));
+        // The solids the pair search resolved are measured afresh.
+        var previewRequest = new OpeningPreviewRequest(document, request.Issue, pair.First, pair.Second, request.OpeningSettings);
         ClashOpeningPreview? preview = ClashOpeningTask.TryBuildPreview(previewRequest);
         if (_lastFocusedDocument is not null && _lastFocusedDocument.Equals(document)
             && _lastFocusedViewId is { } viewId && ReferenceEquals(_lastFocusedIssue, request.Issue))
@@ -634,6 +634,7 @@ internal sealed class ClashFocusHandler(
         Document document = uiDocument.Document;
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
+            _logger.LogWarning("ClashWorks opening execute skipped: document {Model} is read-only or a family", document.Title);
             return new ClashHandlerUpdate("Модель доступна только для чтения.", null, false);
         }
 
@@ -644,6 +645,7 @@ internal sealed class ClashFocusHandler(
             collected.ClearIssueResults();
             if (TryResolveIssuePair(document, issue, collected, out string error) is not { } pair)
             {
+                _logger.LogWarning("Clash {Clash}: opening execute rejected: {Reason}", issue.Name, error);
                 return new ClashHandlerUpdate(error, null, false)
                 {
                     MissingLinks = collected.MissingLinks.Count > 0 ? collected.MissingLinks.ToArray() : null,
@@ -654,11 +656,10 @@ internal sealed class ClashFocusHandler(
 
         ClashIssue? singleIssue = request.Issues.Count == 1 ? request.Issues[0] : null;
         string clash = singleIssue is { } only ? only.Name : $"{request.Issues.Count} clashes";
-        var planRequest = new OpeningPlanRequest(document, resolvedPairs, request.OpeningSettings, clash, ReviewPhaseId(document));
+        var planRequest = new OpeningPlanRequest(document, resolvedPairs, request.OpeningSettings, clash);
         ClashOpeningExecutionResult result = ClashOpeningTask.Execute(uiDocument, planRequest, singleIssue, request.ResolveOnly);
-        if (result.Succeeded
-            && _lastFocusedDocument is not null && _lastFocusedDocument.Equals(document)
-            && _lastFocusedViewId is { } viewId)
+        ElementId? focusedViewId = _lastFocusedDocument is not null && _lastFocusedDocument.Equals(document) ? _lastFocusedViewId : null;
+        if (result.Succeeded && focusedViewId is { } viewId)
         {
             if (_lastBaseOverlay is not null)
             {
@@ -669,6 +670,15 @@ internal sealed class ClashFocusHandler(
                 _overlayServer.Clear();
             }
             uiDocument.RefreshActiveView();
+        }
+        if (result.Succeeded && result.ElementId is { } placedId
+            && placedId.ToElementOrDefault(document) is { Category: not null } placedElement)
+        {
+            View3D? targetView = (focusedViewId?.ToElementOrDefault(document) as View3D) ?? uiDocument.ActiveView as View3D;
+            if (targetView is not null)
+            {
+                LogUndrawnElements(document, targetView, clash, [placedElement]);
+            }
         }
 
         // A task or opening that was already in place is resolved by the press itself.
@@ -687,18 +697,6 @@ internal sealed class ClashFocusHandler(
             }
         }
         return new ClashHandlerUpdate(result.Message, result.UpdatedPreview, singleIssue is not null, resolve);
-    }
-
-    // The phase of the view the clash is shown on; tasks matched by geometry must belong to it. While the plan is built the
-    // active view can be another one (the preview is computed before the review view opens), so the review view is asked first.
-    private ElementId? ReviewPhaseId(Document document)
-    {
-        View view = document.ActiveView;
-        if (_lastFocusedDocument is not null && _lastFocusedDocument.Equals(document) && _lastFocusedViewId is { } focused)
-        {
-            view = focused.ToElementOrDefault(document) as View ?? view;
-        }
-        return ViewHelper.GetPhaseId(view);
     }
 
     private static (ClashOpeningElement First, ClashOpeningElement Second)? TryResolveIssuePair(Document document, ClashIssue issue, CollectedClashElements collected, out string error)
@@ -1028,7 +1026,6 @@ internal sealed class ClashFocusHandler(
             using var collector = new FilteredElementCollector(document, view.Id);
             drawn = [.. collector.WherePasses(categoryFilter).ToElementIds()];
         }
-        ElementId? phaseId = ViewHelper.GetPhaseId(view);
         foreach (Element element in elements.Where(element => !drawn.Contains(element.Id)))
         {
             string[] hidingFilters = view.GetFilters()
@@ -1040,11 +1037,14 @@ internal sealed class ClashFocusHandler(
                 })
                 .Select(filterId => filterId.ToElement<FilterElement>(document)!.Name)
                 .ToArray();
+            string workset = ClashOpeningHostedFamily.DescribeWorkset(document, element, view);
+            string designOption = element.DesignOption?.Name ?? "main";
             _logger.LogWarning(
-                "Clash {Clash}: element {Id} ({Category}) is not drawn on view {View}: hiddenElement={Hidden}, hiddenCategory={HiddenCategory}, phaseStatus={Phase}, hidingFilters={Filters}",
+                "Clash {Clash}: element {Id} ({Category}) is not drawn on view {View}: hiddenElement={Hidden}, hiddenCategory={HiddenCategory}, workset={Workset}, designOption={DesignOption}, hidingFilters={Filters}",
                 clash, ElementIdHelper.GetRaw(element.Id), element.Category?.Name ?? "-", view.Name, element.IsHidden(view),
                 element.Category is { } category && view.GetCategoryHidden(category.Id),
-                phaseId is null ? "-" : element.GetPhaseStatus(phaseId).ToString(),
+                workset,
+                designOption,
                 hidingFilters.Length == 0 ? "-" : string.Join(", ", hidingFilters));
         }
     }

@@ -17,9 +17,12 @@ namespace ClashWorksModule.Revit;
 /// <param name="OriginAtBottom">Insertion point sits on the bottom edge of the opening (wall: up the wall) instead of its centre.</param>
 internal sealed record HostedOpeningFamily(string FamilyName, bool IsWall, string[] WidthParameters, string[] HeightParameters, bool OriginAtBottom);
 
+
 internal static class ClashOpeningHostedFamily
 {
     private const double Tolerance = ClashOpeningSizing.Tolerance;
+    private const double CubicFeetToCubicMeters = 0.028316846592;
+    private const double CubicFeetToCubicDecimeters = 28.316846592;
     private const string FloorElevationParameter = "Отметка этажа";
     private static readonly string[] _floorOffsetParameters = ["BI_отметка_от_этажа"];
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningHostedFamily));
@@ -123,25 +126,133 @@ internal static class ClashOpeningHostedFamily
         return instance;
     }
 
-    /// <summary>Logs where the placed instance sits and what its parameters hold; the line survives a rolled back transaction.</summary>
-    // shortcut: diagnostic for families whose void position is not confirmed in Revit; remove once the cut works.
-    public static void LogState(FamilyInstance instance)
+    /// <summary>Logs where the placed opening or family sits, whether it cut the host, and its workset and parameters.</summary>
+    public static void LogState(Element created, Element host, ClashOpeningActionKind action, double hostVolumeBefore, double hostVolumeAfter)
     {
-        static string Values(Element element)
-        {
-            using ParameterSet parameters = element.Parameters;
-            return string.Join("; ", parameters.Cast<Parameter>()
-                .Where(parameter => parameter.StorageType is StorageType.Double or StorageType.Integer)
-                .Select(parameter => $"{parameter.Definition.Name}={parameter.AsValueString() ?? parameter.AsInteger().ToString(CultureInfo.InvariantCulture)}{(parameter.IsReadOnly ? " (ro)" : "")}")
-                .OrderBy(text => text, StringComparer.Ordinal));
-        }
+        double beforeM3 = hostVolumeBefore * CubicFeetToCubicMeters;
+        double afterM3 = hostVolumeAfter * CubicFeetToCubicMeters;
+        double deltaDm3 = (hostVolumeBefore - hostVolumeAfter) * CubicFeetToCubicDecimeters;
+        bool noVolumeCut = action == ClashOpeningActionKind.Create
+            && hostVolumeBefore > 0
+            && hostVolumeBefore - hostVolumeAfter <= ClashOpeningGeometry.MinimumIntersectionVolume;
 
-        _logger.LogInformation("Opening family state: id={Id}, point={Point}, box={Box}, hostWidth={HostWidth} mm; instance: {Instance}; type: {Type}",
-            ElementIdHelper.GetRaw(instance.Id),
-            instance.Location is LocationPoint location ? ClashGeometryBounds.DescribeMm(location.Point) : "none",
-            ClashGeometryBounds.DescribeMm(ClashGeometryExtractor.TryGetHostBox(instance)),
-            instance.Host is Wall wall ? UnitManager.FootToWholeMm(wall.Width) : 0,
-            Values(instance), Values(instance.Symbol));
+        FamilyInstance? family = created as FamilyInstance;
+        string kind = family is not null ? family.Symbol.FamilyName : created.GetType().Name;
+        string hostLabel = $"{ElementIdHelper.GetRaw(host.Id)} ({host.GetType().Name})";
+        double hostWidthMm = host is Wall wall ? UnitManager.FootToWholeMm(wall.Width) : 0;
+        string inHostInserts = DescribeHostInserts(host, created.Id);
+        (bool isVoidCutter, bool voidCutHost, string cutTargets) = DescribeVoidCuts(host, created);
+
+        string workset = DescribeWorkset(created.Document, created);
+        string designOption = created.DesignOption?.Name ?? "main";
+
+        string point = family?.Location is LocationPoint location
+            ? ClashGeometryBounds.DescribeMm(location.Point)
+            : "none";
+        string box = ClashGeometryBounds.DescribeMm(ClashGeometryExtractor.TryGetHostBox(created));
+        string instanceValues = family is not null ? FormatElementParameters(family) : "-";
+        string typeValues = family is not null ? FormatElementParameters(family.Symbol) : "-";
+
+        LogLevel level = noVolumeCut ? LogLevel.Warning : LogLevel.Information;
+        _logger.Log(
+            level,
+            "Opening cut state: id={Id}, kind={Kind}, host={Host}, hostWidth={HostWidth} mm, hostVolume={BeforeM3:0.####}->{AfterM3:0.####} m3 (delta={DeltaDm3:0.##} dm3), inHostInserts={InHostInserts}, isVoidCutter={IsVoidCutter}, voidCutHost={VoidCutHost}, cutTargets=[{CutTargets}], workset={Workset}, designOption={DesignOption}, point={Point}, box={Box}; instance: {Instance}; type: {Type}",
+            ElementIdHelper.GetRaw(created.Id),
+            kind,
+            hostLabel,
+            hostWidthMm,
+            beforeM3,
+            afterM3,
+            deltaDm3,
+            inHostInserts,
+            isVoidCutter,
+            voidCutHost,
+            cutTargets,
+            workset,
+            designOption,
+            point,
+            box,
+            instanceValues,
+            typeValues);
+    }
+
+    internal static string DescribeWorkset(Document document, Element element, View3D? view = null)
+    {
+        if (!document.IsWorkshared || element.WorksetId == WorksetId.InvalidWorksetId)
+        {
+            return "-";
+        }
+        using WorksetTable table = document.GetWorksetTable();
+        using Workset? workset = table.GetWorkset(element.WorksetId);
+        if (workset is null)
+        {
+            return element.WorksetId.IntegerValue.ToString(CultureInfo.InvariantCulture);
+        }
+        if (view is null)
+        {
+            return $"{workset.Name} (open={workset.IsOpen}, defaultVis={workset.IsVisibleByDefault})";
+        }
+        if (workset.Kind != WorksetKind.UserWorkset)
+        {
+            return $"{workset.Name} (kind={workset.Kind}, open={workset.IsOpen}, defaultVis={workset.IsVisibleByDefault})";
+        }
+        string viewVis;
+        try
+        {
+            viewVis = view.GetWorksetVisibility(element.WorksetId).ToString();
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException)
+        {
+            viewVis = "err";
+        }
+        return $"{workset.Name} (open={workset.IsOpen}, viewVis={viewVis}, defaultVis={workset.IsVisibleByDefault})";
+    }
+
+    private static string DescribeHostInserts(Element host, ElementId createdId)
+    {
+        if (host is not HostObject hostObject)
+        {
+            return "-";
+        }
+        try
+        {
+            return hostObject.FindInserts(true, true, true, true).Contains(createdId) ? "true" : "false";
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException)
+        {
+            return "err";
+        }
+    }
+
+    private static (bool IsVoidCutter, bool VoidCutHost, string CutTargets) DescribeVoidCuts(Element host, Element created)
+    {
+        try
+        {
+            bool isVoidCutter = InstanceVoidCutUtils.IsVoidInstanceCuttingElement(created);
+            bool voidCutHost = InstanceVoidCutUtils.InstanceVoidCutExists(host, created);
+            string targets = "-";
+            if (isVoidCutter)
+            {
+                ICollection<ElementId> cutIds = InstanceVoidCutUtils.GetElementsBeingCut(created);
+                targets = cutIds.Count == 0
+                    ? "none"
+                    : string.Join(", ", cutIds.Select(ElementIdHelper.GetRaw));
+            }
+            return (isVoidCutter, voidCutHost, targets);
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException)
+        {
+            return (false, false, "err");
+        }
+    }
+
+    private static string FormatElementParameters(Element element)
+    {
+        using ParameterSet parameters = element.Parameters;
+        return string.Join("; ", parameters.Cast<Parameter>()
+            .Where(parameter => parameter.StorageType is StorageType.Double or StorageType.Integer)
+            .Select(parameter => $"{parameter.Definition.Name}={parameter.AsValueString() ?? parameter.AsInteger().ToString(CultureInfo.InvariantCulture)}{(parameter.IsReadOnly ? " (ro)" : "")}")
+            .OrderBy(text => text, StringComparer.Ordinal));
     }
 
     public static Box3D? ReadBox(FamilyInstance instance, Transform frame, Transform toOpening, (double Min, double Max) depth)
@@ -216,10 +327,10 @@ internal static class ClashOpeningHostedFamily
         {
             Parameter[] candidates = [.. instance.GetParameters(name).Where(parameter =>
                 parameter is { StorageType: StorageType.Double, IsReadOnly: false }
-                && (parameter.IsShared || !projectBindings.Contains(parameter.Definition)))];
+                && (parameter.IsShared || !IsProjectBound(projectBindings, instance, parameter)))];
             if (candidates.Length > 1)
             {
-                candidates = [.. candidates.Where(parameter => !projectBindings.Contains(parameter.Definition))];
+                candidates = [.. candidates.Where(parameter => !IsProjectBound(projectBindings, instance, parameter))];
             }
             if (candidates.Length == 1)
             {
@@ -227,6 +338,26 @@ internal static class ClashOpeningHostedFamily
             }
         }
         return null;
+    }
+
+    private static bool IsProjectBound(BindingMap bindings, FamilyInstance instance, Parameter parameter)
+    {
+        try
+        {
+            return bindings.Contains(parameter.Definition);
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Parameter binding lookup failed: family={Family}, type={Type}, parameter={Parameter}, shared={Shared}, storage={Storage}",
+                instance.Symbol.FamilyName,
+                instance.Symbol.Name,
+                parameter.Definition.Name,
+                parameter.IsShared,
+                parameter.StorageType);
+            throw;
+        }
     }
 
     internal static void SetLength(FamilyInstance instance, string[] names, double value)

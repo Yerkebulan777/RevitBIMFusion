@@ -10,8 +10,7 @@ namespace ClashWorksModule.Revit;
 
 /// <summary>
 /// What the search for an existing task or opening is given. <see cref="Required"/> is the box the clash needs in the
-/// opening axes of <see cref="Frame"/>; <see cref="PhaseId"/> is the phase of the view the clash is shown on;
-/// <see cref="TaskFamily"/> is the bundled task family when the model holds it.
+/// opening axes of <see cref="Frame"/>; <see cref="TaskFamily"/> is the bundled task family when the model holds it.
 /// </summary>
 internal sealed record ExistingTargetQuery(
     string Clash,
@@ -23,8 +22,7 @@ internal sealed record ExistingTargetQuery(
     Transform Frame,
     (double Min, double Max) Depth,
     Box3D Required,
-    double MergeGapFeet,
-    ElementId? PhaseId)
+    double MergeGapFeet)
 {
     public bool IsWall => Host.Element is Wall;
 }
@@ -70,6 +68,7 @@ internal static class ClashOpeningSearch
             {
                 return null;
             }
+            LogTaggedOutOfContext(query, tagged.Element);
             Box3D? box = ReadTaskBox(tagged.Element, query.Frame, toOpening, query.IsWall);
             return new Candidate(tagged.Element, box, TaggedForClash: true, HasOtherPairs: tagged.HasOtherPairs);
         }
@@ -78,8 +77,24 @@ internal static class ClashOpeningSearch
         {
             return null;
         }
+        LogTaggedOutOfContext(query, taggedOpening.Element);
         Box3D? openingBox = ReadExistingOpeningBox(taggedOpening.Element, query.Frame, toOpening, query.Depth, query.IsWall);
         return new Candidate(taggedOpening.Element, openingBox, TaggedForClash: true, HasOtherPairs: taggedOpening.HasOtherPairs);
+    }
+
+    private static void LogTaggedOutOfContext(ExistingTargetQuery query, Element element)
+    {
+        if (IsInCurrentContext(element))
+        {
+            return;
+        }
+        string option = element.DesignOption?.Name ?? "main";
+        _logger.LogWarning(
+            "Clash {Clash}: tagged {Mode} {Id} is outside the active design option (designOption={Option})",
+            query.Clash,
+            query.Mode,
+            ElementIdHelper.GetRaw(element.Id),
+            option);
     }
 
     private static (FamilyInstance Element, bool HasOtherPairs)? FindTaggedTask(Document document, Schema schema, ElementId? taskFamily, HashSet<string> keySet)
@@ -124,9 +139,9 @@ internal static class ClashOpeningSearch
 
             long id = ElementIdHelper.GetRaw(candidate.Id);
             string family = candidate.Symbol.FamilyName;
-            if (!IsInCurrentContext(candidate, query.PhaseId))
+            if (!IsInCurrentContext(candidate))
             {
-                ignored.Add($"{id} ({family}): another design option or absent in the view phase");
+                ignored.Add($"{id} ({family}): another design option");
                 continue;
             }
 
@@ -159,7 +174,7 @@ internal static class ClashOpeningSearch
         foreach (FamilyInstance candidate in collector.OfClass(typeof(FamilyInstance)).WherePasses(bboxFilter).Cast<FamilyInstance>())
         {
             if (!ClashOpeningLegacyTasks.IsLegacyFamilyName(candidate.Symbol.FamilyName)
-                || !IsInCurrentContext(candidate, query.PhaseId))
+                || !IsInCurrentContext(candidate))
             {
                 continue;
             }
@@ -182,13 +197,38 @@ internal static class ClashOpeningSearch
 
         ElementId hostId = query.Host.Element.Id;
         using var classFilter = new ElementMulticlassFilter([typeof(Opening), typeof(FamilyInstance)]);
+        List<string> ignored = [];
+        List<string> outOfContext = [];
         foreach (Element candidate in collector.WherePasses(classFilter).WherePasses(bboxFilter))
         {
-            if (!IsOpeningOnHost(candidate, hostId) || ReadExistingOpeningBox(candidate, query.Frame, toOpening, query.Depth, query.IsWall) is not { } existingBox)
+            if (!IsOpeningOnHost(candidate, hostId))
             {
                 continue;
             }
+
+            long id = ElementIdHelper.GetRaw(candidate.Id);
+            string family = candidate is FamilyInstance instance ? instance.Symbol.FamilyName : "Opening";
+            if (ReadExistingOpeningBox(candidate, query.Frame, toOpening, query.Depth, query.IsWall) is not { } existingBox)
+            {
+                ignored.Add($"{id} ({family}): box unreadable");
+                continue;
+            }
+
+            if (!IsInCurrentContext(candidate))
+            {
+                string option = candidate.DesignOption?.Name ?? "main";
+                outOfContext.Add($"{id} ({family}, designOption={option})");
+            }
             yield return new Candidate(candidate, existingBox);
+        }
+
+        if (ignored.Count > 0)
+        {
+            _logger.LogInformation("Clash {Clash}: openings not taken into account: {Ignored}", query.Clash, string.Join("; ", ignored));
+        }
+        if (outOfContext.Count > 0)
+        {
+            _logger.LogWarning("Clash {Clash}: nearby openings outside active design option: {OutOfContext}", query.Clash, string.Join("; ", outOfContext));
         }
     }
 
@@ -197,22 +237,14 @@ internal static class ClashOpeningSearch
         FamilyHelper.FindFamily(document, ClashOpeningTask.TaskFamilyName)?.Id;
 
     /// <summary>
-    /// A task matched by geometry rather than by a ClashWorks tag must belong to the model state being
-    /// edited: not to another design option (the main model is part of every option) and present there in the phase of the
-    /// view the clash is shown on, new or existing. Otherwise an opening of another option or phase would pass for this clash's.
+    /// A task matched by geometry rather than by a ClashWorks tag must belong to the active design option
+    /// (the main model is part of every option).
     /// </summary>
-    private static bool IsInCurrentContext(Element element, ElementId? phaseId)
+    private static bool IsInCurrentContext(Element element)
     {
         ElementId option = element.DesignOption?.Id ?? ElementId.InvalidElementId;
-        if (option != ElementId.InvalidElementId && option != (DesignOption.GetActiveDesignOptionId(element.Document) ?? ElementId.InvalidElementId))
-        {
-            return false;
-        }
-
-        // An element without phases is there in all of them; a view without a phase shows all of them.
-        return phaseId is null
-            || element.get_Parameter(BuiltInParameter.PHASE_CREATED) is null
-            || element.GetPhaseStatus(phaseId) is ElementOnPhaseStatus.Existing or ElementOnPhaseStatus.New;
+        return option == ElementId.InvalidElementId
+            || option == (DesignOption.GetActiveDesignOptionId(element.Document) ?? ElementId.InvalidElementId);
     }
 
     private static bool IsOpeningOnHost(Element element, ElementId hostId) =>
