@@ -133,7 +133,6 @@
         <Compile Include="..\RevitUtils\Helpers\CanonicalLineBuilder.cs" Link="RevitUtils\Helpers\CanonicalLineBuilder.cs" />
         <Compile Include="..\RevitUtils\Helpers\ElementIdHelper.cs" Link="RevitUtils\Helpers\ElementIdHelper.cs" />
         <Compile Include="..\RevitUtils\Helpers\GridFloodFill.cs" Link="RevitUtils\Helpers\GridFloodFill.cs" />
-        <Compile Include="..\RevitUtils\Helpers\LinkFileRules.cs" Link="RevitUtils\Helpers\LinkFileRules.cs" />
         <Compile Include="..\RevitUtils\Helpers\UnitManager.cs" Link="RevitUtils\Helpers\UnitManager.cs" />
     </ItemGroup>
 

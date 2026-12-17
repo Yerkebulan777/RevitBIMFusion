@@ -25,13 +25,24 @@ internal static class DimensionCopyTextLog
 #if !REVIT2019
             text.Append(", hasLeader ").Append(Read(() => dimension.HasLeader.ToString()));
 #endif
+
+            void AppendSegment(string label, Func<double?> value, Func<XYZ> origin, Func<XYZ> textPosition, Func<XYZ>? leaderEnd)
+            {
+                text.Append("; segment ").Append(label).Append(": value mm ").Append(Read(() => Millimeters(value())))
+                    .Append(", origin ").Append(Read(() => Point(origin())))
+                    .Append(", text ").Append(Read(() => Point(textPosition())));
+#if !REVIT2019
+                text.Append(", leader ").Append(Read(() => Point(leaderEnd!())));
+#endif
+            }
+
             if (dimension.NumberOfSegments <= 1)
             {
-                text.Append("; segment 0: value mm ").Append(Read(() => Millimeters(dimension.Value)))
-                    .Append(", origin ").Append(Read(() => Point(dimension.Origin)))
-                    .Append(", text ").Append(Read(() => Point(dimension.TextPosition)));
+                AppendSegment("0", () => dimension.Value, () => dimension.Origin, () => dimension.TextPosition,
 #if !REVIT2019
-                text.Append(", leader ").Append(Read(() => Point(dimension.LeaderEndPosition)));
+                    () => dimension.LeaderEndPosition);
+#else
+                    null);
 #endif
             }
             else
@@ -39,11 +50,11 @@ internal static class DimensionCopyTextLog
                 int index = 0;
                 foreach (DimensionSegment segment in dimension.Segments)
                 {
-                    text.Append("; segment ").Append(index++).Append(": value mm ").Append(Read(() => Millimeters(segment.Value)))
-                        .Append(", origin ").Append(Read(() => Point(segment.Origin)))
-                        .Append(", text ").Append(Read(() => Point(segment.TextPosition)));
+                    AppendSegment((index++).ToString(), () => segment.Value, () => segment.Origin, () => segment.TextPosition,
 #if !REVIT2019
-                    text.Append(", leader ").Append(Read(() => Point(segment.LeaderEndPosition)));
+                        () => segment.LeaderEndPosition);
+#else
+                        null);
 #endif
                 }
             }

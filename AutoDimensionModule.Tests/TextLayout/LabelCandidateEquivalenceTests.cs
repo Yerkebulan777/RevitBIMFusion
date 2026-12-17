@@ -35,13 +35,8 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
                 Assert.True((candidate.Position - position).Length <= 1e-9);
                 Assert.Equal(new LabelQuad(position + label.Along.Perp * (label.Height / 2), label.Along, label.Width / 2, label.Height / 2), candidate.Frame);
                 Assert.Equal(label.Origin, candidate.Origin);
-                AlongDirection preferred = role.AlongPreference;
-                int against = preferred is AlongDirection.Positive or AlongDirection.Negative && sign != 0
-                    && (sign < 0 ? AlongDirection.Negative : AlongDirection.Positive) != preferred ? 1 : 0;
-                Assert.Equal(against, candidate.AgainstPreferred);
                 Assert.Equal(candidate.Row != 0 || candidate.Step != 0, candidate.HasLeader);
                 Assert.Equal(along, candidate.AlongShift, 9);
-                Assert.Equal(Math.Max(Math.Abs(along) / label.AlongPitch, Math.Abs(row) / label.RowPitch), candidate.DistanceFromDefault, 9);
                 LabelPoint left = position - label.Along * (label.Width / 2);
                 LabelPoint right = position + label.Along * (label.Width / 2);
                 Assert.True((candidate.Elbow - left).Length <= 1e-9 || (candidate.Elbow - right).Length <= 1e-9);

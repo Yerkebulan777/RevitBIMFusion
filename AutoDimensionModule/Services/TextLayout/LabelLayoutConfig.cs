@@ -82,13 +82,6 @@ internal static class LabelLayoutConfig
 
     internal static double CalculateDefaultRowPitch(double proxyHeight) => proxyHeight * RowPitchHeightFactor;
 
-    internal static double CalculateNormalizedDistance(double alongShift, double rowShift, double alongPitch, double rowPitch)
-    {
-        double alongNorm = alongPitch > GeometryTolerance ? Math.Abs(alongShift) / alongPitch : 0;
-        double rowNorm = rowPitch > GeometryTolerance ? Math.Abs(rowShift) / rowPitch : 0;
-        return Math.Max(alongNorm, rowNorm);
-    }
-
     internal static VisibleText ReadVisibleText(string? valueString, string? prefix, string? suffix, string? valueOverride)
     {
         bool overridden = valueOverride is { Length: > 0 };

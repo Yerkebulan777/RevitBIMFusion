@@ -25,19 +25,15 @@ internal sealed class SupportUsage
         }
     }
 
-    internal void Remove(DimLine line)
+    internal static SupportUsage FromLines(IEnumerable<DimLine> lines)
     {
-        foreach (long host in DistinctHosts(line))
+        var support = new SupportUsage();
+        foreach (DimLine line in lines)
         {
-            if (_directions.TryGetValue(host, out List<XYZ>? directions))
-            {
-                directions.Remove(line.Direction);
-                if (directions.Count == 0)
-                {
-                    _directions.Remove(host);
-                }
-            }
+            support.Add(line);
         }
+
+        return support;
     }
 
     internal (double Value, string Details) MeasureSharedSupports(DimLine left, DimLine right, bool includeDetails = true)

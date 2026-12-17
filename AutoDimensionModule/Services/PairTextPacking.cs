@@ -4,7 +4,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class PairTextPacking
 {
-    internal readonly record struct Frame(LabelPoint Along, LabelPoint Normal, double Offset);
+    internal readonly record struct Frame(LabelPoint Along, LabelPoint Normal);
 
     internal readonly record struct Result(int Rows, double DensityRows);
 

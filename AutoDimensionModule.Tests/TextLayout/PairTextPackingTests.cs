@@ -9,7 +9,7 @@ namespace AutoDimensionModule.Tests;
 public class PairTextPackingTests
 {
     private static readonly LabelMetrics Metrics = new(0.1, 0.3) { GlyphLift = 0.03 };
-    private static readonly PairTextPacking.Frame Frame = new(new LabelPoint(1, 0), new LabelPoint(0, 1), 0);
+    private static readonly PairTextPacking.Frame Frame = new(new LabelPoint(1, 0), new LabelPoint(0, 1));
 
     [Fact]
     public void SparseChainNeedsOneRowAndHasFullBonuses()

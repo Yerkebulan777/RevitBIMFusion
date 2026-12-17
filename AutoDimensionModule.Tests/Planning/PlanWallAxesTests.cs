@@ -3,19 +3,13 @@ using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
 using Xunit;
+using static AutoDimensionModule.Tests.PlanSpan;
 
 namespace AutoDimensionModule.Tests;
 
 [Collection("DimLineJournal")]
 public class PlanWallAxesTests
 {
-    private static RoomLineCornerJoin.AxisSpan Line(double alongMin = 0, double alongMax = 10, double perpOffset = 0) =>
-        new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), alongMin, alongMax, perpOffset);
-
-    private static PlanWallAxes.Axis VerticalAxis(
-        double x, double halfWidth = 0, double y = -20, double length = 40, long hostId = 0) =>
-        new(new XYZ(x, y, 0), new XYZ(0, 1, 0), length, halfWidth, hostId);
-
     [Fact]
     public void AxisHitKeepsNearerWall()
     {

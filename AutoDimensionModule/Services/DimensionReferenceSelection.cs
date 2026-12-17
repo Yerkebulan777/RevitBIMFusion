@@ -404,9 +404,6 @@ internal static class DimensionReferenceSelection
                 FaceAlongMm = [.. picked.Select(static face => face.AlongMm)],
                 FaceCenters = [.. picked.Select(static face => face.Center)],
                 FaceHostIds = [.. picked.Select(static face => face.RawId)],
-                WallAxes = wallAxes,
-                CrossingFaces = reference.CrossingFaces,
-                CornerFaces = reference.CornerFaces,
             };
             if (originalDiffers)
             {

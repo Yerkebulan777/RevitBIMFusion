@@ -78,8 +78,6 @@ internal readonly record struct CopyLinePlan(XYZ Start, XYZ Direction, double Le
     internal double Offset(XYZ point) => (point - Start).DotProduct(Normal);
 
     internal XYZ PointAt(double along) => Start + (Direction * along);
-
-    internal CopyLinePlan Reversed() => new(End, new XYZ(-Direction.X, -Direction.Y, 0), Length);
 }
 
 /// <summary>Прямая ось стены или Grid в плане; толщина — только у стены.</summary>
@@ -134,7 +132,6 @@ internal sealed record CopyChainSource(
     CopyLinePlan? Line,
     IReadOnlyList<CopyWitness> Witnesses,
     IReadOnlyList<CopyHostAxis> Hosts,
-    IReadOnlyList<double> Segments,
     DimensionCopyStatus Status,
     string Detail,
     CopyTextLayout? Text = null);

@@ -88,8 +88,7 @@ namespace AutoDimensionModule.Services
             int[] characters = Enumerable.Repeat(3, Math.Max(0, line.ReferenceAlongFt.Count - 1)).ToArray();
             var frame = new PairTextPacking.Frame(
                 new(line.Direction.X, line.Direction.Y),
-                new(line.ShiftNormal.X, line.ShiftNormal.Y),
-                line.PerpOffset);
+                new(line.ShiftNormal.X, line.ShiftNormal.Y));
             return PairTextPacking.PackTextRows(line.ReferenceAlongFt, frame, metrics, characters);
         }
     }

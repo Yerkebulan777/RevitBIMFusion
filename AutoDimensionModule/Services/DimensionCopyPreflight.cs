@@ -22,7 +22,7 @@ internal sealed record DimensionCopyTargetPlan(
     ViewPlan View,
     double CutZ,
     IReadOnlyList<DimensionCopyChainPlan> Chains,
-    DimensionCopyStatus Status,
+    bool PreflightFailed,
     string Detail)
 {
     private string? _levelName;
@@ -31,9 +31,6 @@ internal sealed record DimensionCopyTargetPlan(
 
     /// <summary>Уровень вида для отчёта; недоступный вид — «?». Читается один раз.</summary>
     internal string LevelName => _levelName ??= View.IsValidObject ? View.GenLevel?.Name ?? View.Name : "?";
-
-    /// <summary>Предпроверка вида не состоялась целиком (нет цепочек и статус Failed).</summary>
-    internal bool PreflightFailed => Status == DimensionCopyStatus.Failed && Chains.Count == 0;
 
     /// <summary>Проблемы предпроверки: ошибка вида целиком и по пропуску на цепочку (с линией источника для маркера).</summary>
     internal IEnumerable<ReportReason> Problems()
@@ -57,7 +54,7 @@ internal sealed record DimensionCopyTargetPlan(
     internal int SkippedCount => Chains.Count(static chain => chain.Status is not (DimensionCopyStatus.Ready or DimensionCopyStatus.AlreadyPresent));
 
     internal static DimensionCopyTargetPlan Failed(ViewPlan view, double cutZ, string detail)
-        => new(view, cutZ, [], DimensionCopyStatus.Failed, detail);
+        => new(view, cutZ, [], true, detail);
 }
 
 /// <summary>
@@ -108,7 +105,7 @@ internal static class DimensionCopyPreflight
                 }
             }
 
-            DimensionCopyTargetPlan plan = new(target, cutZ, plans, Summarize(plans), string.Empty);
+            DimensionCopyTargetPlan plan = new(target, cutZ, plans, PreflightFailed: false, string.Empty);
             LogReasons(plan, tolerances, logger);
             return plan;
         }
@@ -152,26 +149,6 @@ internal static class DimensionCopyPreflight
             plan.PresentCount,
             plan.SkippedCount,
             reasons.Length > 0 ? " (" + reasons + ")" : string.Empty);
-    }
-
-    private static DimensionCopyStatus Summarize(IReadOnlyList<DimensionCopyChainPlan> plans)
-    {
-        if (plans.Any(static plan => plan.Status == DimensionCopyStatus.Ready))
-        {
-            return DimensionCopyStatus.Ready;
-        }
-
-        if (plans.Count == 0)
-        {
-            return DimensionCopyStatus.Unsupported;
-        }
-
-        if (plans.All(static plan => plan.Status.IsSuccess()))
-        {
-            return DimensionCopyStatus.AlreadyPresent;
-        }
-
-        return plans[0].Status;
     }
 
     private static DimensionCopyChainPlan Match(

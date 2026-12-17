@@ -1253,55 +1253,58 @@ internal static partial class LabelBatchLayout
 
     private static bool TryPlaceAnchorColumn(Batch batch, int i, PlanXyIndex placed, ColumnProbeState state, DeferredLowerRowAnchor item)
     {
-        if (state.PrepareTarget(item.ProbeRow, item.ProbeSide, item.Match) is not { } target)
-        {
-            return false;
-        }
-
-        LayoutLabel label = batch.Labels[i];
         int anchorIndex = item.Match.Index;
-        double shift = item.Match.Shift;
-        if (Math.Abs(shift) > LabelLayoutConfig.GeometryTolerance)
+        bool TryAccept(LabelCandidate candidate)
         {
-            for (int row = target.StartRow; row <= item.Match.MaxRow; row++)
+            if (!TryAcceptCandidate(batch, i, candidate, placed))
             {
-                LabelCandidate col = LabelCandidates.CreateColumnCandidate(label, target.TargetAnchor, row, shift);
-                if (TryAcceptCandidate(batch, i, col, placed))
-                {
-                    RecordStackAnchor(batch, anchorIndex, i);
-                    return true;
-                }
-
-                if (!IsBlockedByOwnChainText(batch, i, col, placed))
-                {
-                    break;
-                }
+                return false;
             }
+
+            RecordStackAnchor(batch, anchorIndex, i);
+            return true;
         }
 
-        for (int row = target.StartRow; row <= item.Match.MaxRow; row++)
+        bool columnsAbandoned = false;
+        int currentRow = -1;
+        bool anyOwnBlocked = false;
+        foreach ((LabelCandidate candidate, bool isColumn, int row) in EnumerateTaggedAnchorStackCandidates(batch.Labels[i], state, item))
         {
-            bool anyOwnBlocked = false;
-            foreach (LabelCandidate hb in LabelCandidates.EnumerateHerringboneCandidates(label, target.TargetAnchor, row, shift).Skip(1))
+            if (isColumn)
             {
-                if (Math.Abs(hb.AlongShift) <= LabelLayoutConfig.GeometryTolerance)
+                if (columnsAbandoned)
                 {
                     continue;
                 }
 
-                if (TryAcceptCandidate(batch, i, hb, placed))
+                if (TryAccept(candidate))
                 {
-                    RecordStackAnchor(batch, anchorIndex, i);
                     return true;
                 }
 
-                anyOwnBlocked |= IsBlockedByOwnChainText(batch, i, hb, placed);
+                // A column slot free of own-chain text ends the column phase; rows fall through to herringbone.
+                columnsAbandoned = !IsBlockedByOwnChainText(batch, i, candidate, placed);
+                continue;
             }
 
-            if (!anyOwnBlocked)
+            // A herringbone row where nothing was blocked by own chain text ends the search.
+            if (row != currentRow)
             {
-                break;
+                if (currentRow >= 0 && !anyOwnBlocked)
+                {
+                    return false;
+                }
+
+                currentRow = row;
+                anyOwnBlocked = false;
             }
+
+            if (TryAccept(candidate))
+            {
+                return true;
+            }
+
+            anyOwnBlocked |= IsBlockedByOwnChainText(batch, i, candidate, placed);
         }
 
         return false;
@@ -1317,7 +1320,8 @@ internal static partial class LabelBatchLayout
         followers.Add(followerIndex);
     }
 
-    private static IEnumerable<LabelCandidate> EnumerateAnchorStackCandidates(LayoutLabel label, ColumnProbeState state, DeferredLowerRowAnchor item)
+    // Column candidates first, then herringbone ones; the tags keep the placement loop's per-phase early exits.
+    private static IEnumerable<(LabelCandidate Candidate, bool IsColumn, int Row)> EnumerateTaggedAnchorStackCandidates(LayoutLabel label, ColumnProbeState state, DeferredLowerRowAnchor item)
     {
         if (state.PrepareTarget(item.ProbeRow, item.ProbeSide, item.Match) is not { } target)
         {
@@ -1329,7 +1333,7 @@ internal static partial class LabelBatchLayout
         {
             for (int row = target.StartRow; row <= item.Match.MaxRow; row++)
             {
-                yield return LabelCandidates.CreateColumnCandidate(label, target.TargetAnchor, row, shift);
+                yield return (LabelCandidates.CreateColumnCandidate(label, target.TargetAnchor, row, shift), true, row);
             }
         }
 
@@ -1339,11 +1343,14 @@ internal static partial class LabelBatchLayout
             {
                 if (Math.Abs(hb.AlongShift) > LabelLayoutConfig.GeometryTolerance)
                 {
-                    yield return hb;
+                    yield return (hb, false, row);
                 }
             }
         }
     }
+
+    private static IEnumerable<LabelCandidate> EnumerateAnchorStackCandidates(LayoutLabel label, ColumnProbeState state, DeferredLowerRowAnchor item)
+        => EnumerateTaggedAnchorStackCandidates(label, state, item).Select(static tagged => tagged.Candidate);
 
     private static bool IsBlockedByOwnChainText(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)
     {

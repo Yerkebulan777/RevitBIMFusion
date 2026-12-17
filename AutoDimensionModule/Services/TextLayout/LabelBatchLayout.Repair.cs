@@ -150,36 +150,11 @@ internal static partial class LabelBatchLayout
         }
 
         int j = column.LockedIndex;
-        LabelCandidate old = column.Locked;
-        placed.Remove(j);
-        foreach (LabelCandidate near in LabelCandidates.EnumerateHerringboneCandidates(batch.Labels[i], old, old.Row))
+        return TrySwapPair(batch, placed, i, j, column.Locked, null, null, (near, far) =>
         {
-            LabelCandidate far = LabelCandidates.CreateColumnCandidate(batch.Labels[j], near, old.Row + 1);
-            if (Math.Abs(near.AlongShift) <= LabelLayoutConfig.GeometryTolerance
-                || Math.Abs(far.AlongShift) <= LabelLayoutConfig.GeometryTolerance
-                || !IsCandidateFree(batch, i, near, placed))
-            {
-                continue;
-            }
-
-            placed.Add(i, near.Envelope);
-            batch.Placements[i] = near;
-            if (IsCandidateFree(batch, j, far, placed))
-            {
-                placed.Add(j, far.Envelope);
-                batch.Placements[j] = far;
-                batch.StackColumns[group] = new StackColumn(near, far.Row, i);
-                batch.Traces[i].SwappedWith = j;
-                batch.Traces[j].SwappedWith = i;
-                return true;
-            }
-
-            placed.Remove(i);
-            batch.Placements[i] = null;
-        }
-
-        placed.Add(j, old.Envelope);
-        return false;
+            batch.StackColumns[group] = new StackColumn(near, far.Row, i);
+            return true;
+        });
     }
 
     // A short neighbour outside the label's stack already moved into a row toward it (e.g. 250 pushed over 45).
@@ -217,42 +192,64 @@ internal static partial class LabelBatchLayout
             }
 
             LayoutLabel other = batch.Labels[n];
-            placed.Remove(n);
-            foreach (LabelCandidate near in LabelCandidates.EnumerateHerringboneCandidates(label, old, old.Row, shift))
+            if (TrySwapPair(batch, placed, i, n, old, shift, near => (near.Position - other.DefaultPosition).Dot(other.Along), (near, far) =>
             {
-                LabelCandidate far = LabelCandidates.CreateColumnCandidate(other, near, old.Row + 1, (near.Position - other.DefaultPosition).Dot(other.Along));
-                if (Math.Abs(near.AlongShift) <= LabelLayoutConfig.GeometryTolerance
-                    || Math.Abs(far.AlongShift) <= LabelLayoutConfig.GeometryTolerance
-                    || !IsCandidateFree(batch, i, near, placed))
+                int otherGroup = batch.Roles[n].StackGroupId;
+                if (otherGroup != 0)
                 {
-                    continue;
+                    batch.StackColumns[otherGroup] = new StackColumn(far, far.Row, n);
                 }
 
-                placed.Add(i, near.Envelope);
-                batch.Placements[i] = near;
-                if (IsCandidateFree(batch, n, far, placed))
-                {
-                    placed.Add(n, far.Envelope);
-                    batch.Placements[n] = far;
-                    int otherGroup = batch.Roles[n].StackGroupId;
-                    if (otherGroup != 0)
-                    {
-                        batch.StackColumns[otherGroup] = new StackColumn(far, far.Row, n);
-                    }
-
-                    RecordColumnPlacement(batch, i, near);
-                    batch.Traces[i].SwappedWith = n;
-                    batch.Traces[n].SwappedWith = i;
-                    return true;
-                }
-
-                placed.Remove(i);
-                batch.Placements[i] = null;
+                RecordColumnPlacement(batch, i, near);
+                return true;
+            }))
+            {
+                return true;
             }
-
-            placed.Add(n, old.Envelope);
         }
 
+        return false;
+    }
+
+    // Shared probe: i takes a herringbone slot near its own row, the owner moves one row up into a column over it.
+    // A near/far pair blocked by foreign text rolls i back and keeps the owner in its old slot.
+    private static bool TrySwapPair(
+        Batch batch,
+        PlanXyIndex placed,
+        int i,
+        int owner,
+        LabelCandidate old,
+        double? nearShift,
+        Func<LabelCandidate, double>? farShift,
+        Func<LabelCandidate, LabelCandidate, bool> commit)
+    {
+        placed.Remove(owner);
+        foreach (LabelCandidate near in LabelCandidates.EnumerateHerringboneCandidates(batch.Labels[i], old, old.Row, nearShift))
+        {
+            LabelCandidate columnCandidate = LabelCandidates.CreateColumnCandidate(batch.Labels[owner], near, old.Row + 1, farShift?.Invoke(near));
+            if (Math.Abs(near.AlongShift) <= LabelLayoutConfig.GeometryTolerance
+                || Math.Abs(columnCandidate.AlongShift) <= LabelLayoutConfig.GeometryTolerance
+                || !IsCandidateFree(batch, i, near, placed))
+            {
+                continue;
+            }
+
+            placed.Add(i, near.Envelope);
+            batch.Placements[i] = near;
+            if (IsCandidateFree(batch, owner, columnCandidate, placed))
+            {
+                placed.Add(owner, columnCandidate.Envelope);
+                batch.Placements[owner] = columnCandidate;
+                batch.Traces[i].SwappedWith = owner;
+                batch.Traces[owner].SwappedWith = i;
+                return commit(near, columnCandidate);
+            }
+
+            placed.Remove(i);
+            batch.Placements[i] = null;
+        }
+
+        placed.Add(owner, old.Envelope);
         return false;
     }
 }

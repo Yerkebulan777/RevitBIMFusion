@@ -63,9 +63,10 @@ public sealed class LabelCandidatesPoolTests
         AlongDirection preferred = towardPositive ? AlongDirection.Positive : AlongDirection.Negative;
         LayoutLabel label = Label(LabelKind.RowShort);
         IReadOnlyList<LabelCandidate> pool = LabelCandidates.BuildCandidates(label, new LabelRole(LabelKind.RowShort, AlongDirection.None, preferred));
-        LabelCandidate toward = Assert.Single(pool, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AgainstPreferred == 0);
-        LabelCandidate away = Assert.Single(pool, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AgainstPreferred == 1);
-        Assert.Equal(towardPositive, toward.AlongShift > 0);
+        LabelCandidate positive = Assert.Single(pool, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift > 0);
+        LabelCandidate negative = Assert.Single(pool, candidate => candidate.Side == 1 && candidate.Row == 1 && candidate.Step == 1 && candidate.AlongShift < 0);
+        LabelCandidate toward = towardPositive ? positive : negative;
+        LabelCandidate away = towardPositive ? negative : positive;
         Assert.True(LabelCandidates.ComparePreference(toward, away) < 0);
     }
 

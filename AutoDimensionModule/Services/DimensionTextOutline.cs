@@ -26,7 +26,6 @@ internal readonly record struct TextOutline(XYZ TextPoint, XYZ Along, double Wid
 
     internal XYZ Axis => Along.Normalize();
     internal XYZ Up => XYZ.BasisZ.CrossProduct(Axis);
-    internal double GlyphHeight => Height - BottomPad - TopPad;
     internal XYZ Center => TextPoint + (Up * (GlyphLift - BottomPad + (Height / 2)));
 
     internal LabelQuad ToQuad() => new(new LabelPoint(Center.X, Center.Y), new LabelPoint(Axis.X, Axis.Y), Width / 2, Height / 2);

@@ -19,7 +19,7 @@ public class DimensionCopyCreatedChainTests
     [InlineData(true, true)]
     public void CreatedChainAcceptsReorderedReferencesAndEitherSegmentOrder(bool reverseLine, bool reverseSegments)
     {
-        CopyLinePlan line = reverseLine ? _line.Reversed() : _line;
+        CopyLinePlan line = reverseLine ? new CopyLinePlan(new XYZ(10, 0, 0), new XYZ(-1, 0, 0), 10) : _line;
         var actual = new DimensionCopyGeometry.ChainGeometry(line, [_witnesses[2], _witnesses[0], _witnesses[1]]);
         double[] reported = reverseSegments ? [3, 2] : [2, 3];
 

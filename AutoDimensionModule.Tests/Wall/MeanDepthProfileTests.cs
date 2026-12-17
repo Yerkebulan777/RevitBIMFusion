@@ -10,43 +10,41 @@ public sealed class MeanDepthProfileTests
     [InlineData(true)]
     public void SlopedDepthIsClampedAtBothLimitsBeforeAveraging(bool reverse)
     {
-        var span = new MeanDepthProfile.Span(0, 4, reverse ? 3 : -1, reverse ? -1 : 3, 7);
+        var span = new MeanDepthProfile.Span(0, 4, reverse ? 3 : -1, reverse ? -1 : 3);
 
         var result = MeanDepthProfile.MeasureMeanDepth([span], 0, 4, 1, 1);
 
         Assert.Equal(0.625, result.Depth, 9);
-        Assert.Equal(7, result.Obstacle);
     }
 
     [Fact]
     public void OpenProbesHaveFiniteWeightWithoutRetainingOldObstacles()
     {
-        MeanDepthProfile.Span span = new(4, 6, 1, 1, 7);
+        MeanDepthProfile.Span span = new(4, 6, 1, 1);
 
         Assert.Equal(4.2, MeanDepthProfile.MeasureMeanDepth([span, span], 0, 10, 5, 1).Depth, 9);
-        Assert.Equal(new(double.PositiveInfinity, -1), MeanDepthProfile.MeasureMeanDepth([], 0, 10, 5, 1));
-        Assert.Equal(new(double.PositiveInfinity, -1), MeanDepthProfile.MeasureMeanDepth([span], 0, 0, 5, 1));
+        Assert.Equal(double.PositiveInfinity, MeanDepthProfile.MeasureMeanDepth([], 0, 10, 5, 1).Depth);
+        Assert.Equal(double.PositiveInfinity, MeanDepthProfile.MeasureMeanDepth([span], 0, 0, 5, 1).Depth);
         Assert.Equal(1, MeanDepthProfile.MeasureMeanDepth([span], 4, 6, 5, 1).Depth, 9);
     }
 
     [Theory]
-    [InlineData(0, 150, 99, 150, (150 + 3000 + 3000) / 3.0)] // Obstacle on left edge
-    [InlineData(175, 325, 55, 100, (3000 + 100 + 3000) / 3.0)] // Obstacle at center midpoint
-    [InlineData(350, 500, 42, 200, (3000 + 3000 + 200) / 3.0)] // Obstacle on right edge
+    [InlineData(0, 150, 150, (150 + 3000 + 3000) / 3.0)] // Obstacle on left edge
+    [InlineData(175, 325, 100, (3000 + 100 + 3000) / 3.0)] // Obstacle at center midpoint
+    [InlineData(350, 500, 200, (3000 + 3000 + 200) / 3.0)] // Obstacle on right edge
     public void ShortLineWithOffCenterObstacleCatchesObstacleViaAdaptiveProbes(
-        double obsMin, double obsMax, int obstacleId, double obsDepth, double expectedDepth)
+        double obsMin, double obsMax, double obsDepth, double expectedDepth)
     {
         // 500 mm line with probeStep = 1000 mm.
         // With a single midpoint probe (t=0.5, 250 mm), edge obstacles would be missed completely,
-        // resulting in Depth = PositiveInfinity and Obstacle = -1.
+        // resulting in Depth = PositiveInfinity.
         // With MinAlongDepthProbeCount = 3, probes are placed at ~83.3, 250, 416.7 mm,
         // reliably detecting obstacles near edges and center.
-        MeanDepthProfile.Span obstacle = new(obsMin, obsMax, obsDepth, obsDepth, obstacleId);
+        MeanDepthProfile.Span obstacle = new(obsMin, obsMax, obsDepth, obsDepth);
 
-        var result = MeanDepthProfile.MeasureMeanDepth([obstacle], 0, 500, 3000, 1000);
+        double depth = MeanDepthProfile.MeasureMeanDepth([obstacle], 0, 500, 3000, 1000).Depth;
 
-        Assert.Equal(obstacleId, result.Obstacle);
-        Assert.Equal(expectedDepth, result.Depth, 9);
+        Assert.Equal(expectedDepth, depth, 9);
     }
 
     [Fact]

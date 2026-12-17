@@ -93,8 +93,7 @@ internal sealed class DimensionReferenceCounter(View view, PlanLineDimensioner.G
         PrepareTextCharacterCounts(line.ReferenceAlongFt, type);
         var frame = new PairTextPacking.Frame(
             new(line.Direction.X, line.Direction.Y),
-            new(line.ShiftNormal.X, line.ShiftNormal.Y),
-            line.PerpOffset);
+            new(line.ShiftNormal.X, line.ShiftNormal.Y));
         return PairTextPacking.PackTextRows(line.ReferenceAlongFt, frame, metrics, _textCharacters);
     }
 

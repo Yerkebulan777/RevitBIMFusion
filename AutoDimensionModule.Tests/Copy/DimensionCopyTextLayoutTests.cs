@@ -10,7 +10,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class DimensionCopyTextLayoutTests
 {
     private static readonly DimensionCopyTolerances Tolerances = DimensionCopyTolerances.Default;
-    private static readonly CopyLinePlan Line = new(XYZ.Zero, new XYZ(1, 0, 0), Feet(2200));
+    private static readonly CopyLinePlan Line = new(XYZ.Zero, new XYZ(1, 0, 0), TestUnits.Mm(2200));
 
     [Fact]
     public void ShuffledSourceAndTargetSegmentsTransferOffsetsFromTheirOwnWitnessMidpoints()
@@ -79,11 +79,11 @@ public sealed class DimensionCopyTextLayoutTests
     [Fact]
     public void ReversedVerticalLineKeepsGlobalXyOffsetsAndDropsSourceZ()
     {
-        var line = new CopyLinePlan(Point(200, 1200), new XYZ(0, -1, 0), Feet(1000));
+        var line = new CopyLinePlan(Point(200, 1200), new XYZ(0, -1, 0), TestUnits.Mm(1000));
         var snapshot = new DimensionCopyTextLayout.Snapshot(line, Distances(0, 1000), true);
         CopyTextLayout? layout = DimensionCopyTextLayout.CaptureSource(
             snapshot, UnusedOrigins,
-            _ => new DimensionCopyTextLayout.SourceText(new XYZ(Feet(290), Feet(549), 12), null),
+            _ => new DimensionCopyTextLayout.SourceText(new XYZ(TestUnits.Mm(290), TestUnits.Mm(549), 12), null),
             static () => true, Tolerances);
 
         Assert.NotNull(layout);
@@ -198,16 +198,15 @@ public sealed class DimensionCopyTextLayoutTests
     {
         0 => Distances(500),
         1 => Distances(500, 500),
-        _ => [Feet(500), double.NaN],
+        _ => [TestUnits.Mm(500), double.NaN],
     };
 
     private static IReadOnlyList<double> UnusedOrigins() => throw new InvalidOperationException("Origins must not be read.");
 
-    private static double[] Distances(params double[] millimetres) => [.. millimetres.Select(Feet)];
+    private static double[] Distances(params double[] millimetres) => [.. millimetres.Select(TestUnits.Mm)];
 
-    private static XYZ Point(double x, double y) => new(Feet(x), Feet(y), 0);
+    private static XYZ Point(double x, double y) => new(TestUnits.Mm(x), TestUnits.Mm(y), 0);
 
-    private static double Feet(double millimetres) => UnitManager.MmToFoot(millimetres);
 
     private static void AssertPoint(XYZ expected, XYZ? actual)
     {

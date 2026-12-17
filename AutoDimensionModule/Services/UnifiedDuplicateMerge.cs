@@ -163,11 +163,7 @@ internal static class UnifiedDuplicateMerge
                 return false;
             }
 
-            var support = new SupportUsage();
-            foreach (DimLine line in _working)
-            {
-                support.Add(line);
-            }
+            SupportUsage support = SupportUsage.FromLines(_working);
 
             ChainFact?[] facts = [.. _working.Select(line => GetFactAndOrder(line).Fact)];
             foreach (var pair in pairs.OrderBy(pair => pair.Geometry.DistanceSquared))

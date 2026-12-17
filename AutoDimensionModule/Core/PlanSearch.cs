@@ -359,31 +359,9 @@ internal static class PlanSearch
 
         // Tied positions of one chain use the order of its allowed positions.
         int firstChain = moved[0].Chain;
-        bool allSameChain = true;
-        for (int i = 1; i < moved.Length; i++)
+        if (moved.All(m => m.Chain == firstChain))
         {
-            if (moved[i].Chain != firstChain)
-            {
-                allSameChain = false;
-                break;
-            }
-        }
-
-        if (allSameChain)
-        {
-            int bestChoice = int.MaxValue;
-            Move? bestMove = null;
-            for (int i = 0; i < moved.Length; i++)
-            {
-                int choice = moved[i].Move.Choice[firstChain];
-                if (choice < bestChoice)
-                {
-                    bestChoice = choice;
-                    bestMove = moved[i].Move;
-                }
-            }
-
-            return bestMove;
+            return moved.OrderBy(m => m.Move.Choice[firstChain]).First().Move;
         }
 
         return SelectWinnerAcrossChains(chains, moved);
@@ -391,44 +369,16 @@ internal static class PlanSearch
 
     private static Move? SelectWinnerAcrossChains(IReadOnlyList<PlanChain> chains, (Move Move, int Chain)[] moved)
     {
-        double worst = double.MaxValue;
-        for (int i = 0; i < moved.Length; i++)
-        {
-            double score = chains[moved[i].Chain].Score;
-            if (score < worst)
-            {
-                worst = score;
-            }
-        }
+        double worst = moved.Min(m => chains[m.Chain].Score);
+        var worstMoves = moved
+            .Where(m => chains[m.Chain].Score == worst || chains[m.Chain].Score - worst < DimensionThresholds.DimLineScoreTieShare)
+            .ToList();
+        int lowestPriority = worstMoves.Min(m => chains[m.Chain].ShiftPriority);
+        var candidates = worstMoves
+            .Where(m => chains[m.Chain].ShiftPriority == lowestPriority)
+            .ToList();
 
-        var worstMoves = new List<(Move Move, int Chain)>(moved.Length);
-        int lowestPriority = int.MaxValue;
-        for (int i = 0; i < moved.Length; i++)
-        {
-            double score = chains[moved[i].Chain].Score;
-            if (score == worst || score - worst < DimensionThresholds.DimLineScoreTieShare)
-            {
-                worstMoves.Add(moved[i]);
-                int priority = chains[moved[i].Chain].ShiftPriority;
-                if (priority < lowestPriority)
-                {
-                    lowestPriority = priority;
-                }
-            }
-        }
-
-        Move? candidate = null;
-        int candidateCount = 0;
-        for (int i = 0; i < worstMoves.Count; i++)
-        {
-            if (chains[worstMoves[i].Chain].ShiftPriority == lowestPriority)
-            {
-                candidate = worstMoves[i].Move;
-                candidateCount++;
-            }
-        }
-
-        return candidateCount == 1 ? candidate : null;
+        return candidates.Count == 1 ? candidates[0].Move : null;
     }
 
     private static IEnumerable<int[]> EnumerateMoves(

@@ -33,7 +33,6 @@ public sealed class DimensionTextOffsetTests
 
         Assert.Equal(point, outline.TextPoint);
         Assert.Equal(position, candidate.Position);
-        Assert.Equal(height, outline.GlyphHeight, 9);
         Assert.Equal(box.MinX, candidate.Box.MinX, 9);
         Assert.Equal(box.MinY, candidate.Box.MinY, 9);
         Assert.Equal(box.MaxX, candidate.Box.MaxX, 9);

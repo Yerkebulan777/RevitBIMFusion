@@ -27,11 +27,7 @@ internal static class SharedFaceMerger
 
         ChainFact? sourceFact = cache.GetFact(source);
         PreparedDimensionReferences sourceRefs = cache.Context.ReferencesOf(source);
-        var support = new SupportUsage();
-        foreach (DimLine line in lines)
-        {
-            support.Add(line);
-        }
+        SupportUsage support = SupportUsage.FromLines(lines);
 
         XYZ[] removedCenters = [.. NonGridCenters(ResolveRemovedFaces(cache.Context, source, sourceRefs.Faces))];
         var candidates = new List<MergeCandidate>();

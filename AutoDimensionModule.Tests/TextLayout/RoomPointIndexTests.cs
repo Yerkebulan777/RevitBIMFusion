@@ -64,7 +64,6 @@ public class RoomPointIndexTests
         rooms.Add("line", [[new(0, 0), new(5, 0)]]);
         rooms.Add("none", []);
 
-        Assert.Equal(0, rooms.Count);
         Assert.Null(rooms.FindRoomAt(new LabelPoint(1, 0)));
     }
 }

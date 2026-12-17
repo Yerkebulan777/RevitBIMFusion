@@ -1016,7 +1016,6 @@ internal static class RoomMergePair
             EnteredRooms = DimLine.UnionEnteredRooms(frame, item),
             RoomlessSpans = [.. frame.RetainedRoomlessSpans(), .. item.RetainedRoomlessSpans()],
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
-            Chords = UnionDistinctChords(frame.Chords, item.Chords),
             OpposingParents = frame.MergeOpposingParents(item),
             OwnBoundaryElementIds = own,
             Adopted = adopted,
@@ -1069,19 +1068,5 @@ internal static class RoomMergePair
 
         Array.Sort(placed, static (a, b) => a.Mm.CompareTo(b.Mm));
         return placed;
-    }
-
-    private static List<Line> UnionDistinctChords(IReadOnlyList<Line> left, IReadOnlyList<Line> right)
-    {
-        var chords = new List<Line>(left);
-        foreach (Line chord in right)
-        {
-            if (!chords.Exists(have => ReferenceEquals(have, chord)))
-            {
-                chords.Add(chord);
-            }
-        }
-
-        return chords;
     }
 }

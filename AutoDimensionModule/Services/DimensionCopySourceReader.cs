@@ -59,7 +59,6 @@ internal static class DimensionCopySourceReader
             return Skipped(dimensionId, dimension.UniqueId, typeId, detail, ReadPlainLine(dimension));
         }
 
-        IReadOnlyList<double> intervals = DimensionCopyGeometry.Intervals(DimensionCopyGeometry.Along(witnesses));
         return new CopyChainSource(
             dimensionId,
             dimension.UniqueId,
@@ -67,7 +66,6 @@ internal static class DimensionCopySourceReader
             line,
             witnesses,
             hosts,
-            intervals,
             DimensionCopyStatus.Ready,
             string.Empty,
             ReadText(dimension, line, witnesses, tolerances));
@@ -89,38 +87,25 @@ internal static class DimensionCopySourceReader
                 () => [.. segments.Select(segment => line.Along(segment.Origin))],
                 index =>
                 {
-                    if (whole)
-                    {
-                        return new DimensionCopyTextLayout.SourceText(
-                            ReadTextPoint(() => dimension.TextPosition),
-#if REVIT2019
-                            null)
-#else
-                            ReadTextPoint(() => dimension.LeaderEndPosition))
-#endif
-                        {
-                            Prefix = dimension.Prefix ?? string.Empty,
-                            Suffix = dimension.Suffix ?? string.Empty,
-                            Above = dimension.Above ?? string.Empty,
-                            Below = dimension.Below ?? string.Empty,
-                            ValueOverride = dimension.ValueOverride ?? string.Empty,
-                        };
-                    }
-
-                    DimensionSegment segment = segments[index];
+                    // Whole-size dimensions report text from the dimension itself, per-segment ones from the segment.
+                    string prefix = (whole ? dimension.Prefix : segments[index].Prefix) ?? string.Empty;
+                    string suffix = (whole ? dimension.Suffix : segments[index].Suffix) ?? string.Empty;
+                    string above = (whole ? dimension.Above : segments[index].Above) ?? string.Empty;
+                    string below = (whole ? dimension.Below : segments[index].Below) ?? string.Empty;
+                    string valueOverride = (whole ? dimension.ValueOverride : segments[index].ValueOverride) ?? string.Empty;
                     return new DimensionCopyTextLayout.SourceText(
-                        ReadTextPoint(() => segment.TextPosition),
+                        ReadTextPoint(whole ? () => dimension.TextPosition : () => segments[index].TextPosition),
 #if REVIT2019
                         null)
 #else
-                        ReadTextPoint(() => segment.LeaderEndPosition))
+                        ReadTextPoint(whole ? () => dimension.LeaderEndPosition : () => segments[index].LeaderEndPosition))
 #endif
                     {
-                        Prefix = segment.Prefix ?? string.Empty,
-                        Suffix = segment.Suffix ?? string.Empty,
-                        Above = segment.Above ?? string.Empty,
-                        Below = segment.Below ?? string.Empty,
-                        ValueOverride = segment.ValueOverride ?? string.Empty,
+                        Prefix = prefix,
+                        Suffix = suffix,
+                        Above = above,
+                        Below = below,
+                        ValueOverride = valueOverride,
                     };
                 },
 #if REVIT2019
@@ -451,19 +436,18 @@ internal static class DimensionCopySourceReader
 
     /// <summary>Пропущенный источник; <paramref name="line"/> — его линия, чтобы на месте пропуска можно было нарисовать маркер.</summary>
     private static CopyChainSource Skipped(long dimensionId, string uniqueId, long typeId, string detail, CopyLinePlan? line)
-        => new(dimensionId, uniqueId, typeId, line, [], [], [], DimensionCopyStatus.Unsupported, detail);
+        => new(dimensionId, uniqueId, typeId, line, [], [], DimensionCopyStatus.Unsupported, detail);
 
     /// <summary>Unbound-линия: концов нет, модель — Origin и XY-направление с пробной длиной.</summary>
     private static bool TryUnboundModel(Line curve, out CopyLinePlan model)
     {
-        double projection = Math.Sqrt((curve.Direction.X * curve.Direction.X) + (curve.Direction.Y * curve.Direction.Y));
-        if (projection < DimensionCopyTolerances.SemanticEpsilon)
+        XYZ? unit = DimensionCopyGeometry.UnitXyDirection(curve.Direction);
+        if (unit is null)
         {
             model = default;
             return false;
         }
 
-        XYZ unit = new(curve.Direction.X / projection, curve.Direction.Y / projection, 0);
         model = new CopyLinePlan(new XYZ(curve.Origin.X, curve.Origin.Y, 0), unit, UnboundProbeFt);
         return true;
     }

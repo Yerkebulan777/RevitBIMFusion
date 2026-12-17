@@ -54,7 +54,6 @@ public static class DimensionBatch
         {
             throw new InvalidDataException("Invalid AutoDimensionAlgorithm.xml root.");
         }
-        _ = DimensionAlgorithmSettings.Load(snapshotPath);
         using var sha = SHA256.Create();
         string settingsHash = BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(snapshotPath))).Replace("-", string.Empty);
         using var collector = new FilteredElementCollector(doc);

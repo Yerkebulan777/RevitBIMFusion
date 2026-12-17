@@ -119,8 +119,6 @@ internal sealed record DimLine(
 
     internal IReadOnlyList<RoomRef> EnteredRooms { get; init; } = [];
 
-    internal IReadOnlyList<Line> Chords { get; init; } = [];
-
     internal IReadOnlyList<ElementId> OwnBoundaryElementIds { get; init; } = [];
 
     internal bool PerpendicularOnly { get; init; }

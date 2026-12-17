@@ -100,10 +100,7 @@ public sealed class DuplicateLineFilterTests
         var result = Select(candidates);
         Assert.All(result, decision =>
         {
-            Assert.Equal(2, decision.ReferenceFaceCount);
             Assert.Equal(2, decision.DuplicateCount);
-            bool fullyDuplicated = decision.ReferenceFaceCount > 0 && decision.DuplicateCount == decision.ReferenceFaceCount;
-            Assert.True(fullyDuplicated);
         });
         Assert.Equal([1], result[0].Partners);
         Assert.Equal([0], result[1].Partners);
@@ -121,12 +118,9 @@ public sealed class DuplicateLineFilterTests
         Assert.Equal(2, result.Length);
         Assert.All(result, decision =>
         {
-            Assert.Equal(0, decision.ReferenceFaceCount);
             Assert.Equal(0, decision.DuplicateCount);
             Assert.Empty(decision.Partners);
             Assert.Null(decision.Removal);
-            bool fullyDuplicated = decision.ReferenceFaceCount > 0 && decision.DuplicateCount == decision.ReferenceFaceCount;
-            Assert.False(fullyDuplicated);
         });
     }
 
@@ -138,7 +132,6 @@ public sealed class DuplicateLineFilterTests
         var result = Select(candidates);
         Assert.All(result, decision =>
         {
-            Assert.Equal(1, decision.ReferenceFaceCount);
             Assert.Equal(0, decision.DuplicateCount);
             Assert.Empty(decision.Partners);
             Assert.Null(decision.Removal);
@@ -233,11 +226,10 @@ public sealed class DuplicateLineFilterTests
     [Fact]
     public void CrossingMetadataDoesNotProtectSimilarSubsetFromWholeLineRemoval()
     {
-        DuplicateLineFilter.Candidate[] candidates = [Line(1, 2, "a", "b", "c"), Line(2, 1, "a", "b") with { CrossingFaces = ["a"] }];
+        DuplicateLineFilter.Candidate[] candidates = [Line(1, 2, "a", "b", "c"), Line(2, 1, "a", "b")];
         var result = Select(candidates);
         Assert.Null(result[0].Removal);
         Assert.NotNull(result[1].Removal);
-        Assert.Equal(["a"], candidates[1].CrossingFaces);
     }
 
     [Fact]
@@ -321,13 +313,12 @@ public sealed class DuplicateLineFilterTests
     public void OneSharedFaceAllowsSimilarLineRemoval()
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 100, "a", "b", "d"), Line(2, 1, "a", "c", "e") with { CrossingFaces = ["a"] }];
+            [Line(1, 100, "a", "b", "d"), Line(2, 1, "a", "c", "e")];
         var result = Select(candidates);
         Assert.Null(result[0].Removal);
         Assert.True(Assert.IsType<DuplicateLineFilter.Removal>(result[1].Removal).Similar);
         Assert.Equal(["a", "b", "d"], candidates[0].Faces);
         Assert.Equal(["a", "c", "e"], candidates[1].Faces);
-        Assert.Equal(3, result[0].ReferenceFaceCount);
         Assert.Equal(1, result[0].DuplicateCount);
     }
 
@@ -346,41 +337,39 @@ public sealed class DuplicateLineFilterTests
     }
 
     [Fact]
-    public void CrossingMetadataDoesNotProtectWholeLineDuplicates()
+    public void WholeLineDuplicateClusterSparesUnrelatedLine()
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 100, "a", "b") with { CrossingFaces = ["a", "b"] },
-             Line(2, 1, "a", "b") with { CrossingFaces = ["a", "b"] },
-             Line(3, 1, "a") with { CrossingFaces = ["a"] },
-             Line(4, 1, "b") with { CrossingFaces = ["b"] },
+            [Line(1, 100, "a", "b"),
+             Line(2, 1, "a", "b"),
+             Line(3, 1, "a"),
+             Line(4, 1, "b"),
              Line(5, 200, "a", "b")];
         var result = Select(candidates);
         Assert.All(result.Take(4), decision => Assert.NotNull(decision.Removal));
         Assert.Null(result[4].Removal);
-        Assert.Equal(["a", "b"], candidates[0].CrossingFaces);
     }
 
     [Fact]
-    public void CrossingUnrelatedFaceDoesNotSuppressUniqueWholeLines()
+    public void UniqueFaceLinesWithoutRelatedPartnersStay()
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [At(1, 1, Shifted(2, 12), "a", "unique") with { CrossingFaces = ["unique"] },
-             Line(2, 2, "a", "b") with { CrossingFaces = ["b"] },
-             new DuplicateLineFilter.Candidate([2], ["unique"], 3, 3, TestLine) { CrossingFaces = ["unique"] }];
+            [At(1, 1, Shifted(2, 12), "a", "unique"),
+             Line(2, 2, "a", "b"),
+             new DuplicateLineFilter.Candidate([2], ["unique"], 3, 3, TestLine)];
         var result = Select(candidates);
         Assert.All(result, decision => Assert.Null(decision.Removal));
         Assert.Equal(["a", "unique"], candidates[0].Faces);
     }
 
     [Fact]
-    public void HigherScoreSupersetRemovesWholeCrossingLine()
+    public void HigherScoreSupersetRemovesSubset()
     {
         DuplicateLineFilter.Candidate[] candidates =
-            [Line(1, 100, "a", "b", "c"), Line(2, 1, "a", "b") with { CrossingFaces = ["a"] }];
+            [Line(1, 100, "a", "b", "c"), Line(2, 1, "a", "b")];
         var result = Select(candidates);
         Assert.Null(result[0].Removal);
         Assert.NotNull(result[1].Removal);
-        Assert.Equal(["a"], candidates[1].CrossingFaces);
     }
 
     [Theory]

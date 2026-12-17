@@ -96,7 +96,6 @@ public sealed class LabelLayoutMetricsTests
         Assert.Equal(metrics.BottomPad, outline.BottomPad, 9);
         Assert.Equal(metrics.Width, outline.Width, 9);
         Assert.Equal(metrics.Height, outline.Height, 9);
-        Assert.Equal(4, outline.GlyphHeight, 9);
 
         double shift = (metrics.Height / 2) - metrics.BottomPad;
         bool horizontal = Math.Abs(alongX) >= Math.Abs(alongY);

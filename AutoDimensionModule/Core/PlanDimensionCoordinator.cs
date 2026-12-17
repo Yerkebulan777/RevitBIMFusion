@@ -184,43 +184,23 @@ public static class PlanDimensionCoordinator
     // The group body: each phase either proceeds or stops the run; a stop rolls the whole group back.
     private static void RunGroupPhases(DimensionRunState state)
     {
-        DeletePreviousDimensions(state);
-        if (state.Stopped)
+        // Phases after a stop become no-ops; explicit checks guard only spots with follow-up work.
+        void Step(Action<DimensionRunState> phase)
         {
-            return;
+            if (!state.Stopped)
+            {
+                phase(state);
+            }
         }
 
-        CollectFaceInputs(state);
-        if (state.Stopped)
-        {
-            return;
-        }
-
+        Step(DeletePreviousDimensions);
+        Step(CollectFaceInputs);
         using (var geometry = new PlanLineDimensioner.GeometryCache(state.Run.CutZ, state.WallMerge))
         {
-            BuildRunContexts(state, geometry);
-            if (state.Stopped)
-            {
-                return;
-            }
-
-            BuildAndSelectLines(state, geometry);
-            if (state.Stopped)
-            {
-                return;
-            }
-
-            SkipCoveredChains(state, afterPlanning: false);
-            if (state.Stopped)
-            {
-                return;
-            }
-
-            PrepareChains(state);
-            if (state.Stopped)
-            {
-                return;
-            }
+            Step(s => BuildRunContexts(s, geometry));
+            Step(s => BuildAndSelectLines(s, geometry));
+            Step(s => SkipCoveredChains(s, afterPlanning: false));
+            Step(PrepareChains);
         }
 
         if (state.Stopped)
@@ -231,14 +211,14 @@ public static class PlanDimensionCoordinator
         state.Hosts!.DropSolids();
         RefreshRetainedScores(state);
         PlanPositions(state);
-        SkipCoveredChains(state, afterPlanning: true);
+        Step(s => SkipCoveredChains(s, afterPlanning: true));
         if (state.Stopped)
         {
             return;
         }
 
         state.PlanForecast = state.LinePlacement?.Verification;
-        DrawDiagnosticLines(state);
+        Step(DrawDiagnosticLines);
         if (state.Stopped)
         {
             return;
@@ -250,31 +230,11 @@ public static class PlanDimensionCoordinator
             return;
         }
 
-        CreateDimensions(state);
-        if (state.Stopped)
-        {
-            return;
-        }
-
-        SolveTextLayout(state);
-        if (state.Stopped)
-        {
-            return;
-        }
-
-        ApplyText(state);
-        if (state.Stopped)
-        {
-            return;
-        }
-
-        VerifyRun(state);
-        if (state.Stopped)
-        {
-            return;
-        }
-
-        RestoreVisibility(state);
+        Step(CreateDimensions);
+        Step(SolveTextLayout);
+        Step(ApplyText);
+        Step(VerifyRun);
+        Step(RestoreVisibility);
     }
 
     private static void DeletePreviousDimensions(DimensionRunState state)

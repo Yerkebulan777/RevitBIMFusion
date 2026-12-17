@@ -269,7 +269,7 @@ public sealed class ShortAuxiliaryRemovalTests
         string reason = string.Empty;
         int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
-            _ => Ft(4000),
+            _ => TestUnits.Mm(4000),
             new LabelPoint(1, 0),
             new LabelPoint(0, 1),
             (removed, text) => reason = text);
@@ -306,8 +306,8 @@ public sealed class ShortAuxiliaryRemovalTests
         // Грань оси 0 снята: начало линии уходит к 100 - 100 = 0, конец (дальше последней грани) не трогается.
         var witnesses = new[] { Face(0, 10, isGrid: true), Face(100, 20), Face(2000, 30) };
         var line = direction > 0
-            ? new DimLine(XYZ.BasisX, XYZ.BasisY, Ft(-500), Ft(2500), 0, [])
-            : new DimLine(XYZ.BasisX.Negate(), XYZ.BasisY.Negate(), Ft(-2500), Ft(500), 0, []);
+            ? new DimLine(XYZ.BasisX, XYZ.BasisY, TestUnits.Mm(-500), TestUnits.Mm(2500), 0, [])
+            : new DimLine(XYZ.BasisX.Negate(), XYZ.BasisY.Negate(), TestUnits.Mm(-2500), TestUnits.Mm(500), 0, []);
 
         DimLine trimmed = PlanGridRemoval.TrimToKeptWitnesses(line, XYZ.BasisX, witnesses, [1, 2]);
 
@@ -321,7 +321,7 @@ public sealed class ShortAuxiliaryRemovalTests
     public void InteriorRemovalKeepsLineSpan()
     {
         var witnesses = new[] { Face(0, 10), Face(100, 20, isGrid: true), Face(2000, 30) };
-        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, Ft(-500), Ft(2500), 0, []);
+        var line = new DimLine(XYZ.BasisX, XYZ.BasisY, TestUnits.Mm(-500), TestUnits.Mm(2500), 0, []);
 
         DimLine trimmed = PlanGridRemoval.TrimToKeptWitnesses(line, XYZ.BasisX, witnesses, [0, 2]);
 
@@ -516,7 +516,7 @@ public sealed class ShortAuxiliaryRemovalTests
 
         int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
-            _ => Ft(500),
+            _ => TestUnits.Mm(500),
             new LabelPoint(1, 0),
             new LabelPoint(0, 1));
 
@@ -536,7 +536,7 @@ public sealed class ShortAuxiliaryRemovalTests
 
         int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
-            _ => Ft(500),
+            _ => TestUnits.Mm(500),
             new LabelPoint(1, 0),
             new LabelPoint(0, 1));
 
@@ -556,7 +556,7 @@ public sealed class ShortAuxiliaryRemovalTests
 
         int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
-            _ => Ft(500),
+            _ => TestUnits.Mm(500),
             new LabelPoint(1, 0),
             new LabelPoint(0, 1));
 
@@ -576,7 +576,7 @@ public sealed class ShortAuxiliaryRemovalTests
 
         int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
-            _ => Ft(500),
+            _ => TestUnits.Mm(500),
             new LabelPoint(1, 0),
             new LabelPoint(0, 1));
 
@@ -596,7 +596,7 @@ public sealed class ShortAuxiliaryRemovalTests
 
         int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
-            _ => Ft(500),
+            _ => TestUnits.Mm(500),
             new LabelPoint(1, 0),
             new LabelPoint(0, 1));
 
@@ -616,7 +616,7 @@ public sealed class ShortAuxiliaryRemovalTests
 
         int[] kept = PlanGridRemoval.FilterShortAuxiliaryIndices(
             witnesses,
-            _ => Ft(500),
+            _ => TestUnits.Mm(500),
             new LabelPoint(1, 0),
             new LabelPoint(0, 1));
 
@@ -683,8 +683,8 @@ public sealed class ShortAuxiliaryRemovalTests
     public void MultipleLinesTrimmedInListDoesNotThrowInvalidOperationException()
     {
         var witnesses = new[] { Face(0, 10, isGrid: true), Face(100, 20), Face(2000, 30) };
-        var line1 = new DimLine(XYZ.BasisX, XYZ.BasisY, Ft(-500), Ft(2500), 0, []);
-        var line2 = new DimLine(XYZ.BasisX, XYZ.BasisY, Ft(-500), Ft(2500), 0, []);
+        var line1 = new DimLine(XYZ.BasisX, XYZ.BasisY, TestUnits.Mm(-500), TestUnits.Mm(2500), 0, []);
+        var line2 = new DimLine(XYZ.BasisX, XYZ.BasisY, TestUnits.Mm(-500), TestUnits.Mm(2500), 0, []);
         var lines = new List<DimLine> { line1, line2 };
 
         for (int i = 0; i < lines.Count; i++)
@@ -696,7 +696,6 @@ public sealed class ShortAuxiliaryRemovalTests
         Assert.Equal(0, UnitManager.FootToMm(lines[1].AlongMin), 6);
     }
 
-    private static double Ft(double mm) => UnitManager.MmToFoot(mm);
 
     private static WitnessFact Face(double alongMm, long hostId, bool isGrid = false, BoundaryWeight weight = BoundaryWeight.Invisible) =>
         new(alongMm, -100, 100, hostId, isGrid ? WitnessHost.Grid : WitnessHost.Crossing) { Weight = weight };

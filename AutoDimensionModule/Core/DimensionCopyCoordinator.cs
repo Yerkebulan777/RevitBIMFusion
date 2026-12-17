@@ -37,11 +37,6 @@ public sealed class DimensionCopyPlan
 
     public int CreatableCount => Targets.Sum(static target => target.CreatableCount);
 
-    public int PresentCount => Targets.Sum(static target => target.PresentCount);
-
-    /// <summary>Один скип — решение «цепочка × целевой вид»; пропуски источника не считаются дважды.</summary>
-    public int SkippedCount => Targets.Sum(static target => target.SkippedCount);
-
     internal long SourceViewId { get; }
 
     internal IReadOnlyList<DimensionCopyTargetPlan> Targets { get; }
@@ -51,12 +46,8 @@ public sealed class DimensionCopyPlan
     internal DimensionCopyTolerances Tolerances { get; }
 }
 
-public sealed record DimensionCopyResult(
-    int Created,
-    int AlreadyPresent,
-    int Skipped,
-    int Failed,
-    IReadOnlyList<string> Lines);
+/// <summary>Строки отчёта о переносе; счётчики уже в логе и по-уровневом отчёте.</summary>
+public sealed record DimensionCopyResult(IReadOnlyList<string> Lines);
 
 /// <summary>
 /// Команда AUTODIM → Copy to Floors: снимок источника, preflight по каждому целевому виду и строгое
@@ -181,7 +172,7 @@ public static class DimensionCopyCoordinator
         }
 
         report.AddRange(DimensionCopyReport.ByLevel(createdByLevel, reasons));
-        return new DimensionCopyResult(created, present, skipped, failed, report);
+        return new DimensionCopyResult(report);
     }
 
     /// <summary>Один целевой вид: создание цепочек плана. Причины пропусков и ошибок дописываются в <paramref name="reasons"/>.</summary>

@@ -26,8 +26,6 @@ public sealed class SharedSupportsScoreTests
         Check();
         usage.Add(neighbour);
         Check();
-        usage.Remove(neighbour);
-        Check();
 
         void Check()
         {
@@ -125,28 +123,6 @@ public sealed class SharedSupportsScoreTests
 
         Assert.Equal("supports=[10:3] evidence=2", usage.MeasureSharedSupports(left, right).Details);
         Assert.Equal(usage.MeasureSharedSupports(left, right), usage.MeasureSharedSupports(right, left));
-    }
-
-    [Fact]
-    public void RemovingParentsAndAddingMergedLineReducesLiveSupportCount()
-    {
-        var usage = new SupportUsage();
-        DimLine[] lines = [.. Enumerable.Range(1, 5).Select(id => Line(id, XYZ.BasisX, 10))];
-        foreach (DimLine line in lines)
-        {
-            usage.Add(line);
-        }
-        Assert.Equal(0.6, usage.MeasureSharedSupports(lines[2], lines[3]).Value, 12);
-
-        usage.Remove(lines[0]);
-        usage.Remove(lines[1]);
-        DimLine merged = Line(6, XYZ.BasisX, 10, 10);
-        usage.Add(merged);
-
-        Assert.Equal(0.5, usage.MeasureSharedSupports(lines[2], lines[3]).Value);
-        Assert.Equal("supports=[10:4] evidence=3", usage.MeasureSharedSupports(merged, lines[4]).Details);
-        usage.Remove(merged);
-        Assert.Equal("supports=[10:3] evidence=2", usage.MeasureSharedSupports(lines[2], lines[3]).Details);
     }
 
     [Fact]

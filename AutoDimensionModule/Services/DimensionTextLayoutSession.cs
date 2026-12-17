@@ -22,7 +22,6 @@ internal sealed class DimensionTextLayoutSession(
     private readonly Dictionary<LabelPoint, LabelObstacles> _obstacles = [];
     private readonly Dictionary<string, PendingText> _byKey = [];
     private TextLayoutPreparation<ElementId>? _preparation;
-    private string _solveCost = string.Empty;
 
     internal DimensionTextMetrics Metrics { get; } = new(viewScale);
 
@@ -179,12 +178,10 @@ internal sealed class DimensionTextLayoutSession(
             }
 
             LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, chainLines: _chainLines);
-            _solveCost = DescribeLayoutCost(result.ObstacleHits, result.PlacedConflictChecks, result.CandidateCount);
             return result;
         });
         if (resolved.Reused)
         {
-            _solveCost = "reused forecast";
             LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionTextLayoutSession), "Text layout: reused verified forecast.", null);
         }
 
@@ -196,9 +193,6 @@ internal sealed class DimensionTextLayoutSession(
         var byDimension = _created.ToDictionary(static chain => chain.Dimension.Id, static chain => chain.Landed?.TraceId ?? 0);
         return _pending.Select(pending => byDimension.TryGetValue(pending.Dimension.Id, out int trace) ? (int?)trace : null);
     }
-
-    private static string DescribeLayoutCost(long obstacleHits, long placedChecks, long candidates) =>
-        $"obstacle hits {obstacleHits}, text checks {placedChecks}, candidates {candidates}";
 
     internal ConflictReport BuildConflictReport(LabelLayoutResult result)
     {

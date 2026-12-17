@@ -771,7 +771,6 @@ public sealed class SmallRoomFilterTests
             TraceId = trace,
             OwnBoundaryElementIds = [.. hosts.Select(static host => new ElementId(host))],
             ElementWeights = hosts.ToDictionary(static host => host, host => new BoundaryWeightVote(weight, "вес")),
-            Chords = [Autodesk.Revit.DB.Line.CreateBound(new XYZ(Mm(along0) * directionX, Mm(yMm), 0), new XYZ(Mm(along1) * directionX, Mm(yMm), 0))],
         };
 
     private static PlanWallAxes.Axis Wall(double yMm, long hostId) =>

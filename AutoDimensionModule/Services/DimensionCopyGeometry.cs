@@ -150,6 +150,15 @@ internal static class DimensionCopyGeometry
     /// Возвращает null, если геометрии недостаточно: меньше двух координат, нечисловые значения,
     /// нулевое XY-направление или совпадающие координаты.
     /// </summary>
+    /// <summary>Единичный XY-направление (длина XY-проекции ≥ SemanticEpsilon); null при нулевой или нечисловой проекции.</summary>
+    internal static XYZ? UnitXyDirection(XYZ direction)
+    {
+        double projection = Math.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y));
+        return IsFinite(projection) && projection >= DimensionCopyTolerances.SemanticEpsilon
+            ? new XYZ(direction.X / projection, direction.Y / projection, 0)
+            : null;
+    }
+
     internal static CopyLinePlan? BoundUnboundLine(
         XYZ origin,
         XYZ direction,
@@ -157,8 +166,8 @@ internal static class DimensionCopyGeometry
         double paddingFt,
         double minimumLengthFt)
     {
-        double projection = Math.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y));
-        if (alongs.Count < 2 || !IsFinite(projection) || projection < DimensionCopyTolerances.SemanticEpsilon
+        XYZ? unit = UnitXyDirection(direction);
+        if (alongs.Count < 2 || unit is null
             || !IsFinite(paddingFt) || paddingFt < 0)
         {
             return null;
@@ -182,7 +191,6 @@ internal static class DimensionCopyGeometry
             return null;
         }
 
-        XYZ unit = new(direction.X / projection, direction.Y / projection, 0);
         XYZ start = new XYZ(origin.X, origin.Y, 0) + (unit * (minimum - paddingFt));
         XYZ end = new XYZ(origin.X, origin.Y, 0) + (unit * (maximum + paddingFt));
         return CopyLinePlan.TryCreate(start, end, minimumLengthFt);

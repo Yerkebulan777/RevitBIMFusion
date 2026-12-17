@@ -42,7 +42,6 @@ internal static partial class RoomOffsetLineBuilder
             span.PerpOffset,
             [roomRef])
         {
-            Chords = [finish],
             TraceId = traceIds.Allocate(),
         };
     }

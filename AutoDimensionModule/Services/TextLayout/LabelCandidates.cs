@@ -10,14 +10,13 @@ internal static class LabelCandidates
 
     private readonly record struct StepRange(int First, int Last);
 
-    private readonly record struct CandidateGeometry(LabelPoint Position, int Row, int Step, int Side, int Sign = 0, AlongDirection Preferred = AlongDirection.None, double? Reach = null, string? CandidateKey = null);
+    private readonly record struct CandidateGeometry(LabelPoint Position, int Row, int Step, int Side, double? Reach = null, string? CandidateKey = null);
 
     private sealed class CandidatePool(LayoutLabel label, LabelRole role, Dictionary<LabelSlotKey, LabelCandidate>? created)
     {
         internal LayoutLabel Label { get; } = label;
         internal LabelRole Role { get; } = role;
         internal string TextKey { get; } = BuildTextKey(label);
-        internal AlongDirection Preferred { get; } = role.AlongPreference;
         internal int PrimarySign { get; } = role.AlongPreference == AlongDirection.Negative ? -1 : 1;
         internal int SecondarySign { get; } = role.AlongPreference == AlongDirection.Negative ? 1 : -1;
         internal Dictionary<LabelSlotKey, LabelCandidate>? Created { get; } = created;
@@ -295,7 +294,6 @@ internal static class LabelCandidates
     internal static LabelCandidate RebaseCandidate(LayoutLabel label, LabelCandidate candidate, LabelPoint position) =>
         CreateCandidate(label, BuildTextKey(label), new CandidateGeometry(position, candidate.Row, candidate.Step, candidate.Side, Reach: candidate.Reach, CandidateKey: candidate.CandidateKey)) with
         {
-            AgainstPreferred = candidate.AgainstPreferred,
             IsNeighborLine = candidate.IsNeighborLine,
             PreferenceRank = candidate.PreferenceRank,
         };
@@ -306,8 +304,7 @@ internal static class LabelCandidates
         LabelPoint position = label.DefaultPosition
             + (label.Along * shift)
             + (label.Normal * (locked.Side * LabelLayoutConfig.CalculateRowOffset(row, label.Height, label.RowPitch)));
-        int sign = shift < -LabelLayoutConfig.GeometryTolerance ? -1 : Math.Abs(shift) <= LabelLayoutConfig.GeometryTolerance ? 0 : 1;
-        return CreateCandidate(label, BuildTextKey(label), new CandidateGeometry(position, row, locked.Step, locked.Side, sign));
+        return CreateCandidate(label, BuildTextKey(label), new CandidateGeometry(position, row, locked.Step, locked.Side));
     }
 
     internal static IEnumerable<LabelCandidate> EnumerateHerringboneCandidates(LayoutLabel label, LabelCandidate locked, int row, double? alongShift = null)
@@ -346,7 +343,7 @@ internal static class LabelCandidates
         }
 
         double reach = CalculateReachFromOrigin(label, (position - label.Origin).Dot(label.Along), slot.Row);
-        var spec = new CandidateGeometry(position, slot.Row, slot.Step, slot.Side, slot.Sign, pool.Preferred, reach, BuildCandidateKey(key));
+        var spec = new CandidateGeometry(position, slot.Row, slot.Step, slot.Side, reach, BuildCandidateKey(key));
         LabelCandidate candidate = CreateCandidate(label, pool.TextKey, spec) with
         {
             IsNeighborLine = slot.IsNeighborLine,
@@ -368,16 +365,6 @@ internal static class LabelCandidates
 
     private static LabelPoint GetFrameCenter(LayoutLabel label, LabelPoint position) =>
         position + (label.Along.Perp * (label.GlyphLift - label.BottomPad + (label.Height / 2)));
-
-    private static int GetDirectionPenalty(int sign, AlongDirection preferred)
-    {
-        if (sign == 0 || preferred is not (AlongDirection.Negative or AlongDirection.Positive))
-        {
-            return 0;
-        }
-
-        return (sign < 0 ? AlongDirection.Negative : AlongDirection.Positive) == preferred ? 0 : 1;
-    }
 
     private static string BuildCandidateKey(int side, int row, int step, double alongShift) =>
         BuildCandidateKey(new LabelSlotKey(side, row, step, RoundPreference(alongShift)));
@@ -418,8 +405,7 @@ internal static class LabelCandidates
         var offset = Math.Abs(displacement.Dot(label.Normal));
         bool moved = offset > LabelLayoutConfig.GeometryTolerance || Math.Abs(alongShift) > LabelLayoutConfig.GeometryTolerance;
         string key = spec.CandidateKey ?? BuildCandidateKey(spec.Side, spec.Row, spec.Step, alongShift);
-        double distance = LabelLayoutConfig.CalculateNormalizedDistance(alongShift, offset, label.AlongPitch, label.RowPitch);
-        return new LabelCandidate(spec.Position, frame, label.Origin, elbow, end, moved, alongShift, spec.Row, spec.Step, spec.Side, textKey, key, DistanceFromDefault: distance, AgainstPreferred: GetDirectionPenalty(spec.Sign, spec.Preferred), Reach: spec.Reach ?? CalculateReachFromOrigin(label, (spec.Position - label.Origin).Dot(label.Along), spec.Row));
+        return new LabelCandidate(spec.Position, frame, label.Origin, elbow, end, moved, alongShift, spec.Row, spec.Step, spec.Side, textKey, key, Reach: spec.Reach ?? CalculateReachFromOrigin(label, (spec.Position - label.Origin).Dot(label.Along), spec.Row));
     }
 
     internal static string BuildTextKey(LayoutLabel label)

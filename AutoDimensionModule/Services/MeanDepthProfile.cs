@@ -4,12 +4,12 @@ namespace AutoDimensionModule.Services;
 
 internal static class MeanDepthProfile
 {
-    internal readonly record struct Span(double Min, double Max, double Start, double End, int Obstacle = 0)
+    internal readonly record struct Span(double Min, double Max, double Start, double End)
     {
         internal double InterpolateDepth(double along) => double.IsPositiveInfinity(Start) ? Start : Start + (End - Start) * (along - Min) / (Max - Min);
     }
 
-    internal readonly record struct Result(double Depth, int Obstacle);
+    internal readonly record struct Result(double Depth);
 
     // Probe in the middle of each equal piece; Crowding samples the same points.
     internal static double ProbeAlong(double min, double max, int count, int index)
@@ -22,13 +22,12 @@ internal static class MeanDepthProfile
     {
         if (max <= min || boundary.Count == 0)
         {
-            return new(double.PositiveInfinity, -1);
+            return new(double.PositiveInfinity);
         }
 
         int count = DimensionThresholds.CalculateProbePieceCount(max - min, probeStep, DimensionThresholds.MinAlongDepthProbeCount);
         double sum = 0;
-        double nearest = double.PositiveInfinity;
-        int obstacle = -1;
+        bool hit = false;
         for (int index = 0; index < count; index++)
         {
             double along = ProbeAlong(min, max, count, index);
@@ -41,18 +40,13 @@ internal static class MeanDepthProfile
                     continue;
                 }
 
-                double hit = Math.Max(0, span.InterpolateDepth(along));
-                depth = Math.Min(depth, hit);
-                if (hit < nearest)
-                {
-                    nearest = hit;
-                    obstacle = span.Obstacle;
-                }
+                depth = Math.Min(depth, Math.Max(0, span.InterpolateDepth(along)));
             }
 
+            hit |= depth < double.PositiveInfinity;
             sum += Math.Min(limit, depth);
         }
 
-        return new(obstacle < 0 ? double.PositiveInfinity : sum / count, obstacle);
+        return new(hit ? sum / count : double.PositiveInfinity);
     }
 }

@@ -11,8 +11,6 @@ internal sealed class RoomPointIndex<TRoom>
     private readonly PlanXyIndex _index = new(CellSizeFt);
     private readonly List<(TRoom Room, XYZ[][] Loops)> _rooms = [];
 
-    internal int Count => _rooms.Count;
-
     internal void Add(TRoom room, IEnumerable<IEnumerable<LabelPoint>> loops)
     {
         XYZ[][] kept = [.. loops

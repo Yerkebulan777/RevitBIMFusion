@@ -106,6 +106,13 @@ internal static class PlanGridRemoval
         string rejection = improves ? string.Empty : "no across improvement";
         return rejection;
     }
+    // Placed candidates for a captured layout: defaults rebuilt, then forecast over the plan positions.
+    private static LabelCandidate[] ExpandPlaced((LayoutLabel[] Labels, IReadOnlyList<LabelQuad>[] Obstacles, int[] TraceIds, LabelLayoutResult Result) layout)
+        => LabelForecast.BuildCandidates(layout.Result.Plans, [.. layout.Labels.Select(LabelCandidates.CreateDefaultCandidate)]);
+
+    private static double AcrossShift(LayoutLabel label, LabelCandidate placed)
+        => Math.Abs((placed.Position - label.DefaultPosition).Dot(label.Along.Perp));
+
     private static List<Candidate> FindCandidates(PlanEvaluation.Chain[] chains, PlanEvaluation.Result evaluation)
     {
         var candidates = new List<Candidate>();
@@ -113,8 +120,7 @@ internal static class PlanGridRemoval
         {
             return candidates;
         }
-        LabelCandidate[] defaults = [.. layout.Labels.Select(LabelCandidates.CreateDefaultCandidate)];
-        LabelCandidate[] placed = LabelForecast.BuildCandidates(layout.Result.Plans, defaults);
+        LabelCandidate[] placed = ExpandPlaced(layout);
         int[] ranks = details.ChainRanks;
         for (int chain = 0; chain < chains.Length; chain++)
         {
@@ -151,7 +157,7 @@ internal static class PlanGridRemoval
             for (int i = 0; i < layout.Labels.Length; i++)
             {
                 LayoutLabel label = layout.Labels[i];
-                double across = Math.Abs((placed[i].Position - label.DefaultPosition).Dot(label.Along.Perp));
+                double across = AcrossShift(label, placed[i]);
                 if (label.ChainId != chainRank || across <= LabelLayoutConfig.GeometryTolerance)
                 {
                     continue;
@@ -185,13 +191,11 @@ internal static class PlanGridRemoval
         {
             return double.PositiveInfinity;
         }
-        LabelCandidate[] defaults = [.. layout.Labels.Select(LabelCandidates.CreateDefaultCandidate)];
-        LabelCandidate[] final = LabelForecast.BuildCandidates(layout.Result.Plans, defaults);
+        LabelCandidate[] final = ExpandPlaced(layout);
         double sum = 0;
         for (int i = 0; i < layout.Labels.Length; i++)
         {
-            LayoutLabel label = layout.Labels[i];
-            sum += Math.Abs((final[i].Position - label.DefaultPosition).Dot(label.Along.Perp));
+            sum += AcrossShift(layout.Labels[i], final[i]);
         }
         return UnitManager.FootToMm(sum);
     }

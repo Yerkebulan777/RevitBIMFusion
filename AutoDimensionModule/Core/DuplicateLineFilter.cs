@@ -43,10 +43,6 @@ internal static class DuplicateLineFilter
                 : throw new ArgumentException("FaceHostIds must have one host ID per face.", nameof(value));
         }
 
-        internal ILookup<long, PlanWallAxes.Axis>? WallAxes { get; init; }
-
-        internal string[] CrossingFaces { get; init; } = [];
-        internal string[] CornerFaces { get; init; } = [];
     }
 
     internal readonly record struct Removal(bool SameFaces, int[] CoveringLines)
@@ -54,7 +50,7 @@ internal static class DuplicateLineFilter
         internal bool Similar { get; init; }
     }
 
-    internal readonly record struct CandidateDecision(int ReferenceFaceCount, int DuplicateCount, int[] Partners, Removal? Removal);
+    internal readonly record struct CandidateDecision(int DuplicateCount, int[] Partners, Removal? Removal);
 
     // Adaptive pair gate: the overlap must reach half of the average length of the two lines,
     // so short lines pair on small overlaps and long lines need proportionally more.
@@ -109,7 +105,7 @@ internal static class DuplicateLineFilter
                 {
                     protectedTies[winner] = protectedTies[partner] = true;
                 }
-                else if (priority < 0 && (same || (HasSimilarGeometry(lines[winner], lines[partner])
+                else if (priority < 0 && (same || (AreSimilarCandidates(candidates[winner], candidates[partner])
                     && TryAdoptTransferredFaces(heldFaces[winner], candidates[partner], wallAxes, ref winnerSides[winner]))))
                 {
                     removals[partner] = new Removal(same, [winner]) { Similar = !same };
@@ -121,9 +117,10 @@ internal static class DuplicateLineFilter
         bands = OppositePass.GetScoreBands(scores, i => diagnostics.Partners[i]);
         RemoveCoveredLines(heldFaces, diagnostics.Partners, removals, protectedTies, ComparePriority);
         return [.. Enumerable.Range(0, count).Select(i =>
-            new CandidateDecision(faceSets[i].Count, diagnostics.Counts[i], diagnostics.Partners[i], removals[i]))];
+            new CandidateDecision(diagnostics.Counts[i], diagnostics.Partners[i], removals[i]))];
     }
 
+    // The gate for removing a lower-priority lookalike: a candidate pair with shared faces and similar geometry.
     internal static bool AreSimilarCandidates(Candidate first, Candidate second)
     {
         return IsCandidatePair(first, second)
@@ -139,7 +136,6 @@ internal static class DuplicateLineFilter
         ILookup<long, PlanWallAxes.Axis>? wallAxes,
         ref List<SidedFace>? winnerSides)
     {
-        wallAxes ??= winner.WallAxes ?? loser.WallAxes;
         HashSet<int> matched = [.. MatchFaces(winner, loser).Select(static pair => pair.Second)];
         bool hasPositions = winner.FaceAlongMm.Length == winner.Faces.Length && loser.FaceAlongMm.Length == loser.Faces.Length;
         double[]? projected = null;
