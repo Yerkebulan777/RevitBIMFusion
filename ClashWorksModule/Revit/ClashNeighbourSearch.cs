@@ -20,49 +20,71 @@ internal static class ClashNeighbourSearch
         }
 
         Document document = input.OpeningContext.Document;
-        var connected = new HashSet<ElementId>();
+        var visited = new HashSet<ElementId>(input.LocalElements.SelectMany(ClashElementColorizer.WithInsulation));
         var result = new List<Element>();
         var filters = new List<ElementIntersectsSolidFilter>();
         try
         {
-            HashSet<ElementId> ids = CandidateIds(input, connected);
             var resolved = new HashSet<long>(resolvedIds);
             foreach (Solid obstacle in linked)
             {
                 filters.Add(new ElementIntersectsSolidFilter(obstacle));
             }
-            foreach (ElementId id in ids)
+            Expand(input.LocalElements, input.LocalBox, local);
+            // The growing result doubles as a queue. Only accepted neighbours can extend the chain.
+            for (int i = 0; i < result.Count; i++)
             {
+                Element current = result[i];
                 try
                 {
-                    Element candidate = document.GetElement(id);
-                    if (candidate is null or RevitLinkInstance || resolved.Contains(ElementIdHelper.GetRaw(id)))
-                    {
-                        continue;
-                    }
-
-                    int first = filters.FindIndex(filter => filter.PassesFilter(candidate));
-                    if (first < 0)
-                    {
-                        continue;
-                    }
-
-                    if (resolved.Count > 0 && ClashElementColorizer.WithInsulation(candidate).Any(part => resolved.Contains(ElementIdHelper.GetRaw(part))))
-                    {
-                        continue;
-                    }
-
-                    ElementId hostId = candidate is InsulationLiningBase insulation ? insulation.HostElementId : id;
-                    using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate);
-                    if (IntersectsLink(geometry.Solids, linked, first) &&
-                        (connected.Contains(hostId) || PipesTouch(candidate, input.LocalElements) || Touches(geometry.Solids, local, ContactTolerance)))
-                    {
-                        result.Add(candidate);
-                    }
+                    using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(current);
+                    Expand([current], ClashGeometryExtractor.TryGetHostBox(current), geometry.Solids);
                 }
                 catch (Exception ex) when (IsGeometryError(ex))
                 {
-                    _logger.LogWarning(ex, "Clash {Clash}: skipped neighbour {Id}", input.Clash, ElementIdHelper.GetRaw(id));
+                    _logger.LogWarning(ex, "Clash {Clash}: could not expand neighbour {Id}", input.Clash, ElementIdHelper.GetRaw(current.Id));
+                }
+            }
+
+            void Expand(IReadOnlyList<Element> elements, Box3D? bounds, List<Solid> solids)
+            {
+                var connected = new HashSet<ElementId>();
+                HashSet<ElementId> ids = CandidateIds(input, elements, bounds, connected);
+                ids.ExceptWith(visited);
+                foreach (ElementId id in ids)
+                {
+                    try
+                    {
+                        Element candidate = document.GetElement(id);
+                        if (candidate is null or RevitLinkInstance || resolved.Contains(ElementIdHelper.GetRaw(id)))
+                        {
+                            continue;
+                        }
+
+                        int first = filters.FindIndex(filter => filter.PassesFilter(candidate));
+                        if (first < 0)
+                        {
+                            continue;
+                        }
+
+                        if (resolved.Count > 0 && ClashElementColorizer.WithInsulation(candidate).Any(part => resolved.Contains(ElementIdHelper.GetRaw(part))))
+                        {
+                            continue;
+                        }
+
+                        ElementId hostId = candidate is InsulationLiningBase insulation ? insulation.HostElementId : id;
+                        using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate);
+                        if (IntersectsLink(geometry.Solids, linked, first) &&
+                            (connected.Contains(hostId) || PipesTouch(candidate, elements) || Touches(geometry.Solids, solids, ContactTolerance)))
+                        {
+                            visited.Add(id);
+                            result.Add(candidate);
+                        }
+                    }
+                    catch (Exception ex) when (IsGeometryError(ex))
+                    {
+                        _logger.LogWarning(ex, "Clash {Clash}: skipped neighbour {Id}", input.Clash, ElementIdHelper.GetRaw(id));
+                    }
                 }
             }
         }
@@ -83,10 +105,10 @@ internal static class ClashNeighbourSearch
     private static bool IsGeometryError(Exception ex) =>
         ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException or ArgumentException;
 
-    private static HashSet<ElementId> CandidateIds(FocusGeometryInput input, HashSet<ElementId> connected)
+    private static HashSet<ElementId> CandidateIds(FocusGeometryInput input, IReadOnlyList<Element> elements, Box3D? bounds, HashSet<ElementId> connected)
     {
         Document document = input.OpeningContext.Document;
-        foreach (Element element in input.LocalElements)
+        foreach (Element element in elements)
         {
             try
             {
@@ -99,13 +121,16 @@ internal static class ClashNeighbourSearch
             }
         }
 
-        Box3D box = input.LocalBox.Expand(ContactTolerance);
+        if (bounds is null)
+        {
+            return connected;
+        }
+        Box3D box = bounds.Value.Expand(ContactTolerance);
         using var outline = new Outline(new XYZ(box.MinX, box.MinY, box.MinZ), new XYZ(box.MaxX, box.MaxY, box.MaxZ));
         using var nearby = new BoundingBoxIntersectsFilter(outline);
         using var collector = new FilteredElementCollector(document);
         var ids = new HashSet<ElementId>(collector.WhereElementIsNotElementType().WherePasses(nearby).ToElementIds());
         ids.UnionWith(connected);
-        ids.ExceptWith(input.LocalElements.SelectMany(ClashElementColorizer.WithInsulation));
         return ids;
     }
 
