@@ -65,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ClashWorks** highlights only directly connected or touching neighbours that penetrate the same linked element. Distant pipes crossing the same wall stay uncoloured.
+
 - **Worker** headless runs no longer leave a `RevitBIMFusion pid-{PID}.log` after every task. The handler no longer calls `LogManager.Shutdown` before the kill, so the document-close warning lands in the task log (`Logs/{COMMAND}/…`), whose logger stays alive until the process dies, instead of recreating a startup-named log that nothing discards. [Contract](Docs/BimPluginContract.md#политика-завершения-процесса-kill-semantics).
 - **PDF** merge no longer fails with `BadImageFormatException` (`CefSharp.Core.Runtime.dll`) when another add-in, such as FamilyManager, has a faulty `AssemblyResolve` handler. iTextSharp is pinned to 5.5.13.4: 5.5.13.5 references `itext.commons`, which its package does not ship.
 - **ClashWorks** returns to the original view and selection after marking a clash resolved. Zoom, clipping and graphic overrides run in a dedicated review view. Before placing a task or an opening, ClashWorks looks for one that is already there: a task or opening that covers the clash only needs the report entry (the button marks the clash resolved at once), while a misplaced or too small one is corrected in place. A task matched by geometry must belong to the phase of the review view. The module logs to `Logs/CLASH/`. [ClashWorks](Docs/ClashWorks.md).

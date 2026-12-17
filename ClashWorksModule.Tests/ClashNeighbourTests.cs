@@ -7,55 +7,73 @@ public sealed class ClashNeighbourTests
 {
     private static bool IsLinked(ClashElement item) => item.SourceModel == "AR";
 
-    [Fact]
-    public void RowsOnTheSameLinkedWallGiveTheirOtherElements()
+    [Theory]
+    [InlineData(1, 10, 101, true)]
+    [InlineData(-1, 110, 100, true)]
+    [InlineData(1, 110, 100, false)]
+    [InlineData(1, 10, 102, false)]
+    public void ParallelPipesNeedOverlappingSpansAndCloseSurfaces(double cosine, double start, double offset, bool expected)
     {
-        ClashIssue first = Row("1", local: 10, linked: 99);
-        ClashIssue second = Row("2", local: 11, linked: 99);
-        ClashIssue third = Row("3", local: 12, linked: 98);
+        double distanceSquared = start * start + offset * offset;
+        bool contact = PipeContact.SidesTouch(100, 80, cosine, start, cosine * start, distanceSquared, 100, 1);
 
-        ClashElement[] neighbours = first.FindNeighbourElements([first, second, third], IsLinked);
+        Assert.Equal(expected, contact);
+    }
 
-        Assert.Equal([new ClashElement(11, "VK")], neighbours);
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(101, true)]
+    [InlineData(101.01, false)]
+    [InlineData(500, false)]
+    public void CrossedPipesUseSurfaceGapAtMidSpan(double offset, bool expected)
+    {
+        double distanceSquared = 50 * 50 + 40 * 40 + offset * offset;
+        bool contact = PipeContact.SidesTouch(100, 80, 0, 50, -40, distanceSquared, 100, 1);
+
+        Assert.Equal(expected, contact);
     }
 
     [Fact]
-    public void NoSharedElementMeansNoNeighbours() =>
-        Assert.Empty(Row("1", 10, 99).FindNeighbourElements([Row("2", 11, 98)], IsLinked));
-
-    [Fact]
-    public void ASharedLocalElementIsNotANeighbourLink()
+    public void ContactBeyondTheEndOfThePipeDoesNotCount()
     {
-        ClashIssue first = Row("1", local: 10, linked: 99);
-        ClashIssue second = Row("2", local: 10, linked: 98);
+        bool contact = PipeContact.SidesTouch(10, 80, 0, 50, -40, 14100, 100, 1);
 
-        Assert.Empty(first.FindNeighbourElements([first, second], IsLinked));
+        Assert.False(contact);
     }
 
     [Fact]
-    public void TheSameIdInAnotherModelIsAnotherElement()
+    public void ReversedAndRepeatedResolvedRowsExcludeOneLocalElement()
     {
-        ClashIssue first = Row("1", local: 10, linked: 99);
-        var other = new ClashIssue("2", "", ClashStatus.New, "", new ClashElement(11, "VK"), new ClashElement(99, "KR"), null, RowFingerprint: "2");
+        ClashIssue first = Row("1", 10, 99);
+        ClashIssue row = Row("2", 11, 99, ClashStatus.Resolved);
+        ClashIssue reversed = row with { FirstElement = row.SecondElement, SecondElement = row.FirstElement };
 
-        Assert.Empty(first.FindNeighbourElements([first, other], IsLinked));
+        long[] excluded = first.ResolvedNeighbourIds([first, reversed, reversed], IsLinked);
+
+        Assert.Equal([11L], excluded);
     }
 
     [Fact]
-    public void AResolvedRowIsNotANeighbour()
+    public void OtherModelsAndOtherLinksDoNotExcludeNeighbours()
     {
-        ClashIssue first = Row("1", local: 10, linked: 99);
-        ClashIssue resolved = Row("2", local: 11, linked: 99, ClashStatus.Resolved);
+        ClashIssue first = Row("1", 10, 99);
+        ClashIssue differentLink = Row("2", 11, 98, ClashStatus.Resolved);
+        ClashIssue differentModel = differentLink with { SecondElement = new ClashElement(99, "KR") };
 
-        Assert.Empty(first.FindNeighbourElements([first, resolved], IsLinked));
+        long[] excluded = first.ResolvedNeighbourIds([first, differentModel, differentLink], IsLinked);
+
+        Assert.Empty(excluded);
     }
 
     [Fact]
-    public void ARepeatedNeighbourIsListedOnce()
+    public void ALocalPairDoesNotExcludeNeighbours()
     {
-        ClashIssue first = Row("1", local: 10, linked: 99);
+        ClashIssue first = Row("1", 10, 99) with { SecondElement = new ClashElement(99, "VK") };
+        ClashIssue other = Row("2", 11, 99, ClashStatus.Resolved) with { SecondElement = first.SecondElement };
 
-        Assert.Single(first.FindNeighbourElements([first, Row("2", 11, 99), Row("3", 11, 99)], IsLinked));
+        long[] excluded = first.ResolvedNeighbourIds([first, other], IsLinked);
+
+        Assert.Empty(excluded);
     }
 
     [Fact]
@@ -68,7 +86,9 @@ public sealed class ClashNeighbourTests
             Row("4", 12, 99), Row("5", 13, 98, ClashStatus.Resolved),
         ];
 
-        Assert.Equal([11L], first.ResolvedNeighbourIds(rows, IsLinked));
+        long[] excluded = first.ResolvedNeighbourIds(rows, IsLinked);
+
+        Assert.Equal([11L], excluded);
     }
 
     private static ClashIssue Row(string name, long local, long linked, ClashStatus status = ClashStatus.New) =>

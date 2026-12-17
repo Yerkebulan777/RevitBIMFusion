@@ -171,32 +171,46 @@ internal sealed record ClashIssue(
         }
     }
 
-    /// <summary>
-    /// The other elements of rows that clash with the same linked element as this one.
-    /// A row that shares only a local element is not a neighbour: it clashes with something else.
-    /// </summary>
-    public ClashElement[] FindNeighbourElements(IEnumerable<ClashIssue> issues, Func<ClashElement, bool> isLinked, bool resolved = false)
-    {
-        ClashElement[] mine = PairElements();
-        ClashElement[] sharedLinked = mine.Where(isLinked).ToArray();
-        return issues.Where(other => !ReferenceEquals(other, this) && (other.Status == ClashStatus.Resolved) == resolved)
-            .Select(other => other.PairElements())
-            .Where(pair => pair.Any(sharedLinked.Contains))
-            .SelectMany(pair => pair)
-            .Where(item => !mine.Contains(item))
-            .Distinct()
-            .ToArray();
-    }
-
+    /// <summary>Exclude a local neighbour only when every row for this linked element is resolved.</summary>
     public long[] ResolvedNeighbourIds(ClashIssue[] issues, Func<ClashElement, bool> isLinked)
     {
-        IEnumerable<long> LocalIds(bool resolved) => FindNeighbourElements(issues, isLinked, resolved)
-            .Where(item => !isLinked(item)).Select(item => item.Id);
+        if (FirstElement is null || SecondElement is null)
+        {
+            return [];
+        }
 
-        return LocalIds(true).Except(LocalIds(false)).ToArray();
+        bool firstLinked = isLinked(FirstElement);
+        if (firstLinked == isLinked(SecondElement))
+        {
+            return [];
+        }
+
+        ClashElement link = firstLinked ? FirstElement : SecondElement;
+        long selectedId = firstLinked ? SecondElement.Id : FirstElement.Id;
+        var resolved = new HashSet<long>();
+        var open = new HashSet<long>();
+        foreach (ClashIssue row in issues)
+        {
+            ClashElement? other = row.FirstElement == link ? row.SecondElement
+                : row.SecondElement == link ? row.FirstElement : null;
+            if (other is null || other.Id == selectedId || isLinked(other))
+            {
+                continue;
+            }
+
+            if (row.Status == ClashStatus.Resolved)
+            {
+                resolved.Add(other.Id);
+            }
+            else
+            {
+                open.Add(other.Id);
+            }
+        }
+
+        resolved.ExceptWith(open);
+        return resolved.ToArray();
     }
-
-    private ClashElement[] PairElements() => new[] { FirstElement, SecondElement }.OfType<ClashElement>().ToArray();
 
     public ClashListPlacement ListPlacement { get; set; } = ClashListPlacement.Pending;
 

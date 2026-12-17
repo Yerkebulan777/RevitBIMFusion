@@ -29,6 +29,7 @@
 
     <ItemGroup>
         <Compile Include="..\ClashWorksModule\Core\ClashFocusMode.cs" Link="ClashWorksModule\Core\ClashFocusMode.cs" />
+        <Compile Include="..\ClashWorksModule\Core\PipeContact.cs" Link="ClashWorksModule\Core\PipeContact.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashIssue.cs" Link="ClashWorksModule\Core\ClashIssue.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashListPlacement.cs" Link="ClashWorksModule\Core\ClashListPlacement.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashLog.cs" Link="ClashWorksModule\Core\ClashLog.cs" />

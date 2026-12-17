@@ -99,7 +99,7 @@ internal static class ClashFocusGeometry
 
                 return new FocusGeometryResult(focusBox, overlay, openingPreview)
                 {
-                    Neighbours = ClashElementColorizer.FindLocalNeighbours(input, localSolids, linkedSolids, resolvedNeighbourIds),
+                    Neighbours = ClashNeighbourSearch.FindLocalNeighbours(input, localSolids, linkedSolids, resolvedNeighbourIds),
                 };
             }
 
