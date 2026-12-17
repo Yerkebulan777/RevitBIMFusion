@@ -171,6 +171,25 @@ internal sealed record ClashIssue(
         }
     }
 
+    /// <summary>
+    /// The other elements of unresolved rows that clash with the same linked element as this one; the caller keeps those in its model.
+    /// A row that shares only a local element is not a neighbour: it clashes with something else.
+    /// </summary>
+    public ClashElement[] FindNeighbourElements(IEnumerable<ClashIssue> issues, Func<ClashElement, bool> isLinked)
+    {
+        ClashElement[] mine = PairElements();
+        ClashElement[] sharedLinked = mine.Where(isLinked).ToArray();
+        return issues.Where(other => !ReferenceEquals(other, this) && other.Status != ClashStatus.Resolved)
+            .Select(other => other.PairElements())
+            .Where(pair => pair.Any(sharedLinked.Contains))
+            .SelectMany(pair => pair)
+            .Where(item => !mine.Contains(item))
+            .Distinct()
+            .ToArray();
+    }
+
+    private ClashElement[] PairElements() => new[] { FirstElement, SecondElement }.OfType<ClashElement>().ToArray();
+
     public ClashListPlacement ListPlacement { get; set; } = ClashListPlacement.Pending;
 
     public int ListOrder { get; set; }

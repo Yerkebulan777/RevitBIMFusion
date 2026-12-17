@@ -16,7 +16,11 @@ internal abstract record ClashViewRequest(Document Document)
     internal IReadOnlyDictionary<ClashElement, string[]>? LinkFiles { get; init; }
 }
 
-internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue, string ReportPath, ClashOpeningSettings OpeningSettings) : ClashViewRequest(Document);
+internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue, string ReportPath, ClashOpeningSettings OpeningSettings) : ClashViewRequest(Document)
+{
+    /// <summary>Elements of other rows that clash with an element of this one.</summary>
+    public ClashElement[] Neighbours { get; init; } = [];
+}
 
 internal sealed record ClashRestoreViewRequest(Document Document) : ClashViewRequest(Document);
 
@@ -500,9 +504,11 @@ internal sealed class ClashFocusHandler(
                     _logger.LogWarning(ex, "Could not hide the section box outline on view {ViewName}", target.Name);
                 }
 
+                Element[] neighbours = ClashElementColorizer.FindLocalNeighbours(document, focusRequest.Neighbours, (modelName, modelPath, centralPath));
+                Element[] painted = [.. collected.LocalElements, .. neighbours];
                 ClashVisibilityResult ensuredVisibility = ClashViewVisibility.EnsureVisible(
-                    issue.Name, document, target, collected.LocalElements, visibleLinks, linkedElementList);
-                ClashElementColorizer.Apply(document, target, collected.LocalElements);
+                    issue.Name, document, target, painted, visibleLinks, linkedElementList);
+                ClashElementColorizer.Apply(document, target, painted);
                 return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, plan.Mode), viewOrigin);
             });
 

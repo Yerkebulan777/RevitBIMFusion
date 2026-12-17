@@ -361,15 +361,15 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
     private static EffectInstance CreateShadedTriangleEffect()
     {
         var effect = new EffectInstance(VertexFormatBits.PositionNormalColored);
-        using var red = new Color(220, 0, 0);
-        using var ambientRed = new Color(110, 0, 0);
-        using var emissiveRed = new Color(70, 0, 0);
-        using var specular = new Color(255, 220, 220);
+        using var green = new Color(0, 180, 0);
+        using var ambientGreen = new Color(0, 90, 0);
+        using var emissiveGreen = new Color(0, 55, 0);
+        using var specular = new Color(220, 255, 220);
 
-        effect.SetColor(red);
-        effect.SetDiffuseColor(red);
-        effect.SetAmbientColor(ambientRed);
-        effect.SetEmissiveColor(emissiveRed);
+        effect.SetColor(green);
+        effect.SetDiffuseColor(green);
+        effect.SetAmbientColor(ambientGreen);
+        effect.SetEmissiveColor(emissiveGreen);
         effect.SetSpecularColor(specular);
         effect.SetGlossiness(16.0);
         effect.SetTransparency(0.0);
@@ -379,15 +379,15 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
     private static EffectInstance CreateFlatTriangleEffect()
     {
         var effect = new EffectInstance(VertexFormatBits.PositionColored);
-        using var red = new Color(220, 0, 0);
-        effect.SetColor(red);
+        using var green = new Color(0, 180, 0);
+        effect.SetColor(green);
         effect.SetTransparency(0.0);
         return effect;
     }
 
     private void BuildTriangleChunks(IReadOnlyList<OverlayTriangle> triangles)
     {
-        using var redColor = new ColorWithTransparency(220, 0, 0, 0);
+        using var greenColor = new ColorWithTransparency(0, 180, 0, 0);
         int vertexFloatSize = VertexPositionNormalColored.GetSizeInFloats();
         int indexShortSize = IndexTriangle.GetSizeInShortInts();
 
@@ -401,9 +401,9 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
                     for (int i = 0; i < count; i++)
                     {
                         OverlayTriangle tri = triangles[offset + i];
-                        using var v0 = new VertexPositionNormalColored(tri.A, tri.Normal, redColor);
-                        using var v1 = new VertexPositionNormalColored(tri.B, tri.Normal, redColor);
-                        using var v2 = new VertexPositionNormalColored(tri.C, tri.Normal, redColor);
+                        using var v0 = new VertexPositionNormalColored(tri.A, tri.Normal, greenColor);
+                        using var v1 = new VertexPositionNormalColored(tri.B, tri.Normal, greenColor);
+                        using var v2 = new VertexPositionNormalColored(tri.C, tri.Normal, greenColor);
                         stream.AddVertex(v0);
                         stream.AddVertex(v1);
                         stream.AddVertex(v2);
@@ -424,8 +424,8 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
 
     private void BuildLineChunks(IReadOnlyList<OverlaySegment> segments, bool hasTriangles)
     {
-        uint linkRed = hasTriangles ? 150u : 220u;
-        using var linkColor = new ColorWithTransparency(linkRed, 0, 0, 0);
+        uint linkGreen = hasTriangles ? 130u : 180u;
+        using var linkColor = new ColorWithTransparency(0, linkGreen, 0, 0);
         using var intersectionColor = new ColorWithTransparency(255, 215, 0, 0);
         using var previewColor = new ColorWithTransparency(0, 210, 220, 0);
         int vertexFloatSize = VertexPositionColored.GetSizeInFloats();
