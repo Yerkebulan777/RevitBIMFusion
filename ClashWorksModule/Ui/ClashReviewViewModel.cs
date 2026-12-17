@@ -584,10 +584,21 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _updatingReportChoice = true;
         try
         {
+            int previousCount = ReportFileChoices.Length;
             ReportFileChoices = _reports.Select(report => Path.GetFileName(report.Path)).ToArray();
-            RaiseChanged(nameof(ReportChoiceVisible));
-            RaiseChanged(nameof(ReportButtonText));
-            RaiseChanged(nameof(SelectedReportIndex));
+            if ((previousCount > 1) != ReportChoiceVisible)
+            {
+                RaiseChanged(nameof(ReportChoiceVisible));
+            }
+            if ((previousCount == 0) != (_reports.Count == 0))
+            {
+                RaiseChanged(nameof(ReportButtonText));
+            }
+            // SelectReport publishes the new index once the replacement report is ready.
+            if (_reports.Count == 0)
+            {
+                RaiseChanged(nameof(SelectedReportIndex));
+            }
         }
         finally
         {
@@ -1167,7 +1178,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             // The first pass loads what Manage Links lists, the second adds what the disk search found.
             return links.LinkFiles is null ? $"Загрузка связей: {links.Links.Length}…" : "Подключение связей…";
         }
-        return _host.IsGroupingPending ? "Группировка коллизий…" : null;
+        return _currentReport is not null && _host.IsGroupingPending ? "Группировка коллизий…" : null;
     }
 
     private void SetStatus(string message) => Set(ref _statusText, message, nameof(StatusText));

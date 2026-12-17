@@ -243,6 +243,42 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task UnloadPublishesOnlyTheFinalSelectionAndHidesPendingGroupingAfterLastReport()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string first = WriteReport(directory, "first.html", ("First", ""));
+        string second = WriteReport(directory, "second.html", ("Second", ""));
+        var (vm, host) = await ImportReportsAsync(first, second);
+        var selections = new List<int>();
+        var captions = new List<string>();
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.SelectedReportIndex))
+            {
+                selections.Add(vm.SelectedReportIndex);
+            }
+            if (args.PropertyName == nameof(vm.ReportButtonText))
+            {
+                captions.Add(vm.ReportButtonText);
+            }
+        };
+
+        vm.OpenReportCommand.Execute(null);
+        Assert.Equal("Second", Assert.Single(vm.ProjectIssues).Name);
+        Assert.Equal(0, Assert.Single(selections));
+        Assert.Empty(captions);
+
+        host.IsGroupingPending = true;
+        vm.UpdateProgress();
+        Assert.True(vm.ProgressActive);
+        vm.OpenReportCommand.Execute(null);
+        vm.UpdateProgress();
+        Assert.False(vm.ProgressActive);
+        Assert.Equal(new[] { 0, -1 }, selections);
+        Assert.Equal(vm.ReportButtonText, Assert.Single(captions));
+    }
+    [Fact]
     public async Task ReportButtonUnloadsOnlyTheSelectionThenReturnsToImport()
     {
         using var temp = new TestSupport.TempDirectory();
