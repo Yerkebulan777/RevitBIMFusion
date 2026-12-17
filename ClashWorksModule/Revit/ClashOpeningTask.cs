@@ -130,7 +130,7 @@ internal static class ClashOpeningTask
 
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningTask));
 
-    // shortcut: axes guessed (width along the wall / plan X, height up, «Толщина» across the host); the measured body is checked against the required box, so a wrong guess rolls back instead of misplacing — fix the names here after a test placement.
+    // shortcut: axes confirmed on one wall placement only (width along the family's facing, height up, «Толщина» along its hand); the measured body is checked against the required box, so a wrong guess rolls back instead of misplacing — recheck on a slab.
     private static readonly string[] _bundledWidth = ["Ширина проема"];
     private static readonly string[] _bundledHeight = ["Высота проема"];
     private static readonly string[] _bundledThickness = ["Толщина"];
@@ -785,7 +785,7 @@ internal static class ClashOpeningTask
         ClashOpeningHostedFamily.SetLength(task, _bundledHeight, isWall ? box.MaxY - box.MinY : box.MaxZ - box.MinZ);
         ClashOpeningHostedFamily.SetLength(task, _bundledThickness, isWall ? box.MaxZ - box.MinZ : box.MaxY - box.MinY);
         document.Regenerate();
-        double turned = AlignFacing(document, task, plan.Host.Element, plan.Frame, context.Point);
+        double turned = AlignFacing(document, task, plan.Frame, context.Point);
         document.Regenerate();
 
         // The insertion point inside the family is unknown, so the measured body is moved onto the target box centre.
@@ -808,11 +808,11 @@ internal static class ClashOpeningTask
         return task;
     }
 
-    // Returns the angle the task was turned by; 0 when its facing already matched the host.
-    private static double AlignFacing(Document document, FamilyInstance task, Element host, Transform frame, XYZ pivot)
+    // Returns the angle the task was turned by, 0 if none.
+    // The family's width runs along its facing, so the facing goes to the opening X axis (see ReadTaskBox).
+    private static double AlignFacing(Document document, FamilyInstance task, Transform frame, XYZ pivot)
     {
-        XYZ facing = host is Wall ? frame.BasisZ : frame.BasisY;
-        double angle = task.FacingOrientation.AngleOnPlaneTo(facing, XYZ.BasisZ);
+        double angle = task.FacingOrientation.AngleOnPlaneTo(frame.BasisX, XYZ.BasisZ);
         if (Math.Abs(angle) <= Tolerance)
         {
             return 0;

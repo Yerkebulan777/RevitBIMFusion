@@ -267,9 +267,10 @@ internal static class ClashOpeningSearch
             return null;
         }
         using Transform transform = task.GetTransform();
-        XYZ facing = isWall ? frame.BasisZ : frame.BasisY;
-        if (task.HandOrientation.CrossProduct(frame.BasisX).GetLength() > Tolerance
-            || task.FacingOrientation.CrossProduct(facing).GetLength() > Tolerance
+        // Width runs along the family's facing, «Толщина» along its hand.
+        XYZ depth = isWall ? frame.BasisZ : frame.BasisY;
+        if (task.HandOrientation.CrossProduct(depth).GetLength() > Tolerance
+            || task.FacingOrientation.CrossProduct(frame.BasisX).GetLength() > Tolerance
             || !transform.BasisZ.IsAlmostEqualTo(XYZ.BasisZ, Tolerance))
         {
             return null;
