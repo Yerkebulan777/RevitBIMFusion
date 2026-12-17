@@ -121,6 +121,7 @@ public static class ViewHelper
 
         // A view template would lock the visibility settings that clash display and export change.
         created.ViewTemplateId = ElementId.InvalidElementId;
+        created.DetailLevel = ViewDetailLevel.Fine;
         return (created, origin);
     }
 
