@@ -59,7 +59,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private string? _readingReport;
 
     // Posted callbacks check it: after the window closes the host is disposed and must not raise again.
-    private bool _closed;
+    private volatile bool _closed;
 
     // Identifies the disk search in progress; a search whose token is no longer current is discarded.
     private object? _linkSearch;
@@ -269,17 +269,35 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         var results = new (string Path, IReadOnlyList<ClashTest>? Tests)[reportPaths.Count];
         for (int index = 0; index < reportPaths.Count; index++)
         {
+            if (_closed)
+            {
+                return;
+            }
             string reportPath = reportPaths[index];
             // Parsing runs off the UI thread, so Revit answers and the progress bar moves while the report is read.
             string fileName = Path.GetFileName(reportPath);
             string caption = reportPaths.Count > 1
                 ? $"Чтение {fileName} ({index + 1}/{reportPaths.Count})…"
                 : $"Чтение {fileName}…";
-            _host.Post(() =>
+            void ShowProgress()
             {
+                if (_closed)
+                {
+                    return;
+                }
                 _readingReport = caption;
                 UpdateProgress();
-            });
+            }
+
+            // The command starts on the UI thread. Block another import before yielding to the dispatcher.
+            if (index == 0)
+            {
+                ShowProgress();
+            }
+            else
+            {
+                _host.Post(ShowProgress);
+            }
             results[index] = (reportPath, null);
             try
             {
@@ -292,7 +310,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
 
         // The import needs the Revit API, which belongs to Revit's main thread.
-        _host.Post(() => ImportReports(results));
+        if (!_closed)
+        {
+            _host.Post(() => ImportReports(results));
+        }
     }
 
     /// <summary>Applies one result of a Revit handler: a status, missing links, a preview, a resolved clash or a regroup.</summary>
@@ -356,9 +377,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return;
         }
 
-        PreviewChanged?.Invoke(null);
         if (_reports.Count == 1)
         {
+            PreviewChanged?.Invoke(null);
             ClearReportState();
             SetStatus(IdleStatus);
         }
@@ -512,6 +533,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             // The window's grouping flag belongs to the file it was computed for.
             _currentReport.HasListPlacement = _hasListPlacement;
+            PreviewChanged?.Invoke(null);
         }
 
         LoadedReport report = _reports[index];

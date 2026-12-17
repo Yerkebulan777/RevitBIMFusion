@@ -44,7 +44,8 @@ internal sealed class FakeHost : IClashReviewHost
     public bool TryResolve(ClashIssue issue, Func<bool> save) => save();
     public void ForgetUnresolvedLinks() { }
     public void SaveSettings(ClashOpeningSettings settings) => Saved.Add(settings);
-    public void Post(Action action) => action();
+    public Action<Action> Dispatch { get; set; } = action => action();
+    public void Post(Action action) => Dispatch(action);
 
     public void RaiseListPlacementCompleted(IReadOnlyList<ClashTest> tests) => ListPlacementCompleted?.Invoke(tests);
 }
@@ -242,6 +243,70 @@ public sealed class ClashReviewViewModelTests
         return (vm, host);
     }
 
+    [Fact]
+    public async Task DeferredImportBlocksAnotherOpenBeforeTheDispatcherRuns()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WriteReport(temp.Create(), "first.html", ("First", ""));
+        var (vm, host) = Create();
+        var pending = new Queue<Action>();
+        host.Dispatch = pending.Enqueue;
+        host.HasActiveDocument = true;
+        host.IsImportDocumentValid = true;
+
+        await vm.ReadReportsAsync([report]);
+        vm.OpenReportCommand.Execute(null);
+        Assert.Equal("Дождитесь загрузки отчёта.", vm.StatusText);
+        Assert.True(vm.ProgressActive);
+        foreach (Action action in pending)
+        {
+            action();
+        }
+        Assert.Equal(1, host.BindReportCalls);
+        Assert.False(vm.ProgressActive);
+    }
+
+    [Fact]
+    public async Task DeferredImportDoesNotUpdateClosedWindow()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string first = WriteReport(directory, "first.html", ("First", ""));
+        string second = WriteReport(directory, "second.html", ("Second", ""));
+        var (vm, host) = Create();
+        var pending = new Queue<Action>();
+        host.Dispatch = pending.Enqueue;
+        host.IsImportDocumentValid = true;
+
+        await vm.ReadReportsAsync([first, second]);
+        vm.Close();
+        var changes = new List<string?>();
+        vm.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+        foreach (Action action in pending)
+        {
+            action();
+        }
+        Assert.Empty(changes);
+        Assert.Equal(0, host.BindReportCalls);
+    }
+
+    [Fact]
+    public async Task SwitchingReportsClearsThePreviousImageWithoutGridEvents()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string first = WriteReport(directory, "first.html", ("First", ""));
+        string second = WriteReport(directory, "second.html", ("Second", ""));
+        var (vm, _) = await ImportReportsAsync(first, second);
+        string? image = null;
+        vm.PreviewChanged += path => image = path;
+        var issue = Assert.Single(vm.ProjectIssues) with { ImagePath = "first.png" };
+        vm.SetSelection([issue], issue);
+        Assert.Equal("first.png", image);
+
+        vm.SelectedReportIndex = 1;
+        Assert.Null(image);
+    }
     [Fact]
     public async Task UnloadPublishesOnlyTheFinalSelectionAndHidesPendingGroupingAfterLastReport()
     {
