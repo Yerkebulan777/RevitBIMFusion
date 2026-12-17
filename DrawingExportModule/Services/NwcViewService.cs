@@ -16,7 +16,7 @@ public sealed class NwcViewService(ILogger Logger)
     ];
 
     internal ExportResult Export3D(
-        Document doc, ExportRequest request, string exportName, string fileFormat, ILogger logger,
+        Document doc, ExportRequest request, string exportName, string fileFormat,
         Action<View3D, string?, string> exportView)
     {
         (View3D? view, bool wasCreated) = PrepareForExport(doc);
@@ -25,30 +25,42 @@ public sealed class NwcViewService(ILogger Logger)
             return ExportResult.Failure($"Cannot create 3D view for {exportName} export.");
         }
 
+        ExportResult result = ExportCleaned(doc, view, request, fileFormat, exportView);
+        CleanupFailedExport(doc, view, wasCreated && !result.IsSuccess);
+        return result;
+    }
+
+    private ExportResult ExportCleaned(Document doc, View3D view, ExportRequest request, string fileFormat, Action<View3D, string?, string> exportView)
+    {
+        ImportCleanupHelper.DeleteImports(doc, Logger);
+        if (ImportCleanupHelper.HasImportedDwg(doc))
+        {
+            return ExportResult.Failure($"Imported DWG files could not be removed; {fileFormat} export cancelled.");
+        }
+
+        HideElementsByName(doc, view);
         string outputPath = request.OutputFilePath!;
-        View3D serviceView = view;
-        bool succeeded = StagedExport.Run(outputPath, logger, (folder, fileName) =>
+        bool succeeded = StagedExport.Run(outputPath, Logger, (folder, fileName) =>
         {
             // ClashWorks leaves its section box on the shared view; no 3D export may be cut by it.
-            bool restoreSectionBox = serviceView.IsSectionBoxActive;
+            bool restoreSectionBox = view.IsSectionBoxActive;
             if (restoreSectionBox)
             {
-                SetServiceViewSectionBox(doc, serviceView, false);
+                SetServiceViewSectionBox(doc, view, false);
             }
 
             try
             {
-                exportView(serviceView, folder, fileName);
+                exportView(view, folder, fileName);
             }
             finally
             {
                 if (restoreSectionBox)
                 {
-                    SetServiceViewSectionBox(doc, serviceView, true);
+                    SetServiceViewSectionBox(doc, view, true);
                 }
             }
         });
-        CleanupFailedExport(doc, view, wasCreated && !succeeded);
         return succeeded
             ? ExportResult.Success(outputPath)
             : ExportResult.Failure($"{fileFormat} file was not created at {outputPath}.");
@@ -64,12 +76,6 @@ public sealed class NwcViewService(ILogger Logger)
         }
 
         return (view, wasCreated);
-    }
-
-    public void Export(Document doc, View3D view, string? folder, string fileName, NavisworksExportOptions options)
-    {
-        HideElementsByName(doc, view);
-        doc.Export(folder, fileName, options);
     }
 
     public void CleanupFailedExport(Document doc, View3D view, bool wasCreated)
@@ -173,7 +179,7 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    internal void HideElementsByName(Document doc, View3D view)
+    private void HideElementsByName(Document doc, View3D view)
     {
         try
         {

@@ -11,6 +11,20 @@ public static class ImportCleanupHelper
     // Deleting a type removes all its instances; imports inside loaded families are not touched.
     public static void DeleteImports(Document doc, ILogger logger)
     {
+        Func<CADLinkType, bool> isImportedDwg = ImportedDwgFilter(doc);
+        DeleteTypes(doc, isImportedDwg, logger);
+        DeleteTypes<ImageType>(doc, IsImportedImage, logger);
+    }
+
+    public static bool HasImportedDwg(Document doc)
+    {
+        Func<CADLinkType, bool> isImportedDwg = ImportedDwgFilter(doc);
+        using FilteredElementCollector collector = doc.CollectElements().OfClass<CADLinkType>();
+        return collector.Cast<CADLinkType>().Any(isImportedDwg);
+    }
+
+    private static Func<CADLinkType, bool> ImportedDwgFilter(Document doc)
+    {
         // A link through an external resource is not an external file reference; its instances still say it is a link.
         HashSet<ElementId> linkedTypeIds =
         [
@@ -21,8 +35,7 @@ public static class ImportCleanupHelper
                 .Select(instance => instance.GetTypeId()),
         ];
 
-        DeleteTypes<CADLinkType>(doc, cadType => !linkedTypeIds.Contains(cadType.Id) && IsImportedDwg(cadType), logger);
-        DeleteTypes<ImageType>(doc, IsImportedImage, logger);
+        return cadType => !linkedTypeIds.Contains(cadType.Id) && IsImportedDwg(cadType);
     }
 
     private static void DeleteTypes<T>(Document doc, Func<T, bool> isGarbage, ILogger logger)
