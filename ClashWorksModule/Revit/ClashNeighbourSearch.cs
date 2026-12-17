@@ -21,6 +21,7 @@ internal static class ClashNeighbourSearch
 
         Document document = input.OpeningContext.Document;
         var visited = new HashSet<ElementId>(input.LocalElements.SelectMany(ClashElementColorizer.WithInsulation));
+        var intersections = new Dictionary<ElementId, ExtractedElementGeometry>();
         var result = new List<Element>();
         var filters = new List<ElementIntersectsSolidFilter>();
         try
@@ -37,7 +38,8 @@ internal static class ClashNeighbourSearch
                 Element current = result[i];
                 try
                 {
-                    using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(current);
+                    using ExtractedElementGeometry geometry = intersections[current.Id];
+                    intersections.Remove(current.Id);
                     Expand([current], ClashGeometryExtractor.TryGetHostBox(current), geometry.Solids);
                 }
                 catch (Exception ex) when (IsGeometryError(ex))
@@ -55,30 +57,45 @@ internal static class ClashNeighbourSearch
                 {
                     try
                     {
+                        // A link test is independent of the parent. Only failed contact needs a retry.
+                        visited.Add(id);
                         Element candidate = document.GetElement(id);
                         if (candidate is null or RevitLinkInstance || resolved.Contains(ElementIdHelper.GetRaw(id)))
                         {
                             continue;
                         }
 
-                        int first = filters.FindIndex(filter => filter.PassesFilter(candidate));
-                        if (first < 0)
+                        if (!intersections.TryGetValue(id, out ExtractedElementGeometry? geometry))
                         {
-                            continue;
-                        }
+                            int first = filters.FindIndex(filter => filter.PassesFilter(candidate));
+                            if (first < 0)
+                            {
+                                continue;
+                            }
 
-                        if (resolved.Count > 0 && ClashElementColorizer.WithInsulation(candidate).Any(part => resolved.Contains(ElementIdHelper.GetRaw(part))))
-                        {
-                            continue;
+                            if (resolved.Count > 0 && ClashElementColorizer.WithInsulation(candidate).Any(part => resolved.Contains(ElementIdHelper.GetRaw(part))))
+                            {
+                                continue;
+                            }
+
+                            geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate);
+                            intersections.Add(id, geometry);
+                            if (!IntersectsLink(geometry.Solids, linked, first))
+                            {
+                                intersections.Remove(id);
+                                geometry.Dispose();
+                                continue;
+                            }
                         }
 
                         ElementId hostId = candidate is InsulationLiningBase insulation ? insulation.HostElementId : id;
-                        using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate);
-                        if (IntersectsLink(geometry.Solids, linked, first) &&
-                            (connected.Contains(hostId) || PipesTouch(candidate, elements) || Touches(geometry.Solids, solids, ContactTolerance)))
+                        if (connected.Contains(hostId) || PipesTouch(candidate, elements) || Touches(geometry.Solids, solids, ContactTolerance))
                         {
-                            visited.Add(id);
                             result.Add(candidate);
+                        }
+                        else
+                        {
+                            visited.Remove(id);
                         }
                     }
                     catch (Exception ex) when (IsGeometryError(ex))
@@ -94,6 +111,10 @@ internal static class ClashNeighbourSearch
         }
         finally
         {
+            foreach (ExtractedElementGeometry geometry in intersections.Values)
+            {
+                geometry.Dispose();
+            }
             foreach (ElementIntersectsSolidFilter filter in filters)
             {
                 filter.Dispose();
