@@ -65,6 +65,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private object? _linkSearch;
 
     private string _statusText = IdleStatus;
+    private ClashMessageSeverity _statusSeverity;
     private string _reportHeading = "";
     private bool _reportHeadingVisible;
     private string[] _reportFileChoices = [];
@@ -79,7 +80,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool _progressActive;
     private string _openingSummaryText = "";
     private bool _openingSummaryVisible;
-    private bool _openingSummaryIsError;
+    private ClashMessageSeverity _openingSummarySeverity;
     private string _openingButtonText = "";
     private string _openingToolTip = DefaultOpeningToolTip;
     private bool _isSettingsOpen;
@@ -146,6 +147,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     public bool HasListPlacement => _hasListPlacement;
 
     public string StatusText { get => _statusText; private set => Set(ref _statusText, value); }
+    public ClashMessageSeverity StatusSeverity { get => _statusSeverity; private set => Set(ref _statusSeverity, value); }
     public string ReportHeading { get => _reportHeading; private set => Set(ref _reportHeading, value); }
     public bool ReportHeadingVisible { get => _reportHeadingVisible; private set => Set(ref _reportHeadingVisible, value); }
 
@@ -167,7 +169,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 return;
             }
 
-            SetStatus(SelectReport(value));
+            (string summary, ClashMessageSeverity severity) = SelectReport(value);
+            SetStatus(summary, severity);
             UpdateProgress();
         }
     }
@@ -186,7 +189,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     public string OpeningSummaryText { get => _openingSummaryText; private set => Set(ref _openingSummaryText, value); }
     public bool OpeningSummaryVisible { get => _openingSummaryVisible; private set => Set(ref _openingSummaryVisible, value); }
-    public bool OpeningSummaryIsError { get => _openingSummaryIsError; private set => Set(ref _openingSummaryIsError, value); }
+    public ClashMessageSeverity OpeningSummarySeverity { get => _openingSummarySeverity; private set => Set(ref _openingSummarySeverity, value); }
     public string OpeningButtonText { get => _openingButtonText; private set => Set(ref _openingButtonText, value); }
     public string OpeningToolTip { get => _openingToolTip; private set => Set(ref _openingToolTip, value); }
 
@@ -322,7 +325,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     {
         if (update.StatusMessage is { } status)
         {
-            SetStatus(status);
+            SetStatus(status, update.Severity);
         }
         if (update.MissingLinks is { } missingLinks)
         {
@@ -348,7 +351,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     {
         if (_readingReport is not null)
         {
-            SetStatus("Дождитесь загрузки отчёта.");
+            SetStatus("Дождитесь загрузки отчёта.", ClashMessageSeverity.Warning);
             return;
         }
         if (_currentReport is not null)
@@ -358,7 +361,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (!_host.HasActiveDocument)
         {
-            SetStatus("Сначала откройте модель Revit.");
+            SetStatus("Сначала откройте модель Revit.", ClashMessageSeverity.Warning);
             return;
         }
 
@@ -390,7 +393,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             int index = SelectedReportIndex;
             _reports.RemoveAt(index);
             UpdateReportChoices();
-            SetStatus(SelectReport(Math.Min(index, _reports.Count - 1)));
+            (string summary, ClashMessageSeverity severity) = SelectReport(Math.Min(index, _reports.Count - 1));
+            SetStatus(summary, severity);
         }
         UpdateProgress();
     }
@@ -407,15 +411,15 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _readingReport = null;
         try
         {
-            if (CommitReportsState(results, out string summary))
+            if (CommitReportsState(results, out string summary, out ClashMessageSeverity severity))
             {
-                SetStatus(summary);
+                SetStatus(summary, severity);
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             _logger.LogError(ex, "Could not import clash reports");
-            SetStatus(ImportFailedStatus);
+            SetStatus(ImportFailedStatus, ClashMessageSeverity.Error);
         }
         finally
         {
@@ -427,23 +431,24 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     /// Guards, then commits the read reports into the window state, keeps the files with clashes of the open model and
     /// shows the first of them. <see langword="false"/> when nothing was imported; the status already explains why.
     /// </summary>
-    private bool CommitReportsState(IReadOnlyList<(string Path, IReadOnlyList<ClashTest>? Tests)> results, out string summary)
+    private bool CommitReportsState(IReadOnlyList<(string Path, IReadOnlyList<ClashTest>? Tests)> results, out string summary, out ClashMessageSeverity severity)
     {
         summary = string.Empty;
+        severity = ClashMessageSeverity.Info;
         if (results.Count == 0 || results.All(result => result.Tests is null))
         {
-            SetStatus(ImportFailedStatus);
+            SetStatus(ImportFailedStatus, ClashMessageSeverity.Error);
             return false;
         }
         if (results.All(result => result.Tests is { Count: 0 }))
         {
-            SetStatus("Коллизии не найдены. Нужен табличный HTML-отчёт с ID элементов.");
+            SetStatus("Коллизии не найдены. Нужен табличный HTML-отчёт с ID элементов.", ClashMessageSeverity.Warning);
             return false;
         }
         // The UI stays free while the reports are being read, so the model may have been closed since.
         if (!_host.IsImportDocumentValid)
         {
-            SetStatus("Модель закрыта. Откройте её и загрузите отчёт снова.");
+            SetStatus("Модель закрыта. Откройте её и загрузите отчёт снова.", ClashMessageSeverity.Warning);
             return false;
         }
         // Another command may have taken the shared logger while the reports were being read.
@@ -488,7 +493,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             ClearReportState();
             _logger.LogWarning("None of {Count} clash reports has clashes for model {Model}", results.Count, projectKey.ModelName);
-            SetStatus(NoClashesSummary(projectKey.ModelName, dropped, unreadable));
+            ClashMessageSeverity emptySeverity = unreadable.Count > 0 ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning;
+            SetStatus(NoClashesSummary(projectKey.ModelName, dropped, unreadable), emptySeverity);
             return false;
         }
 
@@ -496,7 +502,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _reports.AddRange(reports);
         UpdateReportChoices();
         _host.BindReport();
-        string fileSummary = SelectReport(0);
+        (string fileSummary, ClashMessageSeverity fileSeverity) = SelectReport(0);
 
         summary = reports.Count == 1
             ? fileSummary
@@ -511,6 +517,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             summary += $"\nБез коллизий модели: {string.Join(", ", dropped)}.";
         }
+        severity = unreadable.Count > 0 || fileSeverity == ClashMessageSeverity.Warning
+            ? ClashMessageSeverity.Warning
+            : ClashMessageSeverity.Info;
         return true;
     }
 
@@ -529,7 +538,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Shows the report file at the index and queues what it still needs: the grouping and the link loading.</summary>
-    private string SelectReport(int index)
+    private (string Summary, ClashMessageSeverity Severity) SelectReport(int index)
     {
         if (_currentReport is not null)
         {
@@ -557,12 +566,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             + $" · коллизий: {report.ProjectIssues.Length} из {report.ReportIssues.Length}";
         if (_projectKey is not { } projectKey)
         {
-            return summary;
+            return (summary, ClashMessageSeverity.Info);
         }
 
+        ClashMessageSeverity severity = ClashMessageSeverity.Info;
         if (!_hasListPlacement && !_host.TryRaiseGrouping(report.Tests, projectKey))
         {
             summary += "\nRevit занят. Выберите файл снова для группировки.";
+            severity = ClashMessageSeverity.Warning;
         }
 
         // Links load (or are found on disk and added) after the list is shown; a pending request leaves them to the first zoom.
@@ -578,7 +589,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 RaiseView(new ClashPaneLoadLinks(linkElements, report.Path, summary), summary);
             }
         }
-        return summary;
+        return (summary, severity);
     }
 
     // Back to the window's start: no report to show, so nothing of the previous import stays in the fields.
@@ -801,7 +812,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     {
         ClashIssue[] selected = _selected;
         OpeningToolTip = DefaultOpeningToolTip;
-        OpeningSummaryIsError = false;
+        OpeningSummarySeverity = ClashMessageSeverity.Info;
 
         if (selected.Length > 1)
         {
@@ -818,7 +829,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         if (singleIssue is not null && _openingPreview is { } preview && ReferenceEquals(preview.Issue, singleIssue))
         {
-            OpeningSummaryIsError = preview.IsError;
+            OpeningSummarySeverity = preview.Severity;
             OpeningSummaryText = preview.SummaryText;
             OpeningSummaryVisible = true;
             OpeningButtonText = preview.ButtonLabel;
@@ -943,7 +954,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             && _linkSearch is null
             && (!_host.IsRequestQueued || _host.CanSupersedePending))
         {
-            RaiseView(new ClashPanePreview(preview.Issue, _openingSettings), "Не удалось обновить предпросмотр.", allowSupersedePreview: true);
+            RaiseView(new ClashPanePreview(preview.Issue, _openingSettings), "Не удалось обновить предпросмотр.", allowSupersedePreview: true, busySeverity: ClashMessageSeverity.Warning);
         }
         else
         {
@@ -969,7 +980,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             ResolvedNeighbourIds = issue.ResolvedNeighbourIds(ProjectIssues, IsLinked),
         };
-        RaiseView(request, "Revit занят. Повторите попытку.");
+        RaiseView(request, "Revit занят. Повторите попытку.", busySeverity: ClashMessageSeverity.Warning);
     }
 
     // Without a project key nothing is known to be linked, so no neighbours are painted.
@@ -996,7 +1007,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         bool resolveOnly = selected.Length == 1
             && _openingPreview is { ResolveOnly: true } preview && ReferenceEquals(preview.Issue, selected[0]);
         RaiseView(new ClashPaneExecute(selected, _openingSettings) { ResolveOnly = resolveOnly },
-            "Revit занят. Повторите попытку.", allowSupersedePreview: true);
+            "Revit занят. Повторите попытку.", allowSupersedePreview: true, busySeverity: ClashMessageSeverity.Warning);
     }
 
     private void ResolveIssue()
@@ -1061,12 +1072,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         catch (InvalidDataException ex)
         {
             _logger.LogWarning(ex, "Clash report {Path} changed since import", reportPath);
-            SetStatus("Отчёт изменился. Загрузите его снова.");
+            SetStatus("Отчёт изменился. Загрузите его снова.", ClashMessageSeverity.Warning);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             _logger.LogError(ex, "Could not save resolution for clash {Clash} to {Path}", issue.Name, reportPath);
-            SetStatus("Не удалось сохранить статус. Проверьте доступ к файлу.");
+            SetStatus("Не удалось сохранить статус. Проверьте доступ к файлу.", ClashMessageSeverity.Error);
         }
 
         return false;
@@ -1159,17 +1170,17 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         if (!_host.IsReportDocumentActive)
         {
             _logger.LogInformation("Link search discarded: active document changed");
-            SetStatus($"Откройте модель отчёта и {retry}.");
+            SetStatus($"Откройте модель отчёта и {retry}.", ClashMessageSeverity.Warning);
             return;
         }
         if (files is null)
         {
-            SetStatus("Ошибка поиска связей. См. журнал.");
+            SetStatus("Ошибка поиска связей. См. журнал.", ClashMessageSeverity.Error);
             return;
         }
         if (!ReportBusy())
         {
-            RaiseView(request with { LinkFiles = files }, $"Revit занят — {retry}.");
+            RaiseView(request with { LinkFiles = files }, $"Revit занят — {retry}.", busySeverity: ClashMessageSeverity.Warning);
         }
     }
 
@@ -1181,15 +1192,15 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return false;
         }
 
-        SetStatus("Дождитесь завершения текущей операции.");
+        SetStatus("Дождитесь завершения текущей операции.", ClashMessageSeverity.Warning);
         return true;
     }
 
-    private void RaiseView(ClashPaneRequest request, string busyMessage, bool allowSupersedePreview = false)
+    private void RaiseView(ClashPaneRequest request, string busyMessage, bool allowSupersedePreview = false, ClashMessageSeverity busySeverity = ClashMessageSeverity.Info)
     {
         if (!_host.TryRaise(request, allowSupersedePreview))
         {
-            SetStatus(busyMessage);
+            SetStatus(busyMessage, busySeverity);
         }
         UpdateProgress();
     }
@@ -1220,7 +1231,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         };
     }
 
-    private void SetStatus(string message) => Set(ref _statusText, message, nameof(StatusText));
+    private void SetStatus(string message, ClashMessageSeverity severity = ClashMessageSeverity.Info)
+    {
+        StatusText = message;
+        StatusSeverity = severity;
+    }
 
     // A status checkbox changed: the list is filtered again. The caller's property name goes to the change notice.
     private void SetFilter(ref bool field, bool value, [CallerMemberName] string? name = null)

@@ -19,7 +19,7 @@ internal sealed record ClashOpeningPreview(
     bool CanExecute,
     string[] AvailableSymbols,
     OverlaySegment[] PreviewSegments,
-    bool IsError = false,
+    ClashMessageSeverity Severity = ClashMessageSeverity.Info,
     bool ResolveOnly = false);
 
 internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null);
@@ -175,7 +175,7 @@ internal static class ClashOpeningTask
             CanExecute: false,
             symbolNames,
             [],
-            IsError: true);
+            Severity: ClashMessageSeverity.Error);
     }
 
     /// <param name="resolveOnly">
@@ -510,6 +510,10 @@ internal static class ClashOpeningTask
         // clash can be marked resolved. The same state right after a placement leaves nothing to do, so the button stays off.
         bool resolveOnly = !appliedElementId.HasValue && displayAction == ClashOpeningActionKind.AlreadyCurrent;
 
+        ClashMessageSeverity severity = string.IsNullOrWhiteSpace(plan.HostBoundsWarning)
+            ? ClashMessageSeverity.Info
+            : ClashMessageSeverity.Warning;
+
         return new ClashOpeningPreview(
             issue,
             plan.IsWall,
@@ -518,6 +522,7 @@ internal static class ClashOpeningTask
             CanExecute: displayAction != ClashOpeningActionKind.AlreadyCurrent,
             symbolNames,
             segments,
+            Severity: severity,
             ResolveOnly: resolveOnly);
     }
 

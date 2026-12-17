@@ -244,10 +244,11 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
             RegroupList = update.RegroupList,
             MissingLinks = update.MissingLinks,
             ReplaceMissingLinks = update.ReplaceMissingLinks,
+            Severity = update.Severity,
         };
 
     private static ClashOpeningPanelState? ToPanelState(ClashOpeningPreview? preview) => preview is null
         ? null
         : new ClashOpeningPanelState(preview.Issue, preview.IsWall, preview.SummaryText, preview.ButtonLabel,
-            preview.CanExecute, preview.AvailableSymbols, preview.IsError, preview.ResolveOnly);
+            preview.CanExecute, preview.AvailableSymbols, preview.Severity, preview.ResolveOnly);
 }

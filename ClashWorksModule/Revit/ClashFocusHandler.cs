@@ -42,6 +42,9 @@ internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPre
 
     /// <summary>True when <see cref="MissingLinks"/> replaces the report's full missing-link state.</summary>
     public bool ReplaceMissingLinks { get; init; }
+
+    /// <summary>Severity of <see cref="StatusMessage"/> for UI display.</summary>
+    public ClashMessageSeverity Severity { get; init; }
 }
 
 /// <summary>Loads or adds, after import, the links the report's clashes need, so the first zoom does not wait for them.</summary>
@@ -169,7 +172,7 @@ internal sealed class ClashFocusHandler(
                 }
                 if (request is ClashFocusRequest or ClashOpeningExecuteRequest)
                 {
-                    pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, false);
+                    pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, false) { Severity = ClashMessageSeverity.Warning };
                 }
             }
             else
@@ -201,7 +204,7 @@ internal sealed class ClashFocusHandler(
             // The panel shows the message; this is the only line written for the rejection, with what explains it.
             string details = ex.Details is { } value ? $" ({value})" : "";
             _logger.LogWarning(ex, "ClashWorks {RequestType} rejected: {Message}{Details}", request.GetType().Name, ex.Message, details);
-            pendingUpdate = new ClashHandlerUpdate(ex.Message, null, false);
+            pendingUpdate = new ClashHandlerUpdate(ex.Message, null, false) { Severity = ClashMessageSeverity.Error };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -211,7 +214,7 @@ internal sealed class ClashFocusHandler(
                 : request is ClashOpeningExecuteRequest
                     ? "Ошибка создания задания/отверстия. См. журнал."
                     : "Не удалось показать коллизию. См. журнал.";
-            pendingUpdate = new ClashHandlerUpdate(message, null, false);
+            pendingUpdate = new ClashHandlerUpdate(message, null, false) { Severity = ClashMessageSeverity.Error };
         }
         finally
         {
@@ -334,7 +337,13 @@ internal sealed class ClashFocusHandler(
             status += $"\nНе найдены связи: {string.Join(", ", names)}";
         }
         // Always: a link loaded by the first pass shows as already loaded here, yet the list was grouped before it.
-        return (new ClashHandlerUpdate(status, null, false) { RegroupList = true, MissingLinks = missing, ReplaceMissingLinks = true }, names);
+        return (new ClashHandlerUpdate(status, null, false)
+        {
+            RegroupList = true,
+            MissingLinks = missing,
+            ReplaceMissingLinks = true,
+            Severity = names.Length > 0 ? ClashMessageSeverity.Warning : ClashMessageSeverity.Info,
+        }, names);
     }
 
     // The only form in which a link is named to the user.
@@ -358,7 +367,7 @@ internal sealed class ClashFocusHandler(
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
             _logger.LogWarning("Clash {Clash}: document {Model} is read-only or a family", issue.Name, document.Title);
-            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, false);
+            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, false) { Severity = ClashMessageSeverity.Warning };
         }
 
         var (modelName, modelPath, centralPath) = GetProjectKey(document);
@@ -426,6 +435,7 @@ internal sealed class ClashFocusHandler(
             return new ClashHandlerUpdate($"Связь не найдена: {missingLinkNames}.", null, true)
             {
                 MissingLinks = collected.MissingLinks.ToArray(),
+                Severity = ClashMessageSeverity.Error,
             };
         }
 
@@ -441,7 +451,7 @@ internal sealed class ClashFocusHandler(
                 issue.Name, modelName, issue.TouchesProject(modelName, modelPath, centralPath));
             if (issue.TouchesProject(modelName, modelPath, centralPath))
             {
-                return new ClashHandlerUpdate("Элементы коллизии не найдены в модели.", null, true);
+                return new ClashHandlerUpdate("Элементы коллизии не найдены в модели.", null, true) { Severity = ClashMessageSeverity.Error };
             }
             string[] sources = new[] { issue.FirstElement, issue.SecondElement }
                 .OfType<ClashElement>()
@@ -452,7 +462,7 @@ internal sealed class ClashFocusHandler(
             string message = sources.Length == 0
                 ? "Элементы коллизии не найдены в модели."
                 : $"Элементы в другой модели: {string.Join(", ", sources)}.";
-            return new ClashHandlerUpdate(message, null, true);
+            return new ClashHandlerUpdate(message, null, true) { Severity = ClashMessageSeverity.Error };
         }
 
         List<LinkedClashElement> linkedElements = SelectBestLinkedElements(collected.LinkedGroups, localBounds);
@@ -464,10 +474,11 @@ internal sealed class ClashFocusHandler(
         using var sectionBox = new BoundingBoxXYZ();
 
         ClashOpeningPreview? latestPreview = null;
+        ClashMessageSeverity focusSeverity = ClashMessageSeverity.Info;
         string statusMessage = _review.Show<PreparedPreview>(document, uiDocument.ActiveView.Id, issue,
             () => uiDocument.Selection.GetElementIds().ToArray(), Prepare, Show);
         // A link this zoom brought in was not there when the list was merged.
-        return new ClashHandlerUpdate(statusMessage, latestPreview, true) { RegroupList = autoLoaded > 0 || addedLinkPath is not null || recheckedLoaded };
+        return new ClashHandlerUpdate(statusMessage, latestPreview, true) { RegroupList = autoLoaded > 0 || addedLinkPath is not null || recheckedLoaded, Severity = focusSeverity };
 
         (ElementId ViewId, PreparedPreview Preview) Prepare(ClashReviewSession<Document, ElementId>.FocusPlan plan)
         {
@@ -543,6 +554,7 @@ internal sealed class ClashFocusHandler(
                 _overlayServer.Clear();
                 ClearFocusedOverlay();
                 latestPreview = null;
+                focusSeverity = ClashMessageSeverity.Error;
                 return (false, "Не удалось открыть 3D-вид. См. журнал.");
             }
             ElementId[] ids = collected.LocalElements.Select(element => element.Id).ToArray();
@@ -562,18 +574,22 @@ internal sealed class ClashFocusHandler(
             if (linkedElements.Count > 0 && preview.Overlay is null)
             {
                 summary += " · нет геометрии в связи";
+                focusSeverity = ClashMessageSeverity.Warning;
             }
             if (visibility.ClosedWorksets.Length > 0)
             {
                 summary += $" · закрыт рабочий набор: {string.Join(", ", visibility.ClosedWorksets)}";
+                focusSeverity = ClashMessageSeverity.Warning;
             }
             if (visibility.BlockedByView)
             {
                 summary += " · элемент скрыт на виде";
+                focusSeverity = ClashMessageSeverity.Warning;
             }
             if (collected.MissingInLoadedLinkCount > 0)
             {
                 summary += " · элемент не найден в связи";
+                focusSeverity = ClashMessageSeverity.Warning;
             }
             if (!zoomed)
             {
@@ -592,6 +608,11 @@ internal sealed class ClashFocusHandler(
             if (collected.Skipped.Count > collected.MissingInLoadedLinkCount + collected.MissingLinkItemCount)
             {
                 summary += " · не все элементы в модели";
+                focusSeverity = ClashMessageSeverity.Warning;
+            }
+            if (!zoomed)
+            {
+                focusSeverity = ClashMessageSeverity.Error;
             }
             return (zoomed, summary);
         }
@@ -639,7 +660,7 @@ internal sealed class ClashFocusHandler(
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
             _logger.LogWarning("ClashWorks opening execute skipped: document {Model} is read-only or a family", document.Title);
-            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, false);
+            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, false) { Severity = ClashMessageSeverity.Warning };
         }
 
         using var collected = new CollectedClashElements();
@@ -653,6 +674,7 @@ internal sealed class ClashFocusHandler(
                 return new ClashHandlerUpdate(error, null, false)
                 {
                     MissingLinks = collected.MissingLinks.Count > 0 ? collected.MissingLinks.ToArray() : null,
+                    Severity = ClashMessageSeverity.Error,
                 };
             }
             resolvedPairs.Add(pair);
@@ -700,7 +722,8 @@ internal sealed class ClashFocusHandler(
                     singleIssue.Name, _review.WhyNotResolvable(document, document.ActiveView?.Id ?? ElementId.InvalidElementId, singleIssue));
             }
         }
-        return new ClashHandlerUpdate(result.Message, result.UpdatedPreview, singleIssue is not null, resolve);
+        ClashMessageSeverity severity = result.Succeeded ? ClashMessageSeverity.Info : ClashMessageSeverity.Warning;
+        return new ClashHandlerUpdate(result.Message, result.UpdatedPreview, singleIssue is not null, resolve) { Severity = severity };
     }
 
     private static (ClashOpeningElement First, ClashOpeningElement Second)? TryResolveIssuePair(Document document, ClashIssue issue, CollectedClashElements collected, out string error)

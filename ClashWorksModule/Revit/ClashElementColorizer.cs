@@ -41,12 +41,39 @@ internal static class ClashElementColorizer
     // shortcut: duct lining (DuctLining) is not followed, add it when lined ducts show the same gap.
     internal static IEnumerable<ElementId> WithInsulation(Element element)
     {
-        ElementId hostId = element is InsulationLiningBase layer ? layer.HostElementId : element.Id;
         yield return element.Id;
-        yield return hostId;
-        foreach (ElementId insulationId in InsulationLiningBase.GetInsulationIds(element.Document, hostId))
+        Element? host = element;
+        if (element is InsulationLiningBase layer)
+        {
+            if (layer.HostElementId == ElementId.InvalidElementId)
+            {
+                yield break;
+            }
+
+            yield return layer.HostElementId;
+            host = layer.HostElementId.ToElementOrDefault(element.Document);
+        }
+
+        foreach (ElementId insulationId in GetInsulationIds(host))
         {
             yield return insulationId;
+        }
+    }
+
+    internal static ICollection<ElementId> GetInsulationIds(Element? host)
+    {
+        if (host is null)
+        {
+            return Array.Empty<ElementId>();
+        }
+
+        try
+        {
+            return InsulationLiningBase.GetInsulationIds(host.Document, host.Id);
+        }
+        catch (Autodesk.Revit.Exceptions.ArgumentException)
+        {
+            return Array.Empty<ElementId>();
         }
     }
 }

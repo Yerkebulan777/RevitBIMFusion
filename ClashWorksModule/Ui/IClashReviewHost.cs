@@ -52,6 +52,7 @@ internal sealed record ClashPaneUpdate(
     public bool RegroupList { get; init; }
     public ClashElement[]? MissingLinks { get; init; }
     public bool ReplaceMissingLinks { get; init; }
+    public ClashMessageSeverity Severity { get; init; }
 }
 
 /// <summary>The task or opening preview that the panel shows, without Revit objects.</summary>
@@ -62,7 +63,7 @@ internal sealed record ClashOpeningPanelState(
     string ButtonLabel,
     bool CanExecute,
     string[] AvailableSymbols,
-    bool IsError = false,
+    ClashMessageSeverity Severity = ClashMessageSeverity.Info,
     bool ResolveOnly = false);
 
 /// <summary>

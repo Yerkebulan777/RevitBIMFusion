@@ -128,9 +128,54 @@ public sealed class ClashReviewViewModelTests
     {
         var (vm, _) = Create();
 
+        Assert.Equal(ClashMessageSeverity.Info, vm.StatusSeverity);
+
         vm.ApplyUpdate(new ClashPaneUpdate("Готово", null, false));
 
         Assert.Equal("Готово", vm.StatusText);
+        Assert.Equal(ClashMessageSeverity.Info, vm.StatusSeverity);
+    }
+
+    [Fact]
+    public void StatusUpdateTracksInfoWarningAndErrorSeverities()
+    {
+        var (vm, _) = Create();
+
+        vm.ApplyUpdate(new ClashPaneUpdate("Не удалось показать коллизию. См. журнал.", null, false) { Severity = ClashMessageSeverity.Error });
+        Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
+
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, true));
+        Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
+
+        vm.ApplyUpdate(new ClashPaneUpdate("Конфликт1 · закрыт рабочий набор: ОВ", null, false) { Severity = ClashMessageSeverity.Warning });
+        Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
+
+        vm.ApplyUpdate(new ClashPaneUpdate("Готово", null, false));
+        Assert.Equal(ClashMessageSeverity.Info, vm.StatusSeverity);
+    }
+
+    [Fact]
+    public void OpeningPreviewTracksInfoWarningAndErrorSeverities()
+    {
+        var (vm, host) = Create();
+        host.IsReportDocumentEditable = true;
+        ClashIssue issue = Issue("A");
+        vm.SetSelection([issue], issue);
+
+        vm.ApplyUpdate(new ClashPaneUpdate(null,
+            new ClashOpeningPanelState(issue, true, "Стена · 200 × 200 × 200 мм", "Создать задание", true, [], ClashMessageSeverity.Info),
+            UpdateOpeningPreview: true));
+        Assert.Equal(ClashMessageSeverity.Info, vm.OpeningSummarySeverity);
+
+        vm.ApplyUpdate(new ClashPaneUpdate(null,
+            new ClashOpeningPanelState(issue, true, "Стена · 200 × 200 × 200 мм · у края", "Создать задание", true, [], ClashMessageSeverity.Warning),
+            UpdateOpeningPreview: true));
+        Assert.Equal(ClashMessageSeverity.Warning, vm.OpeningSummarySeverity);
+
+        vm.ApplyUpdate(new ClashPaneUpdate(null,
+            new ClashOpeningPanelState(issue, true, "Нет объёмного пересечения", "Создать задание", false, [], ClashMessageSeverity.Error),
+            UpdateOpeningPreview: true));
+        Assert.Equal(ClashMessageSeverity.Error, vm.OpeningSummarySeverity);
     }
 
     [Fact]
@@ -142,6 +187,7 @@ public sealed class ClashReviewViewModelTests
         vm.OpenReportCommand.Execute(null);
 
         Assert.Equal("Сначала откройте модель Revit.", vm.StatusText);
+        Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
     }
 
     [Fact]
@@ -193,6 +239,7 @@ public sealed class ClashReviewViewModelTests
         await vm.ReadReportsAsync([missing]);
 
         Assert.StartsWith("Не удалось загрузить отчёт", vm.StatusText);
+        Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
         Assert.False(vm.ProgressActive);
     }
 
@@ -483,6 +530,7 @@ public sealed class ClashReviewViewModelTests
             Assert.False(vm.ReportHeadingVisible);
             Assert.Empty(vm.ProjectIssues);
             Assert.StartsWith("Нет коллизий модели", vm.StatusText);
+            Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
             Assert.Equal(0, host.BindReportCalls);
         }
         finally
@@ -504,6 +552,24 @@ public sealed class ClashReviewViewModelTests
             Assert.Equal(new[] { "good.html" }, vm.ReportFileChoices);
             Assert.Contains("Не прочитаны", vm.StatusText);
             Assert.Contains("missing.html", vm.StatusText);
+            Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task CleanReportImportClearsErrorStatus()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string good = WriteReport(directory, "good.html", ("Kept clash", ""));
+            var (vm, _) = await ImportReportsAsync(good);
+
+            Assert.Equal(ClashMessageSeverity.Info, vm.StatusSeverity);
         }
         finally
         {

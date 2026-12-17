@@ -428,7 +428,7 @@ internal static class ClashOpeningGeometry
 
     private static void CollectInsulationSolids(ClashOpeningElement source, List<Solid> targetSolids, List<ExtractedElementGeometry> tracked)
     {
-        ICollection<ElementId> insulationIds = InsulationLiningBase.GetInsulationIds(source.Element.Document, source.Element.Id);
+        ICollection<ElementId> insulationIds = ClashElementColorizer.GetInsulationIds(source.Element);
         if (insulationIds.Count == 0)
         {
             return;
