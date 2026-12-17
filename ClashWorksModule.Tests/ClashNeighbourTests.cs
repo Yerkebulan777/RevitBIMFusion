@@ -8,27 +8,27 @@ public sealed class ClashNeighbourTests
     private static bool IsLinked(ClashElement item) => item.SourceModel == "AR";
 
     [Theory]
-    [InlineData(1, 10, 101, true)]
+    [InlineData(1, 10, 110, true)]
     [InlineData(-1, 110, 100, true)]
     [InlineData(1, 110, 100, false)]
-    [InlineData(1, 10, 102, false)]
+    [InlineData(1, 10, 110.01, false)]
     public void ParallelPipesNeedOverlappingSpansAndCloseSurfaces(double cosine, double start, double offset, bool expected)
     {
         double distanceSquared = start * start + offset * offset;
-        bool contact = PipeContact.SidesTouch(100, 80, cosine, start, cosine * start, distanceSquared, 100, 1);
+        bool contact = PipeContact.SidesTouch(100, 80, cosine, start, cosine * start, distanceSquared, 100, PipeContact.NeighbourToleranceMm);
 
         Assert.Equal(expected, contact);
     }
 
     [Theory]
     [InlineData(100, true)]
-    [InlineData(101, true)]
-    [InlineData(101.01, false)]
+    [InlineData(110, true)]
+    [InlineData(110.01, false)]
     [InlineData(500, false)]
     public void CrossedPipesUseSurfaceGapAtMidSpan(double offset, bool expected)
     {
         double distanceSquared = 50 * 50 + 40 * 40 + offset * offset;
-        bool contact = PipeContact.SidesTouch(100, 80, 0, 50, -40, distanceSquared, 100, 1);
+        bool contact = PipeContact.SidesTouch(100, 80, 0, 50, -40, distanceSquared, 100, PipeContact.NeighbourToleranceMm);
 
         Assert.Equal(expected, contact);
     }
@@ -36,7 +36,7 @@ public sealed class ClashNeighbourTests
     [Fact]
     public void ContactBeyondTheEndOfThePipeDoesNotCount()
     {
-        bool contact = PipeContact.SidesTouch(10, 80, 0, 50, -40, 14100, 100, 1);
+        bool contact = PipeContact.SidesTouch(10, 80, 0, 50, -40, 14100, 100, PipeContact.NeighbourToleranceMm);
 
         Assert.False(contact);
     }

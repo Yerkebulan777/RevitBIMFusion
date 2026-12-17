@@ -10,7 +10,7 @@ namespace ClashWorksModule.Revit;
 internal static class ClashNeighbourSearch
 {
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashNeighbourSearch));
-    private static readonly double ContactTolerance = UnitManager.MmToFoot(1);
+    private static readonly double ContactTolerance = UnitManager.MmToFoot(PipeContact.NeighbourToleranceMm);
 
     public static Element[] FindLocalNeighbours(FocusGeometryInput input, List<Solid> local, List<Solid> linked, long[] resolvedIds)
     {

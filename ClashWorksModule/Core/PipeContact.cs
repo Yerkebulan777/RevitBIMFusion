@@ -2,6 +2,8 @@ namespace ClashWorksModule.Core;
 
 internal static class PipeContact
 {
+    public const double NeighbourToleranceMm = 10;
+
     // Closest points on two straight axes, parameterised by distance from each start.
     // For parallel axes, compare the projected spans before checking radial distance.
     public static bool SidesTouch(double lengthA, double lengthB, double cosine, double alongA,
