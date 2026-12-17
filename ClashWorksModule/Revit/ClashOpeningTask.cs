@@ -55,7 +55,7 @@ internal static class ClashOpeningTask
     private sealed record HostContext(
         Transform Frame,
         (double Min, double Max) Depth,
-        double SlabOverhang,
+        double OverhangFeet,
         IReadOnlyList<Solid> Solids,
         bool Cached,
         PreExtractedClashSolids? PreExtracted);
@@ -63,7 +63,7 @@ internal static class ClashOpeningTask
     // The host and the clashes, measured in the opening axes. The extracted host solids are disposed once the plan is built.
     private sealed record PlanMeasurements(
         (double Min, double Max) Depth,
-        double SlabOverhang,
+        double OverhangFeet,
         IReadOnlyList<Solid> HostSolids,
         Box3D? HostBox,
         Box3D Required,
@@ -97,7 +97,7 @@ internal static class ClashOpeningTask
         Transform Frame,
         (double Min, double Max) Depth,
         Level Level,
-        double SlabOverhang,
+        double OverhangFeet,
         double ClearanceFeet,
         Box3D RequiredBox,
         Box3D SizedBox,
@@ -119,8 +119,8 @@ internal static class ClashOpeningTask
     // Thin partitions and finishes are cut on site without a task.
     private const int MinHostThicknessMm = 100;
 
-    // A task in a slab reaches 50 mm beyond each face of the slab.
-    private const double SlabOverhangMm = 50;
+    // A task in a wall or slab reaches 100 mm beyond each face of its host.
+    private const double OverhangMm = 100;
 
     // The task family shipped in the plugin's Families folder: one family for walls and slabs, loaded on placement.
     internal const string TaskFamilyName = "Задание на отверстие";
@@ -279,7 +279,7 @@ internal static class ClashOpeningTask
                 frame,
                 measured.Depth,
                 level,
-                measured.SlabOverhang,
+                measured.OverhangFeet,
                 measured.ClearanceFeet,
                 resolution.EffectiveRequired,
                 resolution.Sized,
@@ -334,7 +334,12 @@ internal static class ClashOpeningTask
         {
             throw new ClashOpeningException($"Толщина меньше {MinHostThicknessMm} мм — проём не нужен.");
         }
-        double slabOverhang = scope.Mode == ClashOpeningMode.Task && !scope.IsWall ? UnitManager.MmToFoot(SlabOverhangMm) : 0;
+        if (scope.Mode == ClashOpeningMode.Task)
+        {
+            // Only after the thickness check: a thin partition does not become thick by what touches it.
+            depth = WidenOverAdjoining(scope, depth, pairs);
+        }
+        double overhangFeet = scope.Mode == ClashOpeningMode.Task ? UnitManager.MmToFoot(OverhangMm) : 0;
 
         ExtractedElementGeometry? extracted = null;
         IReadOnlyList<Solid> hostSolids;
@@ -353,12 +358,12 @@ internal static class ClashOpeningTask
 
         try
         {
-            var host = new HostContext(scope.Frame, depth, slabOverhang, hostSolids, hostCached, request.PreExtracted);
+            var host = new HostContext(scope.Frame, depth, overhangFeet, hostSolids, hostCached, request.PreExtracted);
             (Box3D required, double maxClearanceMm) = MeasureRequired(pairs, settings, host);
             using Transform toOpening = scope.Frame.Inverse;
             return new PlanMeasurements(
                 depth,
-                slabOverhang,
+                overhangFeet,
                 hostSolids,
                 ClashGeometryBounds.MeasureSolids(hostSolids, toOpening),
                 required,
@@ -373,6 +378,21 @@ internal static class ClashOpeningTask
         }
     }
 
+    // A task passes the outermost of the walls or slabs that adjoin the host through the depth, not only the host.
+    private static (double Min, double Max) WidenOverAdjoining(PlanScope scope, (double Min, double Max) depth, List<ResolvedPair> pairs)
+    {
+        List<(double Min, double Max)> adjoining = ClashOpeningGeometry.FindAdjoiningDepths(
+            scope.Primary.Host, scope.Frame, depth, pairs.Select(pair => pair.Source));
+        (double Min, double Max) widened = ClashOpeningSizing.MergeAdjoining(depth, adjoining);
+        if (widened != depth)
+        {
+            _logger.LogInformation("Clash {Clash}: depth widened over adjoining hosts, {BeforeMin}..{BeforeMax} -> {AfterMin}..{AfterMax} mm",
+                scope.Clash, UnitManager.FootToWholeMm(depth.Min), UnitManager.FootToWholeMm(depth.Max),
+                UnitManager.FootToWholeMm(widened.Min), UnitManager.FootToWholeMm(widened.Max));
+        }
+        return widened;
+    }
+
     // The box every clash needs with its clearance: the union of them, and the largest clearance among them.
     private static (Box3D Required, double MaxClearanceMm) MeasureRequired(List<ResolvedPair> pairs, ClashOpeningSettings settings, HostContext host)
     {
@@ -383,8 +403,8 @@ internal static class ClashOpeningTask
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
             double clearanceMm = settings.GetClearanceMm(pair.Kind);
             maxClearanceMm = Math.Max(maxClearanceMm, clearanceMm);
-            double minDepth = host.Depth.Min - host.SlabOverhang;
-            double maxDepth = host.Depth.Max + host.SlabOverhang;
+            double minDepth = host.Depth.Min - host.OverhangFeet;
+            double maxDepth = host.Depth.Max + host.OverhangFeet;
             Box3D singleRequired = ClashOpeningSizing.ExpandWithClearance(body, UnitManager.MmToFoot(clearanceMm), minDepth, maxDepth);
             combined = combined is { } current ? current.Union(singleRequired) : singleRequired;
         }
@@ -413,7 +433,7 @@ internal static class ClashOpeningTask
         var sizing = new ClashOpeningDecision.Sizing(
             level.ProjectElevation, UnitManager.MmToFoot(settings.SizeStepMm), ElevationStep(scope, settings), scope.IsWall);
         var requirements = new ClashOpeningDecision.Requirements(
-            measured.Required, measured.Depth.Min - measured.SlabOverhang, measured.Depth.Max + measured.SlabOverhang, mergeGap, sizing);
+            measured.Required, measured.Depth.Min - measured.OverhangFeet, measured.Depth.Max + measured.OverhangFeet, mergeGap, sizing);
 
         // The type a task gets, found or new: the choice saved for this host kind, else the model's discipline.
         SymbolChoice symbols = choice.TypeNames.Length > 0
@@ -461,7 +481,9 @@ internal static class ClashOpeningTask
         // The elevation is read where a task's insertion point goes.
         XYZ origin = TaskPlacement(plan);
         XYZ worldPoint = plan.Frame.OfPoint(origin);
-        double offsetFeet = worldPoint.Z - plan.Level.ProjectElevation - plan.SlabOverhang;
+        // The overhang runs along Z only in a slab; in a wall it is horizontal and leaves the elevation alone.
+        double overhangAlongZ = plan.IsWall ? 0 : plan.OverhangFeet;
+        double offsetFeet = worldPoint.Z - plan.Level.ProjectElevation - overhangAlongZ;
         double elevationMm = UnitManager.FootToMm(offsetFeet, 1);
 
         ClashOpeningActionKind displayAction = appliedElementId.HasValue ? ClashOpeningActionKind.AlreadyCurrent : plan.Action;

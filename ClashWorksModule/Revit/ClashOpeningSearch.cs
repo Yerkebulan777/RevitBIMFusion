@@ -240,7 +240,7 @@ internal static class ClashOpeningSearch
     /// A task matched by geometry rather than by a ClashWorks tag must belong to the active design option
     /// (the main model is part of every option).
     /// </summary>
-    private static bool IsInCurrentContext(Element element)
+    internal static bool IsInCurrentContext(Element element)
     {
         ElementId option = element.DesignOption?.Id ?? ElementId.InvalidElementId;
         return option == ElementId.InvalidElementId
