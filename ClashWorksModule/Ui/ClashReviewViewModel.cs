@@ -965,7 +965,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return;
         }
 
-        RaiseView(new ClashPaneFocus(issue, _reportPath, _openingSettings) { Neighbours = issue.FindNeighbourElements(ProjectIssues, IsLinked) }, "Revit занят. Повторите попытку.");
+        RaiseView(new ClashPaneFocus(issue, _reportPath, _openingSettings) { ResolvedNeighbourIds = issue.ResolvedNeighbourIds(ProjectIssues, IsLinked) }, "Revit занят. Повторите попытку.");
     }
 
     // Without a project key nothing is known to be linked, so no neighbours are painted.

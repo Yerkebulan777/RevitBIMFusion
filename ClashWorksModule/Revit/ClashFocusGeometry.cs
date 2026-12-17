@@ -11,7 +11,10 @@ internal sealed record LinkedClashElement(RevitLinkInstance Instance, Element El
 
 internal sealed record FocusOpeningContext(Document Document, ClashIssue Issue, ClashOpeningSettings Settings);
 
-internal sealed record FocusGeometryResult(Box3D FocusBox, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview);
+internal sealed record FocusGeometryResult(Box3D FocusBox, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview)
+{
+    public Element[] Neighbours { get; init; } = [];
+}
 
 internal sealed record FocusGeometryInput(
     string Clash,
@@ -33,7 +36,7 @@ internal static class ClashFocusGeometry
     private const double MaxClearanceGapMm = 3000.0;
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashFocusGeometry));
 
-    public static FocusGeometryResult ComputeFocusGeometry(FocusGeometryInput input)
+    public static FocusGeometryResult ComputeFocusGeometry(FocusGeometryInput input, long[] resolvedNeighbourIds)
     {
         double elementMarginFeet = UnitManager.MmToFoot(ElementMarginMm);
         double clashZoneMarginFeet = UnitManager.MmToFoot(ClashZoneMarginMm);
@@ -94,7 +97,10 @@ internal static class ClashFocusGeometry
                         (new ClashOpeningElement(linked.Element, linked.Instance, linked.Transform), linkedSolids, linkedMeshes.Count > 0));
                 }
 
-                return new FocusGeometryResult(focusBox, overlay, openingPreview);
+                return new FocusGeometryResult(focusBox, overlay, openingPreview)
+                {
+                    Neighbours = ClashElementColorizer.FindLocalNeighbours(input, localSolids, linkedSolids, resolvedNeighbourIds),
+                };
             }
 
             if (input.LocalElements.Count == 2)

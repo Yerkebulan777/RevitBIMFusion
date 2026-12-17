@@ -58,6 +58,19 @@ public sealed class ClashNeighbourTests
         Assert.Single(first.FindNeighbourElements([first, Row("2", 11, 99), Row("3", 11, 99)], IsLinked));
     }
 
+    [Fact]
+    public void OnlyExclusivelyResolvedNeighboursOfThisLinkAreExcluded()
+    {
+        ClashIssue first = Row("1", 10, 99);
+        ClashIssue[] rows =
+        [
+            first, Row("2", 11, 99, ClashStatus.Resolved), Row("3", 12, 99, ClashStatus.Resolved),
+            Row("4", 12, 99), Row("5", 13, 98, ClashStatus.Resolved),
+        ];
+
+        Assert.Equal([11L], first.ResolvedNeighbourIds(rows, IsLinked));
+    }
+
     private static ClashIssue Row(string name, long local, long linked, ClashStatus status = ClashStatus.New) =>
         new(name, "", status, "", new ClashElement(local, "VK"), new ClashElement(linked, "AR"), null, RowFingerprint: name);
 }

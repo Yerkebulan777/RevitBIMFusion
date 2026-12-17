@@ -18,8 +18,7 @@ internal abstract record ClashViewRequest(Document Document)
 
 internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue, string ReportPath, ClashOpeningSettings OpeningSettings) : ClashViewRequest(Document)
 {
-    /// <summary>Elements of other rows that clash with an element of this one.</summary>
-    public ClashElement[] Neighbours { get; init; } = [];
+    public long[] ResolvedNeighbourIds { get; init; } = [];
 }
 
 internal sealed record ClashRestoreViewRequest(Document Document) : ClashViewRequest(Document);
@@ -480,7 +479,7 @@ internal sealed class ClashFocusHandler(
                 var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings);
                 var geometryInput = new FocusGeometryInput(
                     issue.Name, collected.LocalElements, linkedElements, localBounds, clashPoint, plan.Mode, openingContext);
-                FocusGeometryResult geometry = ClashFocusGeometry.ComputeFocusGeometry(geometryInput);
+                FocusGeometryResult geometry = ClashFocusGeometry.ComputeFocusGeometry(geometryInput, focusRequest.ResolvedNeighbourIds);
                 sectionBox.Min = new XYZ(geometry.FocusBox.MinX, geometry.FocusBox.MinY, geometry.FocusBox.MinZ);
                 sectionBox.Max = new XYZ(geometry.FocusBox.MaxX, geometry.FocusBox.MaxY, geometry.FocusBox.MaxZ);
 
@@ -504,8 +503,7 @@ internal sealed class ClashFocusHandler(
                     _logger.LogWarning(ex, "Could not hide the section box outline on view {ViewName}", target.Name);
                 }
 
-                Element[] neighbours = ClashElementColorizer.FindLocalNeighbours(document, focusRequest.Neighbours, (modelName, modelPath, centralPath));
-                Element[] painted = [.. collected.LocalElements, .. neighbours];
+                Element[] painted = [.. collected.LocalElements, .. geometry.Neighbours];
                 ClashVisibilityResult ensuredVisibility = ClashViewVisibility.EnsureVisible(
                     issue.Name, document, target, painted, visibleLinks, linkedElementList);
                 ClashElementColorizer.Apply(document, target, painted);

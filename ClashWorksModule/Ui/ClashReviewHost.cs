@@ -219,7 +219,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     {
         ClashPaneRestore when _activeDocument is { } active => new ClashRestoreViewRequest(active),
         ClashPaneFocus focus when _reportDocument is { } report =>
-            new ClashFocusRequest(report, focus.Issue, focus.ReportPath, focus.Settings) { LinkFiles = focus.LinkFiles, Neighbours = focus.Neighbours },
+            new ClashFocusRequest(report, focus.Issue, focus.ReportPath, focus.Settings) { LinkFiles = focus.LinkFiles, ResolvedNeighbourIds = focus.ResolvedNeighbourIds },
         ClashPanePreview preview when _reportDocument is { } report => new ClashOpeningPreviewRequest(report, preview.Issue, preview.Settings),
         ClashPaneExecute execute when _reportDocument is { } report =>
             new ClashOpeningExecuteRequest(report, execute.Issues, execute.Settings) { ResolveOnly = execute.ResolveOnly },
@@ -231,7 +231,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     private static ClashPaneRequest? ToPaneRequest(ClashViewRequest? request) => request switch
     {
         ClashRestoreViewRequest => new ClashPaneRestore(),
-        ClashFocusRequest focus => new ClashPaneFocus(focus.Issue, focus.ReportPath, focus.OpeningSettings) { LinkFiles = focus.LinkFiles, Neighbours = focus.Neighbours },
+        ClashFocusRequest focus => new ClashPaneFocus(focus.Issue, focus.ReportPath, focus.OpeningSettings) { LinkFiles = focus.LinkFiles, ResolvedNeighbourIds = focus.ResolvedNeighbourIds },
         ClashOpeningPreviewRequest preview => new ClashPanePreview(preview.Issue, preview.OpeningSettings),
         ClashOpeningExecuteRequest execute => new ClashPaneExecute(execute.Issues, execute.OpeningSettings) { ResolveOnly = execute.ResolveOnly },
         ClashLoadLinksRequest links => new ClashPaneLoadLinks(links.Links, links.ReportPath, links.Summary) { LinkFiles = links.LinkFiles },

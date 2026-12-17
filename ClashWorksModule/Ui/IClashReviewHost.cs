@@ -26,8 +26,7 @@ internal sealed record ClashPaneRestore : ClashPaneRequest;
 /// <summary>Zooms the 3D view to one clash.</summary>
 internal sealed record ClashPaneFocus(ClashIssue Issue, string ReportPath, ClashOpeningSettings Settings) : ClashPaneRequest
 {
-    /// <summary>Elements of other rows that clash with an element of this one; the model's own are painted like the clash's.</summary>
-    public ClashElement[] Neighbours { get; init; } = [];
+    public long[] ResolvedNeighbourIds { get; init; } = [];
 }
 
 /// <summary>Previews the task or opening that would serve one clash.</summary>
