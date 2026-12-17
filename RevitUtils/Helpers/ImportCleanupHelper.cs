@@ -32,10 +32,7 @@ public static class ImportCleanupHelper
         // Materialized: the loop deletes the elements the collector enumerates.
         foreach (ElementId id in ImportedDwgInstanceIds(doc, isImportedDwg).ToList())
         {
-            if (TryDelete(doc, id, logger) is null)
-            {
-                logger.LogWarning("Instance {Id} not deleted", id);
-            }
+            _ = TryDelete(doc, id, logger);
         }
     }
 
@@ -50,7 +47,7 @@ public static class ImportCleanupHelper
                 ? count
                 : null;
         }
-        catch (Autodesk.Revit.Exceptions.ArgumentException ex)
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ArgumentException or Autodesk.Revit.Exceptions.InvalidOperationException)
         {
             logger.LogWarning("Not deleted {Id}: {Reason}", id, ex.Message);
             return null;
