@@ -33,7 +33,7 @@ public sealed class NwcViewService(ILogger Logger)
     private ExportResult ExportCleaned(Document doc, View3D view, ExportRequest request, string fileFormat, Action<View3D, string?, string> exportView)
     {
         ImportCleanupHelper.DeleteImports(doc, Logger);
-        if (ImportCleanupHelper.HasImportedDwg(doc))
+        if (ImportCleanupHelper.HasImportedDwgInstances(doc))
         {
             return ExportResult.Failure($"Imported DWG files could not be removed; {fileFormat} export cancelled.");
         }

@@ -8,19 +8,53 @@ public static class ImportCleanupHelper
     // The list of the Building Coder sample CmdRemoveImportedJpgs.
     private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".bmp"];
 
-    // Deleting a type removes all its instances; imports inside loaded families are not touched.
+    // Instances go first: Revit may refuse to delete a type together with its instances. Imports inside loaded families are not touched.
     public static void DeleteImports(Document doc, ILogger logger)
     {
         Func<CADLinkType, bool> isImportedDwg = ImportedDwgFilter(doc);
+        DeleteInstances(doc, isImportedDwg, logger);
         DeleteTypes(doc, isImportedDwg, logger);
         DeleteTypes<ImageType>(doc, IsImportedImage, logger);
     }
 
-    public static bool HasImportedDwg(Document doc)
+    // Only instances matter for export: a type Revit refuses to delete ("ElementId cannot be deleted") exports nothing without them.
+    public static bool HasImportedDwgInstances(Document doc) => ImportedDwgInstanceIds(doc, ImportedDwgFilter(doc)).Any();
+
+    private static IEnumerable<ElementId> ImportedDwgInstanceIds(Document doc, Func<CADLinkType, bool> isImportedDwg) =>
+        new FilteredElementCollector(doc)
+            .OfClass(typeof(ImportInstance))
+            .Cast<ImportInstance>()
+            .Where(instance => doc.GetElement(instance.GetTypeId()) is CADLinkType type && isImportedDwg(type))
+            .Select(instance => instance.Id);
+
+    private static void DeleteInstances(Document doc, Func<CADLinkType, bool> isImportedDwg, ILogger logger)
     {
-        Func<CADLinkType, bool> isImportedDwg = ImportedDwgFilter(doc);
-        using FilteredElementCollector collector = doc.CollectElements().OfClass<CADLinkType>();
-        return collector.Cast<CADLinkType>().Any(isImportedDwg);
+        // Materialized: the loop deletes the elements the collector enumerates.
+        foreach (ElementId id in ImportedDwgInstanceIds(doc, isImportedDwg).ToList())
+        {
+            if (TryDelete(doc, id, logger) is null)
+            {
+                logger.LogWarning("Instance {Id} not deleted", id);
+            }
+        }
+    }
+
+    // A transaction per element: a Revit error rolls back only this deletion. Returns the deleted element count, or null.
+    private static int? TryDelete(Document doc, ElementId id, ILogger logger)
+    {
+        int count = 0;
+
+        try
+        {
+            return TransactionHelper.CreateTransaction(doc, "DeleteImport", () => { count = doc.Delete(id).Count; }, logger, rollbackOnError: true)
+                ? count
+                : null;
+        }
+        catch (Autodesk.Revit.Exceptions.ArgumentException ex)
+        {
+            logger.LogWarning("Not deleted {Id}: {Reason}", id, ex.Message);
+            return null;
+        }
     }
 
     private static Func<CADLinkType, bool> ImportedDwgFilter(Document doc)
@@ -60,21 +94,11 @@ public static class ImportCleanupHelper
             string name = type.Name;
             logger.LogInformation("Deleting {Class} {Id}: '{Name}'", typeof(T).Name, typeId, name);
 
-            try
+            if (TryDelete(doc, typeId, logger) is int elementCount)
             {
-                // A transaction per type: a Revit error rolls back only this deletion.
-                int elementCount = 0;
-
-                if (TransactionHelper.CreateTransaction(doc, "DeleteImport", () => { elementCount = doc.Delete(typeId).Count; }, logger, rollbackOnError: true))
-                {
-                    deletedTypes++;
-                    // The count includes the type itself and everything Revit removed with it.
-                    logger.LogInformation("Deleted '{Name}': {Count} elements", name, elementCount);
-                }
-            }
-            catch (Autodesk.Revit.Exceptions.ArgumentException ex)
-            {
-                logger.LogWarning("Not deleted '{Name}': {Reason}", name, ex.Message);
+                deletedTypes++;
+                // The count includes the type itself and everything Revit removed with it.
+                logger.LogInformation("Deleted '{Name}': {Count} elements", name, elementCount);
             }
         }
 
