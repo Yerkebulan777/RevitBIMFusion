@@ -110,6 +110,7 @@
             <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowUnknown}" Content="Без статуса" />
         </WrapPanel>
 
+        <!-- Округление из PluginSurface скрывает разделители при дробной ширине столбцов. -->
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
                   CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Extended"
                   Background="White" Foreground="#263342" MinRowHeight="32" ColumnHeaderHeight="34"
@@ -117,7 +118,7 @@
                   VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
                   VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                   SelectionChanged="OnIssueSelectionChanged" PreviewKeyDown="FocusIssueOnEnter" Sorting="SortIssues" AutomationProperties.Name="Коллизии"
-                  UseLayoutRounding="False" SnapsToDevicePixels="True"
+                  UseLayoutRounding="False"
                   GridLinesVisibility="All" BorderBrush="#ABABAB" BorderThickness="2"
                   VerticalGridLinesBrush="{StaticResource LineBrush}"
                   HorizontalGridLinesBrush="{StaticResource LineBrush}">
