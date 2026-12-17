@@ -570,6 +570,60 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public void BusyUiCoversEveryViewRequestUntilTheQueueDrains()
+    {
+        var (vm, host) = Create();
+        var issue = Issue("A");
+        var settings = new ClashOpeningSettings();
+        ClashPaneRequest[] requests =
+        [
+            new ClashPaneFocus(issue, "report.html", settings),
+            new ClashPanePreview(issue, settings),
+            new ClashPaneExecute([issue], settings),
+            new ClashPaneExecute([issue], settings) { ResolveOnly = true },
+            new ClashPaneRestore(),
+            new ClashPaneLoadLinks([], "report.html", "summary"),
+        ];
+
+        foreach (var request in requests)
+        {
+            host.QueuedRequest = request;
+            host.IsRequestQueued = true;
+            vm.UpdateProgress();
+            Assert.True(vm.ProgressActive);
+            Assert.NotEmpty(vm.ProgressText);
+            host.QueuedRequest = null;
+            host.IsRequestQueued = false;
+            vm.UpdateProgress();
+            Assert.False(vm.ProgressActive);
+        }
+    }
+
+    [Fact]
+    public async Task BusyUiStartsOnReportSwitchAndStaysLockedThroughRegrouping()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string first = WriteReport(directory, "first.html", ("First", ""));
+        string second = WriteReport(directory, "second.html", ("Second", ""));
+        var (vm, host) = await ImportReportsAsync(first, second);
+        host.IsGroupingPending = true;
+        vm.SelectedReportIndex = 1;
+        Assert.True(vm.ProgressActive);
+
+        host.IsGroupingPending = false;
+        vm.UpdateProgress();
+        Assert.False(vm.ProgressActive);
+        host.IsReportDocumentValid = true;
+        host.IsGroupingPending = true;
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false) { RegroupList = true });
+        Assert.True(vm.ProgressActive);
+
+        host.IsGroupingPending = false;
+        vm.UpdateProgress();
+        Assert.False(vm.ProgressActive);
+    }
+    [Fact]
     public void ProgressNamesTheQueuedLinkLoad()
     {
         var (vm, host) = Create();

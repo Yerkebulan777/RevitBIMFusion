@@ -168,6 +168,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             }
 
             SetStatus(SelectReport(value));
+            UpdateProgress();
         }
     }
 
@@ -340,6 +341,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             _host.TryRaiseGrouping(_reportTests, projectKey);
         }
         UpdateActions();
+        UpdateProgress();
     }
 
     private void OpenReport()
@@ -1184,7 +1186,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         UpdateProgress();
     }
 
-    // Names the queued step that takes longest: links over grouping, because the import queues both together.
+    // Keep the window locked across consecutive steps, including requests that finish without a callback.
     private string? QueuedStageCaption()
     {
         if (_readingReport is { } reading)
@@ -1195,12 +1197,19 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             return "Поиск связей…";
         }
-        if (_host.QueuedRequest is ClashPaneLoadLinks links)
+        return _host.QueuedRequest switch
         {
-            // The first pass loads what Manage Links lists, the second adds what the disk search found.
-            return links.LinkFiles is null ? $"Загрузка связей: {links.Links.Length}…" : "Подключение связей…";
-        }
-        return _currentReport is not null && _host.IsGroupingPending ? "Группировка коллизий…" : null;
+            ClashPaneLoadLinks { LinkFiles: null } links => $"Загрузка связей: {links.Links.Length}…",
+            ClashPaneLoadLinks => "Подключение связей…",
+            ClashPaneFocus => "Показ коллизии в 3D…",
+            ClashPanePreview => "Подготовка предпросмотра…",
+            ClashPaneExecute { ResolveOnly: true } => "Запись статуса коллизии…",
+            ClashPaneExecute => "Размещение задания или отверстия…",
+            ClashPaneRestore => "Возврат к исходному виду…",
+            _ when _host.IsRequestQueued => "Выполнение операции Revit…",
+            _ when _currentReport is not null && _host.IsGroupingPending => "Группировка коллизий…",
+            _ => null,
+        };
     }
 
     private void SetStatus(string message) => Set(ref _statusText, message, nameof(StatusText));
