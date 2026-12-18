@@ -304,7 +304,6 @@
         <Grid Grid.Column="1" Grid.Row="2" Grid.RowSpan="4" Margin="12,0,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" MinHeight="96" MaxHeight="200" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <Border Background="#F6F6F6" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
@@ -324,23 +323,7 @@
                     <Image x:Name="Preview" Stretch="Uniform" AutomationProperties.Name="Снимок коллизии" />
                 </Grid>
             </Border>
-            <ToggleButton Grid.Row="1" Height="38" Margin="0,8,0,0" IsChecked="{Binding IsSettingsOpen, Mode=TwoWay}">
-                <ToggleButton.Style>
-                    <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
-                        <Setter Property="Content" Value="Исправить" />
-                        <Setter Property="Tag" Value="&#xE713;" />
-                        <Setter Property="ToolTip" Value="Открыть настройки исправления" />
-                        <Style.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter Property="Content" Value="Закрыть" />
-                                <Setter Property="Tag" Value="&#xE711;" />
-                                <Setter Property="ToolTip" Value="Закрыть настройки исправления" />
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </ToggleButton.Style>
-            </ToggleButton>
-            <ScrollViewer Grid.Row="2" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <Border Background="{StaticResource ToolbarBrush}" Padding="12,8">
                         <Border.Style>
@@ -376,5 +359,21 @@
 
         <Button Grid.Row="6" HorizontalAlignment="Left" Margin="0,8,0,0" Height="38"
                 Tag="&#xE8E5;" Command="{Binding OpenReportCommand}" Content="{Binding ReportButtonText}" />
+        <ToggleButton Grid.Row="6" Grid.Column="1" Height="38" Margin="12,8,0,0" IsChecked="{Binding IsSettingsOpen, Mode=TwoWay}">
+            <ToggleButton.Style>
+                <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                    <Setter Property="Content" Value="Исправить" />
+                    <Setter Property="Tag" Value="&#xE90F;" />
+                    <Setter Property="ToolTip" Value="Открыть настройки исправления" />
+                    <Style.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Content" Value="Закрыть" />
+                            <Setter Property="Tag" Value="&#xE711;" />
+                            <Setter Property="ToolTip" Value="Закрыть настройки исправления" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </ToggleButton.Style>
+        </ToggleButton>
     </Grid>
 </Window>

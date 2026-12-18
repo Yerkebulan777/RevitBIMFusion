@@ -27,7 +27,7 @@ internal static class ClashOpeningPresentation
             (ClashOpeningActionKind.Merge, ClashOpeningMode.Opening) => "Объединить отверстие",
             (ClashOpeningActionKind.AlreadyCurrent, ClashOpeningMode.Task) => "Задание актуально",
             (ClashOpeningActionKind.AlreadyCurrent, ClashOpeningMode.Opening) => "Отверстие актуально",
-            _ => "Задание / Отверстие",
+            _ => "Вырезать отверстие",
         };
 
     public static string FormatSummary(ClashOpeningSummaryInfo info)

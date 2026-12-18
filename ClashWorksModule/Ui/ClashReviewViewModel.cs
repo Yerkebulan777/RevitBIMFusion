@@ -843,7 +843,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         OpeningSummaryVisible = false;
         OpeningSummaryText = "";
-        OpeningButtonText = _openingSettings.LocalHostMode == ClashOpeningMode.Task ? "Создать задание" : "Задание / Отверстие";
+        OpeningButtonText = ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode);
         _openingEnabled = editableDocument
             && singleIssue is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
             && singleIssue.Status != ClashStatus.Resolved;
