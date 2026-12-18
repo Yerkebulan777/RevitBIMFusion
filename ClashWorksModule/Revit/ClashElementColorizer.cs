@@ -14,37 +14,56 @@ internal static class ClashElementColorizer
 
     public static void Apply(Document document, View3D view, IReadOnlyList<Element> localElements, Element? secondLocal)
     {
-        ElementId? solidFillId = ViewGraphicsHelper.FindSolidFillPatternId(document);
         IList<ElementId> previousHighlights = ClashReviewView.GetHighlightedElements(view);
         ViewGraphicsHelper.ResetElementOverrides(view, previousHighlights);
         // Category overrides also reach linked elements shown "By host view"; element overrides and DirectContext3D win over them.
         ViewGraphicsHelper.SetModelCategoryTransparency(view, SurroundingTransparency, _logger);
 
-        ElementId[] localIds = [];
-        bool localApplied = false;
-        if (localElements.Count > 0)
+        if (localElements.Count == 0)
         {
-            // Host and insulation ids come from the model, not the report: an invalid or unloaded one would fail the whole transaction.
-            localIds = localElements.SelectMany(WithInsulation).Distinct()
-                .Where(id => id != ElementId.InvalidElementId && id.ToElementOrDefault(document) is not null)
-                .ToArray();
-            using var red = new Color(220, 0, 0);
-            using OverrideGraphicSettings redOverride = ViewGraphicsHelper.CreateSolidColorOverride(red, solidFillId);
-            _ = redOverride.SetSurfaceTransparency(ClashElementTransparency);
-            localApplied = ViewGraphicsHelper.ApplyElementOverrides(view, localIds, redOverride);
-            if (localApplied && secondLocal is not null)
-            {
-                // A host and its insulation can themselves be the two sides of the clash.
-                IEnumerable<ElementId> greenIds = WithInsulation(secondLocal).Intersect(localIds)
-                    .Where(id => id != localElements[0].Id);
-                using var green = new Color(0, 180, 0);
-                using OverrideGraphicSettings greenOverride = ViewGraphicsHelper.CreateSolidColorOverride(green, solidFillId);
-                _ = greenOverride.SetSurfaceTransparency(ClashElementTransparency);
-                _ = ViewGraphicsHelper.ApplyElementOverrides(view, greenIds, greenOverride);
-            }
+            ClashReviewView.SetHighlightedElements(view, []);
+            return;
         }
 
-        ClashReviewView.SetHighlightedElements(view, localApplied ? localIds : []);
+        ElementId? solidFillId = ViewGraphicsHelper.FindSolidFillPatternId(document);
+        ElementId? secondId = secondLocal?.Id;
+        HashSet<ElementId> redIds = [];
+        HashSet<ElementId> greenIds = [];
+        foreach (Element element in localElements)
+        {
+            HashSet<ElementId> ids = secondId is not null && element.Id == secondId ? greenIds : redIds;
+            ids.UnionWith(WithInsulation(element));
+        }
+
+        if (secondLocal is not null)
+        {
+            // A host and its insulation can themselves be the two sides of the clash.
+            greenIds.Remove(localElements[0].Id);
+            redIds.ExceptWith(greenIds);
+        }
+
+        List<ElementId> highlighted = [];
+        ApplyColor(redIds, (220, 0, 0));
+        ApplyColor(greenIds, (0, 180, 0));
+        ClashReviewView.SetHighlightedElements(view, highlighted);
+
+        void ApplyColor(HashSet<ElementId> ids, (byte R, byte G, byte B) rgb)
+        {
+            // A stale host or insulation id would fail the whole transaction.
+            ids.RemoveWhere(id => id == ElementId.InvalidElementId || id.ToElementOrDefault(document) is null);
+            if (ids.Count == 0)
+            {
+                return;
+            }
+
+            using var color = new Color(rgb.R, rgb.G, rgb.B);
+            using OverrideGraphicSettings overrides = ViewGraphicsHelper.CreateSolidColorOverride(color, solidFillId);
+            _ = overrides.SetSurfaceTransparency(ClashElementTransparency);
+            if (ViewGraphicsHelper.ApplyElementOverrides(view, ids, overrides))
+            {
+                highlighted.AddRange(ids);
+            }
+        }
     }
 
     // A pipe and its insulation are separate elements and the report names only one of them; paint both or the other stays plain.
