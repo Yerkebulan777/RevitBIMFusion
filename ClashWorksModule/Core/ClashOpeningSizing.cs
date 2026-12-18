@@ -4,6 +4,15 @@ internal static class ClashOpeningSizing
 {
     public const double Tolerance = 1e-6;
 
+    public const int MaxClashDiagonalMm = 1500;
+
+    public static bool ExceedsClashDiagonal(Box3D body, double feetPerMm)
+    {
+        double width = body.MaxX - body.MinX;
+        double height = body.MaxY - body.MinY;
+        return Math.Sqrt(width * width + height * height) > MaxClashDiagonalMm * feetPerMm + Tolerance;
+    }
+
     public static Box3D Size(Box3D required, double levelElevation, double sizeStep, double elevationStep, bool isWall)
     {
         double centerX = (required.MinX + required.MaxX) / 2;

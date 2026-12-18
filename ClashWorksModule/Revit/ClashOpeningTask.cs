@@ -401,6 +401,10 @@ internal static class ClashOpeningTask
         foreach (ResolvedPair pair in pairs)
         {
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
+            if (ClashOpeningSizing.ExceedsClashDiagonal(body, UnitManager.MmToFoot(1)))
+            {
+                throw new ClashOpeningException($"Диагональ коллизии превышает {ClashOpeningSizing.MaxClashDiagonalMm} мм.");
+            }
             double clearanceMm = settings.GetClearanceMm(pair.Kind);
             maxClearanceMm = Math.Max(maxClearanceMm, clearanceMm);
             double minDepth = host.Depth.Min - host.OverhangFeet;
