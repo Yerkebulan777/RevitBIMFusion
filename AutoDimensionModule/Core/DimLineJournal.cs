@@ -89,7 +89,8 @@ internal static class DimLineJournal
             return;
         }
 
-        string link = "#" + line.TraceId + " dimension=" + dimensionId;
+        string link = "#" + line.TraceId + " dimension=" + dimensionId
+            + (line.Score is { } score ? " score=" + score.ToCompactString() : string.Empty);
         if (IsDebugEnabled(DimStep.Creation))
         {
             string hosts = FormatHosts(line);
