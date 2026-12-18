@@ -21,7 +21,8 @@ internal static class RoomBoundaryFilter
 
     public static List<DimLine> FilterSmallRoomLines(
         IReadOnlyList<DimLine> lines,
-        DimLineContext context)
+        DimLineContext context,
+        Func<DimLine, bool>? occupiedOutsideRoom = null)
     {
         double maxM2 = MaxRoomAreaM2(lines);
         if (RoomIsoperimetricArea.Classify(maxM2) != RoomSize.Small)
@@ -43,13 +44,13 @@ internal static class RoomBoundaryFilter
         string areaM2 = maxM2.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         DimLineJournal.LogStageMessage(DimLineStyles.SmallRoom, "small-room " + string.Join(",", roomIds) + " " + areaM2 + " m2");
 
-        List<DimLine> afterPairs = DropSmallPairs(lines, context);
+        List<DimLine> afterPairs = DropSmallPairs(lines, context, occupiedOutsideRoom);
         return [.. RoomLineMerger.MergeInsideRoom(
             afterPairs,
             context,
             DimensionThresholds.CollinearGapMm,
             DimensionThresholds.SmallRoomCollinearPerpMm,
-            smallRoom: true)
+            smallRoom: true, occupiedOutsideRoom: occupiedOutsideRoom)
             .Select(context.PrepareAndScoreLine)];
     }
 
@@ -98,7 +99,8 @@ internal static class RoomBoundaryFilter
 
     private static List<DimLine> DropSmallPairs(
         IReadOnlyList<DimLine> lines,
-        DimLineContext context)
+        DimLineContext context,
+        Func<DimLine, bool>? occupiedOutsideRoom)
     {
         DimLine[] candidates = lines.All(static line => line.Score is not null) ? [.. lines] : [.. context.Score(lines)];
         var drop = new bool[candidates.Length];
@@ -126,6 +128,24 @@ internal static class RoomBoundaryFilter
                 miss = RoomMergePair.GetMeasuredSegmentRejection(accepted, context.Own);
             }
 
+            if (miss is null)
+            {
+                DimLine[] neighbours = [.. candidates.Where((_, k) => !drop[k] && k != winner && k != loser)];
+                if (!RoomLineMerger.TryCompleteAxis(accepted!, neighbours, TryAbsorb, out var steps)
+                    || occupiedOutsideRoom?.Invoke(steps.Count == 0 ? accepted! : steps[^1].Joined) == true)
+                {
+                    miss = "occupied axis";
+                }
+                else
+                {
+                    foreach (var step in steps)
+                    {
+                        drop[Array.FindIndex(candidates, line => ReferenceEquals(line, step.Other))] = true;
+                        accepted = step.Joined;
+                    }
+                }
+            }
+
             if (miss is not null)
             {
                 int firstTrace = Math.Min(won.TraceId, lost.TraceId);
@@ -140,6 +160,18 @@ internal static class RoomBoundaryFilter
                 + " len " + DimLineScore.FormatValue(UnitManager.FootToWholeMm(won.Length))
                 + "/" + DimLineScore.FormatValue(UnitManager.FootToWholeMm(lost.Length)));
             return true;
+        }
+
+        DimLine? TryAbsorb(DimLine won, DimLine lost, DimLine[] remaining)
+        {
+            if (!IsSmallPair(won, lost) || RoomMergePair.CompareSmallRoomPriority(won, lost) >= 0
+                || RoomMergePair.GetOwnWallRejectionReason(won, lost, won.PerpOffset, context.Own, DimLineStyles.SmallRoom) is not null)
+            {
+                return null;
+            }
+
+            DimLine result = context.PrepareAndScoreLine(AbsorbLineData(won, lost));
+            return RoomMergePair.GetMeasuredSegmentRejection(result, context.Own) is null ? result : null;
         }
     }
 

@@ -128,13 +128,32 @@ internal static class SharedFaceMerger
         DimLine left = lines[leftIndex];
         DimLine right = lines[rightIndex];
         DimLine[] neighbours = [.. lines.Where((_, index) => index != leftIndex && index != rightIndex)];
-        if (ChooseAxis(cache, frame, leftIndex, rightIndex, left, right, neighbours, pair, facts) is not DimLine joined)
+        if (ChooseAxis(cache, frame, leftIndex, rightIndex, left, right, neighbours, pair, facts) is not MergePlan plan)
         {
             return false;
         }
 
-        ApplyMerge(cache, lines, leftIndex, rightIndex, joined, pair.Total);
+        Commit(leftIndex, rightIndex, plan);
+        foreach (var (other, next) in plan.FollowUps)
+        {
+            Commit(lines.FindIndex(line => ReferenceEquals(line, other)), lines.Count - 1, next);
+        }
+
         return true;
+
+        void Commit(int i, int j, MergePlan step)
+        {
+            if (step.Selection.Changed)
+            {
+                int a = lines[i].TraceId;
+                int b = lines[j].TraceId;
+                cache.RecordSelection(a, b, step.Selection);
+                DimLineJournal.LogStageMessage(DimLineStyles.References,
+                    $"#{a}+#{b} nearest to axis: {step.Selection.Describe()}");
+            }
+
+            ApplyMerge(cache, lines, i, j, step.Line, step.PairScore);
+        }
     }
 
     private static FaceKeepRules.FaceRank? FindBestCoincidingRank(
@@ -312,7 +331,10 @@ internal static class SharedFaceMerger
         }
     }
 
-    private static DimLine? ChooseAxis(
+    private sealed record MergePlan(DimLine Line, double PairScore, Stage12FaceSelection Selection,
+        List<(DimLine Other, MergePlan Step)> FollowUps);
+
+    private static MergePlan? ChooseAxis(
         MergeCache cache,
         MergeFrame frame,
         int leftIndex,
@@ -321,7 +343,8 @@ internal static class SharedFaceMerger
         DimLine right,
         DimLine[] neighbours,
         DimPairScore pair,
-        ChainFact?[] allFacts)
+        ChainFact?[] allFacts,
+        bool fixedAxis = false)
     {
         DimensionRunContext context = cache.Context;
         PreparedDimensionReferences references = context.MergeReferences(left, right);
@@ -339,12 +362,18 @@ internal static class SharedFaceMerger
 
         ChainFact[] parents = [first, second];
         DimLine? best = null;
-        Stage12FaceSelection? bestSelection = null;
+        MergePlan? plan = null;
         bool log = DimLineJournal.IsStageLogEnabled(DimLineStyles.References);
         List<(string Axis, string Reason)>? why = null;
         bool hasValidGeometry = false;
         IEnumerable<MergeAxisSearch.Trial> Trials()
         {
+            if (fixedAxis)
+            {
+                yield return new(frame.Frame.PerpOffset, "occupied");
+                yield break;
+            }
+
             var budget = new MergeAxisBudget();
             foreach (double offset in RoomMergePair.EnumeratePlanAxisOffsets(frame))
             {
@@ -448,13 +477,48 @@ internal static class SharedFaceMerger
             }
             else
             {
-                bestOffset = frameOffset;
-                bestRange = trial.Range;
-                bestSelection = selection;
-                best = scored with
+                DimLine candidate = scored with
                 {
                     ReferenceKeys = [.. fact!.Witnesses.OrderBy(static witness => witness.AlongMm).Select(static witness => witness.ReferenceKey)],
+                    RemovedReferenceKeys = [.. left.RemovedReferenceKeys.Union(right.RemovedReferenceKeys, StringComparer.Ordinal)],
                 };
+                var followUps = new List<(DimLine Other, MergePlan Step)>();
+                if (!fixedAxis && !RoomLineMerger.TryCompleteAxis(candidate, neighbours, TryJoin, out _))
+                {
+                    Reject("occupied axis");
+                    continue;
+                }
+
+                bestOffset = frameOffset;
+                bestRange = trial.Range;
+                best = candidate;
+                plan = new(candidate, pair.Total, selection, followUps);
+
+                DimLine? TryJoin(DimLine current, DimLine other, DimLine[] rest)
+                {
+                    var trialCache = new MergeCache(context);
+                    XYZ[] centers = trialCache.GetPairingFaceCenters(other);
+                    ChainFact? a = trialCache.GetFact(other);
+                    ChainFact? b = trialCache.GetFact(current);
+                    if (a is null || b is null
+                        || !(trialCache.GetPairingFaceCenters(current).Any(center => FaceCoincidesWithAny(center, centers))
+                            || EndsMeet(trialCache, current, other) || FaceDuplicates.Collect(a, b).Length > 0)
+                        || trialCache.GetPair(other, current) is not PairGeometry geometry
+                        || AcceptedPairScore(trialCache, other, current, geometry, SupportUsage.FromLines([other, current, .. rest])) is not { } extra)
+                    {
+                        return null;
+                    }
+
+                    MergePlan? next = ChooseAxis(trialCache, geometry.Frame, 0, 1, other, current, rest, extra,
+                        [a, b, .. rest.Select(trialCache.GetFact)], fixedAxis: true);
+                    if (next is null || !RoomLineMerger.OverlapsAxis(candidate.Span, next.Line))
+                    {
+                        return null;
+                    }
+
+                    followUps.Add((other, next));
+                    return next.Line;
+                }
             }
 
             // The text is built only for a rejected axis, so accepted pairs pay nothing for the journal.
@@ -473,14 +537,7 @@ internal static class SharedFaceMerger
             cache.Skip(left, right, string.Join("; ", groups.Select(static group =>
                 string.Join(", ", group.Select(static miss => miss.Axis)) + ": " + group.Key)));
         }
-        else if (bestSelection is { Changed: true })
-        {
-            cache.RecordSelection(left.TraceId, right.TraceId, bestSelection);
-            DimLineJournal.LogStageMessage(DimLineStyles.References,
-                $"#{left.TraceId}+#{right.TraceId} nearest to axis: {bestSelection.Describe()}");
-        }
-
-        return best;
+        return plan;
     }
 
     private static bool AddsDuplicateSegments(MergeCache cache, ChainFact first, ChainFact second, ChainFact joined, DimLine[] neighbours)

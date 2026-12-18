@@ -105,9 +105,10 @@ internal static class UnifiedDuplicateMerge
                 bool changed = false;
                 foreach (int i in candidates)
                 {
+                    int before = _working.Count;
                     if (i != trimming && SharedFaceMerger.TryMergeLine(_mergeCache, _working, i))
                     {
-                        _mergedCount++;
+                        _mergedCount += before - _working.Count;
                         trimming = null;
                         changed = true;
                         break;
@@ -168,9 +169,10 @@ internal static class UnifiedDuplicateMerge
             ChainFact?[] facts = [.. _working.Select(line => GetFactAndOrder(line).Fact)];
             foreach (var pair in pairs.OrderBy(pair => pair.Geometry.DistanceSquared))
             {
+                int before = _working.Count;
                 if (SharedFaceMerger.TryMergePair(_mergeCache, _working, pair.Left, pair.Right, pair.Geometry, support, facts))
                 {
-                    _mergedCount++;
+                    _mergedCount += before - _working.Count;
                     return true;
                 }
             }

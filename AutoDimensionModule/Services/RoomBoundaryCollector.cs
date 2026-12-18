@@ -110,7 +110,19 @@ internal static class RoomBoundaryCollector
             return new RunLines([.. scoredRooms.SelectMany(static lines => lines)], scoredPerimeter);
         }
 
-        List<List<DimLine>> filteredRooms = [.. scoredRooms.Select(roomLines => RoomBoundaryFilter.FilterSmallRoomLines(roomLines, context))];
+        // A room cannot absorb a line from another room or the perimeter at stage 09.
+        // Keep already processed rooms current as their spans can grow.
+        List<List<DimLine>> filteredRooms = [.. scoredRooms];
+        for (int i = 0; i < filteredRooms.Count; i++)
+        {
+            filteredRooms[i] = RoomBoundaryFilter.FilterSmallRoomLines(filteredRooms[i], context, OccupiedOutsideRoom);
+
+            bool OccupiedOutsideRoom(DimLine joined)
+            {
+                bool Blocks(DimLine other) => other.Weight != BoundaryWeight.Invisible && RoomLineMerger.OverlapsAxis(joined.Span, other);
+                return scoredPerimeter.Any(Blocks) || filteredRooms.Where((_, k) => k != i).Any(room => room.Any(Blocks));
+            }
+        }
         (List<List<DimLine>> handedRooms, List<DimLine> handedPerimeter) =
             RoomIdHandOff.Apply(filteredRooms, scoredPerimeter, context);
         state.Result.AddRange(handedRooms.SelectMany(static lines => lines));

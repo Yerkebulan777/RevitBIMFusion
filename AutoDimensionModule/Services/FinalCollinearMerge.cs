@@ -33,42 +33,29 @@ internal static class FinalCollinearMerge
             {
                 for (int j = i + 1; j < lines.Count && !changed; j++)
                 {
-                    MergeFrame frame = MergeFrame.Create(lines[i], lines[j]);
-                    // The merged line takes the axis of the winner (the longer line); no 250 mm step rule.
-                    RoomLineCornerJoin.AxisSpan span = frame.CreateSpanAtOffset(frame.Frame.PerpOffset);
-                    if (BuildLine(lines[i], lines[j], span, context.Scoring.GapWalls) is not DimLine joined)
+                    if (Build(lines[i], lines[j]) is not DimLine built)
                     {
-                        continue;
-                    }
-
-                    if (RoomMergePair.GetAxisRejectionReason(frame, span, context.Scoring.GapWalls, context.Scoring.Own, logSection: DimLineStyles.Planning) is not null)
-                    {
-                        Reject("own or nearby wall on the winner axis");
                         continue;
                     }
 
                     DimLine[] neighbours = [.. lines.Where((_, k) => k != i && k != j)];
-                    if (!PlanWallAxes.HasMovementClearance(lines[i], joined, clearance, neighbours)
-                        || !PlanWallAxes.HasMovementClearance(lines[j], joined, clearance, neighbours))
+                    if (Evaluate(lines[i], lines[j], built, neighbours) is not DimLine joined)
                     {
-                        Reject("clearance below max(1000 mm, shift)");
                         continue;
                     }
 
-                    PreparedDimensionReferences references = context.MergeReferences(lines[i], lines[j]);
-                    ChainFact[] parents = [CreateFact(lines[i]), CreateFact(lines[j])];
-                    (DimLine? scored, _, string? joinMiss) = RetainedMerge.Evaluate(context, joined, references, parents, neighbours);
-                    if (scored is null)
+                    if (!RoomLineMerger.TryCompleteAxis(joined, neighbours, TryJoin, out var steps))
                     {
-                        Reject(joinMiss!);
+                        Reject("occupied axis");
                         continue;
                     }
 
-                    int leftId = lines[i].TraceId;
-                    int rightId = lines[j].TraceId;
-                    RetainedMerge.Commit(context, lines, i, j, scored with { ReferenceKeys = [.. references.Faces.Select(static face => face.StableKey)] },
-                        DimLineStyles.Planning, source => $"#{leftId}+#{rightId}->#{source.TraceId} final collinear");
-                    accepted++;
+                    Commit(i, j, joined);
+                    foreach (var step in steps)
+                    {
+                        Commit(lines.FindIndex(line => ReferenceEquals(line, step.Other)), lines.Count - 1, step.Joined);
+                    }
+
                     changed = true;
                 }
             }
@@ -76,6 +63,58 @@ internal static class FinalCollinearMerge
 
         DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"Final collinear: accepted {accepted}; skipped {string.Join(", ", rejected.Select(static pair => pair.Key + " " + pair.Value))}");
         return RunLines.FromLines(lines);
+
+        DimLine? TryJoin(DimLine left, DimLine right, DimLine[] neighbours)
+            => Build(left, right) is DimLine built ? Evaluate(left, right, built, neighbours) : null;
+
+        DimLine? Build(DimLine left, DimLine right)
+        {
+            MergeFrame frame = MergeFrame.Create(left, right);
+            // The merged line takes the axis of the winner (the longer line); no 250 mm step rule.
+            RoomLineCornerJoin.AxisSpan span = frame.CreateSpanAtOffset(frame.Frame.PerpOffset);
+            if (BuildLine(left, right, span, context.Scoring.GapWalls) is not DimLine joined)
+            {
+                return null;
+            }
+
+            if (RoomMergePair.GetAxisRejectionReason(frame, span, context.Scoring.GapWalls, context.Scoring.Own, logSection: DimLineStyles.Planning) is not null)
+            {
+                Reject("own or nearby wall on the winner axis");
+                return null;
+            }
+
+            return joined;
+        }
+
+        DimLine? Evaluate(DimLine left, DimLine right, DimLine joined, DimLine[] neighbours)
+        {
+            if (!PlanWallAxes.HasMovementClearance(left, joined, clearance, neighbours)
+                || !PlanWallAxes.HasMovementClearance(right, joined, clearance, neighbours))
+            {
+                Reject("clearance below max(1000 mm, shift)");
+                return null;
+            }
+
+            PreparedDimensionReferences references = context.MergeReferences(left, right);
+            ChainFact[] parents = [CreateFact(left), CreateFact(right)];
+            (DimLine? scored, _, string? joinMiss) = RetainedMerge.Evaluate(context, joined, references, parents, neighbours);
+            if (scored is null)
+            {
+                Reject(joinMiss!);
+                return null;
+            }
+
+            return scored with { ReferenceKeys = [.. references.Faces.Select(static face => face.StableKey)] };
+        }
+
+        void Commit(int i, int j, DimLine joined)
+        {
+            int leftId = lines[i].TraceId;
+            int rightId = lines[j].TraceId;
+            RetainedMerge.Commit(context, lines, i, j, joined,
+                DimLineStyles.Planning, source => $"#{leftId}+#{rightId}->#{source.TraceId} final collinear");
+            accepted++;
+        }
 
         void Reject(string reason) => rejected[reason] = rejected.TryGetValue(reason, out int count) ? count + 1 : 1;
 

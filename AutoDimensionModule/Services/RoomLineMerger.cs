@@ -19,10 +19,11 @@ internal static class RoomLineMerger
         DimLineContext context,
         double alongGapMm,
         double perpMm,
-        bool smallRoom = false)
+        bool smallRoom = false,
+        Func<DimLine, bool>? occupiedOutsideRoom = null)
     {
         (List<DimLine> visibleLines, List<DimLine> invisibleLines) = SeparateInvisible(roomLines);
-        List<DimLine> localMerged = MergeFixedPoint(visibleLines, context, alongGapMm, perpMm, smallRoom);
+        List<DimLine> localMerged = MergeFixedPoint(visibleLines, context, alongGapMm, perpMm, smallRoom, occupiedOutsideRoom);
         localMerged.AddRange(invisibleLines);
         return localMerged;
     }
@@ -1134,12 +1135,52 @@ internal static class RoomLineMerger
         return [.. items.Where(item => best - total(item) < DimensionThresholds.DimLineScoreTieShare || total(item) == best)];
     }
 
+    // Trial steps see only the remaining neighbours. No live line is removed until the
+    // full, possibly extended span has been checked.
+    internal static bool TryCompleteAxis(DimLine first, DimLine[] neighbours,
+        Func<DimLine, DimLine, DimLine[], DimLine?> tryJoin, out List<(DimLine Other, DimLine Joined)> steps)
+    {
+        steps = [];
+        DimLine current = first;
+        while (true)
+        {
+            bool occupied = false;
+            int before = steps.Count;
+            for (int i = 0; i < neighbours.Length; i++)
+            {
+                DimLine other = neighbours[i];
+                if (other.Weight == BoundaryWeight.Invisible || !OverlapsAxis(current.Span, other))
+                {
+                    continue;
+                }
+
+                occupied = true;
+                DimLine[] remaining = [.. neighbours.Where((_, k) => k != i)];
+                if (tryJoin(current, other, remaining) is not DimLine joined || !OverlapsAxis(first.Span, joined))
+                {
+                    continue;
+                }
+
+                steps.Add((other, joined));
+                current = joined;
+                neighbours = remaining;
+                break;
+            }
+
+            if (before == steps.Count)
+            {
+                return !occupied;
+            }
+        }
+    }
+
     private static List<DimLine> MergeFixedPoint(
         IReadOnlyList<DimLine> rawLines,
         DimLineContext context,
         double alongGapMm,
         double perpMm,
-        bool smallRoom)
+        bool smallRoom,
+        Func<DimLine, bool>? occupiedOutsideRoom)
     {
         var lines = new List<DimLine>(rawLines);
         double padFt = UnitManager.MmToFoot(Math.Max(alongGapMm, perpMm) + 1);
@@ -1169,7 +1210,7 @@ internal static class RoomLineMerger
                 int last = idx;
                 while (FindMergePartner(index, idx, last, out int other) is DimLine merged)
                 {
-                    lines[idx] = merged with { TraceId = context.TraceIds.Allocate(lines[idx].TraceId, lines[other].TraceId) };
+                    lines[idx] = merged;
                     alive[other] = false;
                     mergedAny = true;
                     last = other;
@@ -1197,6 +1238,30 @@ internal static class RoomLineMerger
                     && TryMergeInside(lines[idx], lines[candidate], context, alongGapMm, perpMm, smallRoom,
                         () => [.. lines.Where((_, k) => k != idx && k != candidate && alive[k])]) is DimLine result)
                 {
+                    List<(DimLine Other, DimLine Joined)>? steps = null;
+                    if (smallRoom)
+                    {
+                        DimLine[] neighbours = [.. lines.Where((_, k) => k != idx && k != candidate && alive[k])];
+                        if (!TryCompleteAxis(result, neighbours, (joined, next, rest) =>
+                            TryMergeInside(joined, next, context, alongGapMm, perpMm, true, () => rest), out steps)
+                            || occupiedOutsideRoom?.Invoke(steps.Count == 0 ? result : steps[^1].Joined) == true)
+                        {
+                            continue;
+                        }
+
+                    }
+
+                    result = result with { TraceId = context.TraceIds.Allocate(lines[idx].TraceId, lines[candidate].TraceId) };
+                    if (steps is not null)
+                    {
+                        foreach (var step in steps)
+                        {
+                            int taken = lines.FindIndex(line => ReferenceEquals(line, step.Other));
+                            alive[taken] = false;
+                            result = step.Joined with { TraceId = context.TraceIds.Allocate(result.TraceId, step.Other.TraceId) };
+                        }
+                    }
+
                     other = candidate;
                     return result;
                 }
