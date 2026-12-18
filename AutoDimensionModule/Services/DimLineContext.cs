@@ -41,8 +41,12 @@ internal sealed class DimLineContext(
 
     internal List<RoomOutline> RoomOutlines { get; } = [];
 
-    internal ILookup<long, PlanWallAxes.Axis> Own { get; } = wallAxes
-        .Concat(gapWalls.Where(static wall => wall.HalfWidth == 0))
+    private ILookup<long, PlanWallAxes.Axis>? _own;
+
+    /// <summary>Own elements by host Id: wall axes, zero-width gap walls, column location points. Lazy: <see cref="ColumnCenters"/> is set after construction.</summary>
+    internal ILookup<long, PlanWallAxes.Axis> Own => _own ??= WallAxes
+        .Concat(GapWalls.Where(static wall => wall.HalfWidth == 0))
+        .Concat(ColumnCenters.SelectMany(PlanWallAxes.ColumnPointAxes))
         .ToLookup(static wall => wall.HostId);
 
     internal int MeasureGapMm(RoomLineCornerJoin.AxisSpan span) => MeasureCachedGapMm(span, score: true);

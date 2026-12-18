@@ -102,7 +102,7 @@ internal static class RoomIdHandOff
     private static IEnumerable<Slot> Slots(List<DimLine> list) => list.Select((_, index) => new Slot(list, index));
 
     private static bool HasObliqueAxis(DimLine line, IEnumerable<PlanWallAxes.Axis> axes)
-        => axes.Any(axis => !VectorHelper.IsParallel(line.Direction, axis.Direction) && !SegmentMergePredicate.ArePerpendicular(line.Direction, axis.Direction));
+        => axes.Any(axis => !axis.IsPoint && !VectorHelper.IsParallel(line.Direction, axis.Direction) && !SegmentMergePredicate.ArePerpendicular(line.Direction, axis.Direction));
 
     private static bool IsParallelWall(DimLine owner, IEnumerable<PlanWallAxes.Axis> axes)
     {

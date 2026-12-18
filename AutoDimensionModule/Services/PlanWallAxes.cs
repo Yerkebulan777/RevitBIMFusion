@@ -17,6 +17,9 @@ internal static class PlanWallAxes
     internal readonly record struct Axis(XYZ Start, XYZ Direction, double Length, double HalfWidth, long HostId = 0)
     {
         internal bool IsAuxiliary { get; init; }
+
+        // A column location point (see ColumnPointAxes): it bounds the own-element distance only, never a wall side or an oblique wall.
+        internal bool IsPoint => Length == 0;
     }
 
     internal readonly record struct AxisHit(double Distance, Axis Axis)
@@ -89,6 +92,15 @@ internal static class PlanWallAxes
         }
 
         return first;
+    }
+
+    // A column is measured from its location point: two zero-length axes through the centre, one per world direction.
+    // Two directions keep it out of the "parallel wall" stripping (one direction would count as a parallel wall for lines along it);
+    // the gap is the distance to the point, taken from the axis that runs along the shift normal. A diagonal line ignores it, like a diagonal wall.
+    internal static IEnumerable<Axis> ColumnPointAxes(ColumnCenter column)
+    {
+        yield return new Axis(column.Point, XYZ.BasisX, 0, 0, column.HostId);
+        yield return new Axis(column.Point, XYZ.BasisY, 0, 0, column.HostId);
     }
 
     internal static bool IsAuxiliaryHost(IEnumerable<Axis> hostAxes)

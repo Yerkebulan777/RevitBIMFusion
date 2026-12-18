@@ -487,7 +487,7 @@ internal static class RoomMergePair
     // Null skips ineligible axes. Zero means the perpendicular wall crosses the line.
     private static int? WallSide(DimLine line, PlanWallAxes.Axis wall)
     {
-        if (wall.IsAuxiliary || !SegmentMergePredicate.AreParallel(line.ShiftNormal, wall.Direction))
+        if (wall.IsAuxiliary || wall.IsPoint || !SegmentMergePredicate.AreParallel(line.ShiftNormal, wall.Direction))
         {
             return null;
         }
