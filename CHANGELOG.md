@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **ClashWorks** opens correction settings from **Исправить** below the snapshot. The panel keeps validation messages and both actions visible while scrolling. **Пометить решённым** is available only inside this panel. [ClashWorks](Docs/ClashWorks.md).
+
 - **ClashWorks task family** reaches 100 mm beyond each face of its host, in walls as well as slabs (slabs had 50 mm, walls none). An existing task without the overhang is offered an update at the next preview. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks and 3D export views**: isometric 3D views created by `ViewHelper.CreateIsometric3DView` (the clash review view and the shared `3DNavisView`) are set to the Fine detail level.
 - AutoDIM: walls on both sides of a line are checked one by one against `OwnWallMaxMm` (1500 mm); the wall-to-wall span across the axis is gone from merging, hand-off, duplicate adoption and the own-wall score (the score uses the farthest wall). When a line takes faces from a duplicate, or two lines merge (stages 08, 09), faces on opposite sides of its axis must stay at least 500 mm apart along the line (`side-segment` in the log). [Rules](Docs/AutoDimension-Merging.md#от-своих-стен).
