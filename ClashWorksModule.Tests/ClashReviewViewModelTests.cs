@@ -34,7 +34,12 @@ internal sealed class FakeHost : IClashReviewHost
     public void BindReport() => BindReportCalls++;
     public (string ModelName, string ModelPath, string? CentralPath) ImportProjectKey() => ("Model", @"C:\Model.rvt", null);
     public void OpenLog(ClashDocumentRole role) { }
-    public bool TryRaise(ClashPaneRequest request, bool allowSupersedePreview) => true;
+    public List<(ClashPaneRequest Request, bool AllowSupersedePreview)> RaisedRequests { get; } = [];
+    public bool TryRaise(ClashPaneRequest request, bool allowSupersedePreview)
+    {
+        RaisedRequests.Add((request, allowSupersedePreview));
+        return true;
+    }
     public List<IReadOnlyList<ClashTest>> GroupedTests { get; } = [];
     public bool TryRaiseGrouping(IReadOnlyList<ClashTest> tests, (string ModelName, string ModelPath, string? CentralPath) projectKey)
     {
@@ -693,12 +698,110 @@ public sealed class ClashReviewViewModelTests
     public void ProgressNamesTheQueuedLinkLoad()
     {
         var (vm, host) = Create();
+
         host.QueuedRequest = new ClashPaneLoadLinks(Array.Empty<ClashElement[]>(), "report.html", "summary");
-
         vm.UpdateProgress();
-
         Assert.True(vm.ProgressActive);
-        Assert.Equal("Загрузка связей: 0…", vm.ProgressText);
+        Assert.Equal("Выгрузка лишних связей…", vm.ProgressText);
+
+        host.QueuedRequest = new ClashPaneLoadLinks([[new ClashElement(1, "AR")]], "report.html", "summary");
+        vm.UpdateProgress();
+        Assert.True(vm.ProgressActive);
+        Assert.Equal("Обновление связей: 1…", vm.ProgressText);
+    }
+
+    private static string WritePairedReport(string directory, string name, string secondPath)
+    {
+        string path = Path.Combine(directory, name);
+        File.WriteAllText(path,
+            "<table class=\"mainTable\">"
+            + "<tr class=\"headerRow\"><td>Clash Name</td><td>Status</td>"
+            + "<td class=\"item1Header\">Item ID</td><td class=\"item1Header\">Path</td>"
+            + "<td class=\"item2Header\">Item ID</td><td class=\"item2Header\">Path</td></tr>"
+            + "<tr><td>Clash</td><td>Active</td>"
+            + @"<td class=""item1Content"">Element ID: 10</td><td class=""item1Content"">C:\Model.rvt</td>"
+            + $"<td class=\"item2Content\">Element ID: 11</td><td class=\"item2Content\">{secondPath}</td></tr></table>");
+        return path;
+    }
+
+    [Fact]
+    public async Task ImportAndComboboxSwitchesSyncLinksOnEverySelection()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string withAr = WritePairedReport(directory, "ar.html", @"Файл &gt; AR.rvt &gt; Стены");
+        string localOnly = WritePairedReport(directory, "local.html", @"C:\Model.rvt");
+        string withKr = WritePairedReport(directory, "kr.html", @"Файл &gt; KR.rvt &gt; Колонны");
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = true;
+        host.IsReportDocumentActive = true;
+
+        await vm.ReadReportsAsync([withAr, localOnly, withKr]);
+
+        ClashPaneLoadLinks initial = Assert.IsType<ClashPaneLoadLinks>(Assert.Single(host.RaisedRequests).Request);
+        Assert.Equal(withAr, initial.ReportPath);
+        Assert.Equal(["AR"], initial.Links.Select(group => group[0].SourceModel));
+
+        vm.SelectedReportIndex = 1;
+        ClashPaneLoadLinks toLocal = Assert.IsType<ClashPaneLoadLinks>(host.RaisedRequests[^1].Request);
+        Assert.Equal(localOnly, toLocal.ReportPath);
+        Assert.Empty(toLocal.Links);
+
+        vm.SelectedReportIndex = 2;
+        ClashPaneLoadLinks toKr = Assert.IsType<ClashPaneLoadLinks>(host.RaisedRequests[^1].Request);
+        Assert.Equal(withKr, toKr.ReportPath);
+        Assert.Equal(["KR"], toKr.Links.Select(group => group[0].SourceModel));
+
+        // Returning to a previously visited report re-runs link sync to unload KR and restore AR.
+        vm.SelectedReportIndex = 0;
+        ClashPaneLoadLinks backToAr = Assert.IsType<ClashPaneLoadLinks>(host.RaisedRequests[^1].Request);
+        Assert.Equal(withAr, backToAr.ReportPath);
+        Assert.Equal(["AR"], backToAr.Links.Select(group => group[0].SourceModel));
+    }
+
+    [Fact]
+    public async Task UnloadingCurrentReportSyncsLinksForReplacementReport()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string withAr = WritePairedReport(directory, "ar.html", @"Файл &gt; AR.rvt &gt; Стены");
+        string withKr = WritePairedReport(directory, "kr.html", @"Файл &gt; KR.rvt &gt; Колонны");
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = true;
+        host.IsReportDocumentActive = true;
+
+        await vm.ReadReportsAsync([withAr, withKr]);
+        host.RaisedRequests.Clear();
+
+        vm.OpenReportCommand.Execute(null);
+
+        ClashPaneLoadLinks replacement = Assert.IsType<ClashPaneLoadLinks>(Assert.Single(host.RaisedRequests).Request);
+        Assert.Equal(withKr, replacement.ReportPath);
+        Assert.Equal(["KR"], replacement.Links.Select(group => group[0].SourceModel));
+    }
+
+    [Fact]
+    public async Task SwitchingReportsSupersedesPendingOpeningPreviewForLinkSync()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string first = WritePairedReport(directory, "first.html", @"Файл &gt; AR.rvt &gt; Стены");
+        string second = WritePairedReport(directory, "second.html", @"Файл &gt; KR.rvt &gt; Колонны");
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = true;
+        host.IsReportDocumentActive = true;
+
+        await vm.ReadReportsAsync([first, second]);
+        host.RaisedRequests.Clear();
+
+        host.IsRequestQueued = true;
+        host.CanSupersedePending = true;
+        vm.SelectedReportIndex = 1;
+
+        (ClashPaneRequest request, bool allowSupersede) = Assert.Single(host.RaisedRequests);
+        ClashPaneLoadLinks loadLinks = Assert.IsType<ClashPaneLoadLinks>(request);
+        Assert.Equal(second, loadLinks.ReportPath);
+        Assert.True(allowSupersede);
     }
 
     [Fact]

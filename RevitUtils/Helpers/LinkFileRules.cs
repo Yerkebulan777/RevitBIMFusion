@@ -42,10 +42,7 @@ public static class LinkFileRules
 
     public static (Decision Decision, int Index) Decide(IReadOnlyList<LinkEntry> links, string? reportPath, string? reportName, Func<string, bool> fileExists)
     {
-        string? targetPath = string.IsNullOrWhiteSpace(reportPath) ? null : reportPath;
-        string? pathModelName = targetPath is not null ? GetModelName(targetPath) : null;
-        string? targetName = !string.IsNullOrWhiteSpace(reportName) ? GetModelName(reportName!) : pathModelName;
-
+        (string? targetPath, string? pathModelName, string? targetName) = ParseTarget(reportPath, reportName);
         if (targetPath is null && targetName is null)
         {
             return (Decision.Unidentified, -1);
@@ -126,16 +123,63 @@ public static class LinkFileRules
 
     public static bool HasMatchingLink(IReadOnlyList<LinkEntry> links, string? reportPath, string? reportName = null)
     {
-        string? targetPath = string.IsNullOrWhiteSpace(reportPath) ? null : reportPath;
-        string? pathModelName = targetPath is not null ? GetModelName(targetPath) : null;
-        string? targetName = !string.IsNullOrWhiteSpace(reportName) ? GetModelName(reportName!) : pathModelName;
-
+        (string? targetPath, string? pathModelName, string? targetName) = ParseTarget(reportPath, reportName);
         if (targetPath is null && targetName is null)
         {
             return false;
         }
 
         return FindFirst(links, link => MatchesPath(link, targetPath) || MatchesName(link, targetName, pathModelName)) >= 0;
+    }
+
+    /// <summary>
+    /// Selects loaded top-level links in <paramref name="links"/> that are not needed by <paramref name="requiredLinks"/>.
+    /// Keeps a top-level root link when a nested link under it matches a required link via <paramref name="findRootIndex"/>.
+    /// </summary>
+    public static int[] SelectLinksToUnload(
+        IReadOnlyList<LinkEntry> links,
+        IReadOnlyList<(string? ReportPath, string? ReportName)> requiredLinks,
+        Func<int, int>? findRootIndex = null)
+    {
+        bool[] kept = new bool[links.Count];
+        foreach ((string? reportPath, string? reportName) in requiredLinks)
+        {
+            (string? targetPath, string? pathModelName, string? targetName) = ParseTarget(reportPath, reportName);
+            if (targetPath is null && targetName is null)
+            {
+                continue;
+            }
+
+            for (int index = 0; index < links.Count; index++)
+            {
+                if (!MatchesPath(links[index], targetPath) && !MatchesName(links[index], targetName, pathModelName))
+                {
+                    continue;
+                }
+
+                kept[index] = true;
+                if (links[index].IsNested && findRootIndex is not null)
+                {
+                    int root = findRootIndex(index);
+                    if ((uint)root < (uint)kept.Length)
+                    {
+                        kept[root] = true;
+                    }
+                }
+            }
+        }
+
+        return Enumerable.Range(0, links.Count)
+            .Where(i => links[i].IsLoaded && !links[i].IsNested && !kept[i])
+            .ToArray();
+    }
+
+    private static (string? TargetPath, string? PathModelName, string? TargetName) ParseTarget(string? reportPath, string? reportName)
+    {
+        string? targetPath = string.IsNullOrWhiteSpace(reportPath) ? null : reportPath;
+        string? pathModelName = targetPath is not null ? GetModelName(targetPath) : null;
+        string? targetName = !string.IsNullOrWhiteSpace(reportName) ? GetModelName(reportName!) : pathModelName;
+        return (targetPath, pathModelName, targetName);
     }
 
     private static bool CanLoad(LinkEntry link, Func<string, bool> fileExists) =>

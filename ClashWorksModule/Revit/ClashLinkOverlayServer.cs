@@ -79,7 +79,7 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
         DisposeGpuState();
     }
 
-    public void ClearForDocument(Document document)
+    public bool ClearForDocument(Document document)
     {
         bool cleared = false;
         lock (_sync)
@@ -95,6 +95,7 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
         {
             DisposeGpuState();
         }
+        return cleared;
     }
 
     public Guid GetServerId() => _serverId;

@@ -65,6 +65,118 @@ public static class LinkHelper
         return new LinkFileCheck(status, linkPath);
     }
 
+    /// <summary>
+    /// Unloads all loaded top-level links not required by <paramref name="requiredLinks"/>.
+    /// Must run outside a transaction.
+    /// </summary>
+    public static int UnloadUnneededLinks(
+        Document document,
+        IReadOnlyList<(string? ReportPath, string? ReportName)> requiredLinks,
+        ILogger? logger = null,
+        string? context = null)
+    {
+        if (document.IsReadOnly || document.IsFamilyDocument)
+        {
+            return 0;
+        }
+
+        List<(RevitLinkType? LinkType, LinkEntry Entry)> manageLinks = CollectManageLinks(document, logger);
+        List<LinkEntry> entries = manageLinks.Select(item => item.Entry).ToList();
+        int[] toUnload = LinkFileRules.SelectLinksToUnload(entries, requiredLinks, index =>
+            manageLinks[index].LinkType is { IsValidObject: true } type && type.GetRootId() is var rootId
+                ? manageLinks.FindIndex(item => item.LinkType is { IsValidObject: true } root && root.Id == rootId)
+                : -1);
+        if (toUnload.Length == 0)
+        {
+            return 0;
+        }
+
+        // Snapshot before unloading because Unload / UnloadLocally regenerates the document.
+        var targets = toUnload
+            .Where(i => manageLinks[i].LinkType is { IsValidObject: true })
+            .Select(i => (manageLinks[i].LinkType!.Id, entries[i].TypeName ?? entries[i].Name, entries[i].Path))
+            .ToArray();
+
+        bool preferLocalUnload = IsLocalWorksharedModel(document, logger);
+        int unloaded = 0;
+        foreach ((ElementId id, string name, string? path) in targets)
+        {
+            if (document.GetElement(id) is not RevitLinkType linkType
+                || !linkType.IsValidObject
+                || !RevitLinkType.IsLoaded(document, id))
+            {
+                continue;
+            }
+
+            if (TryUnloadLink(linkType, name, path, preferLocalUnload, logger, context))
+            {
+                unloaded++;
+            }
+        }
+
+        return unloaded;
+    }
+
+    private static bool IsLocalWorksharedModel(Document document, ILogger? logger)
+    {
+        if (!document.IsWorkshared || document.IsDetached)
+        {
+            return false;
+        }
+
+        string? centralPath = FilePathHelper.TryGetCentralModelPath(document, logger);
+        return string.IsNullOrWhiteSpace(centralPath)
+            || string.IsNullOrWhiteSpace(document.PathName)
+            || !LinkFileRules.SamePath(document.PathName, centralPath!);
+    }
+
+    private static bool TryUnloadLink(
+        RevitLinkType linkType,
+        string name,
+        string? path,
+        bool preferLocalUnload,
+        ILogger? logger,
+        string? context)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        string ctx = context ?? "-";
+        try
+        {
+            if (preferLocalUnload)
+            {
+                try
+                {
+                    if (linkType.UnloadLocally(null))
+                    {
+                        logger?.LogInformation("Link unload [{Context}] {Link} -> UnloadedLocally in {ElapsedMs}ms (path={Path})",
+                            ctx, name, stopwatch.ElapsedMilliseconds, path ?? "-");
+                        return true;
+                    }
+
+                    logger?.LogWarning("Link unload [{Context}] {Link} -> UnloadLocally returned false in {ElapsedMs}ms (path={Path})",
+                        ctx, name, stopwatch.ElapsedMilliseconds, path ?? "-");
+                    return false;
+                }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+                {
+                    logger?.LogInformation(ex, "Link unload [{Context}] {Link} could not unload locally; falling back to Unload",
+                        ctx, name);
+                }
+            }
+
+            linkType.Unload(null);
+            logger?.LogInformation("Link unload [{Context}] {Link} -> Unloaded in {ElapsedMs}ms (path={Path})",
+                ctx, name, stopwatch.ElapsedMilliseconds, path ?? "-");
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            logger?.LogWarning(ex, "Link unload [{Context}] {Link} failed in {ElapsedMs}ms (path={Path})",
+                ctx, name, stopwatch.ElapsedMilliseconds, path ?? "-");
+            return false;
+        }
+    }
+
     private static void LogLinkCheck(ILogger? logger, string? context, string? reportPath, string? reportName, IReadOnlyList<LinkEntry> entries, int index, string? linkPath, LinkFileStatus status, long elapsedMs)
     {
         if (logger is null)
@@ -271,6 +383,15 @@ public static class LinkHelper
     {
         try
         {
+            if (linkType.LocallyUnloaded)
+            {
+                LinkedFileStatus reverted = linkType.RevertLocalUnloadStatus();
+                if (reverted == LinkedFileStatus.Loaded)
+                {
+                    return LinkFileStatus.LoadedNow;
+                }
+            }
+
             LinkLoadResult result = linkType.Load();
             if (LinkLoadResult.IsCodeSuccess(result.LoadResult))
             {

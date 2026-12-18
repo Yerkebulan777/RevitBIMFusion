@@ -576,18 +576,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             severity = ClashMessageSeverity.Warning;
         }
 
-        // Links load (or are found on disk and added) after the list is shown; a pending request leaves them to the first zoom.
-        if (!report.LinkPassRaised && _host.IsReportDocumentActive && !_host.IsRequestQueued && _linkSearch is null)
+        // Unload unneeded links and load (or locate on disk) the links this report needs; a pending request leaves them to the first zoom.
+        if (_host.IsReportDocumentActive && (!_host.IsRequestQueued || _host.CanSupersedePending) && _linkSearch is null)
         {
             _host.ForgetUnresolvedLinks();
-            report.LinkPassRaised = true;
             ClashElement[][] linkElements = ClashIssue.FindLinkElements(report.ReportIssues,
                 projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
-            if (linkElements.Length > 0)
-            {
-                // The link handler works on the active document, which may have changed since the import.
-                RaiseView(new ClashPaneLoadLinks(linkElements, report.Path, summary), summary);
-            }
+            // The link handler works on the active document, which may have changed since the import.
+            RaiseView(new ClashPaneLoadLinks(linkElements, report.Path, summary), summary, allowSupersedePreview: true);
         }
         return (summary, severity);
     }
@@ -1218,7 +1214,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         return _host.QueuedRequest switch
         {
-            ClashPaneLoadLinks { LinkFiles: null } links => $"Загрузка связей: {links.Links.Length}…",
+            ClashPaneLoadLinks { LinkFiles: null, Links.Length: 0 } => "Выгрузка лишних связей…",
+            ClashPaneLoadLinks { LinkFiles: null } links => $"Обновление связей: {links.Links.Length}…",
             ClashPaneLoadLinks => "Подключение связей…",
             ClashPaneFocus => "Показ коллизии в 3D…",
             ClashPanePreview => "Подготовка предпросмотра…",
@@ -1273,6 +1270,5 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         public required ClashIssue[] ProjectIssues { get; init; }
 
         public bool HasListPlacement;
-        public bool LinkPassRaised;
     }
 }

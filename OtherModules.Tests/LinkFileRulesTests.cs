@@ -165,4 +165,73 @@ public sealed class LinkFileRulesTests
     [InlineData("Z:/proj/a<b.rvt", "a<b")]
     public void ModelNameDropsFolderAndRvtExtensionOnly(string input, string expected) =>
         Assert.Equal(expected, GetModelName(input));
+
+    [Fact]
+    public void SelectLinksToUnloadKeepsRequiredAndUnloadedLinksAndUnloadsRest()
+    {
+        LinkEntry[] links =
+        [
+            new(@"Z:\proj\AR.rvt", "AR", true),
+            new(@"Z:\proj\KR.rvt", "KR", true),
+            new("BIM 360://guid/model.rvt", "model.rvt", true) { TypeName = "OV.rvt" },
+            new(null, "LocalCopy", true) { DocumentPath = @"C:\local\VK_user.rvt", CentralPath = @"\\server\proj\VK.rvt" },
+            new(@"Z:\proj\EL.rvt", "EL", false),
+            new(@"Z:\proj\TX.rvt", "TX", true),
+        ];
+
+        int[] unload = SelectLinksToUnload(links,
+        [
+            (@"z:/PROJ/ar.rvt", "AR"),
+            (null, "OV"),
+            (@"\\server\proj\VK.rvt", null),
+        ]);
+
+        Assert.Equal([1, 5], unload);
+    }
+
+    [Fact]
+    public void SelectLinksToUnloadUnloadsAllLoadedTopLevelLinksWhenNoLinksAreRequired()
+    {
+        LinkEntry[] links =
+        [
+            Link(@"Z:\proj\AR.rvt", loaded: true),
+            Link(@"Z:\proj\KR.rvt", loaded: false),
+            new(null, "Nested", true) { IsNested = true },
+        ];
+
+        Assert.Equal([0], SelectLinksToUnload(links, []));
+    }
+
+    [Fact]
+    public void SelectLinksToUnloadKeepsTopLevelRootWhenNestedLinkIsRequired()
+    {
+        LinkEntry[] links =
+        [
+            new(@"Z:\proj\HostAR.rvt", "HostAR", true),
+            new(null, "NestedEL", true) { TypeName = "NestedEL.rvt", IsNested = true },
+            new(@"Z:\proj\Unused.rvt", "Unused", true),
+            new(null, "NestedUnused", true) { TypeName = "NestedUnused.rvt", IsNested = true },
+        ];
+
+        int FindRoot(int index) => index switch
+        {
+            1 => 0,
+            3 => 2,
+            _ => -1,
+        };
+
+        Assert.Equal([2], SelectLinksToUnload(links, [(null, "NestedEL")], FindRoot));
+        Assert.Equal([0, 2], SelectLinksToUnload(links, [], FindRoot));
+    }
+
+    [Fact]
+    public void SelectLinksToUnloadIgnoresUnidentifiedRequiredTargets()
+    {
+        LinkEntry[] links =
+        [
+            Link(@"Z:\proj\AR.rvt", loaded: true),
+        ];
+
+        Assert.Equal([0], SelectLinksToUnload(links, [(null, " "), ("", null)]));
+    }
 }
