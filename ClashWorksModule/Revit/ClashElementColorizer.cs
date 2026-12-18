@@ -12,7 +12,7 @@ internal static class ClashElementColorizer
     private const int ClashElementTransparency = 1;
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashElementColorizer));
 
-    public static void Apply(Document document, View3D view, IReadOnlyList<Element> localElements)
+    public static void Apply(Document document, View3D view, IReadOnlyList<Element> localElements, Element? secondLocal)
     {
         ElementId? solidFillId = ViewGraphicsHelper.FindSolidFillPatternId(document);
         IList<ElementId> previousHighlights = ClashReviewView.GetHighlightedElements(view);
@@ -32,6 +32,16 @@ internal static class ClashElementColorizer
             using OverrideGraphicSettings redOverride = ViewGraphicsHelper.CreateSolidColorOverride(red, solidFillId);
             _ = redOverride.SetSurfaceTransparency(ClashElementTransparency);
             localApplied = ViewGraphicsHelper.ApplyElementOverrides(view, localIds, redOverride);
+            if (localApplied && secondLocal is not null)
+            {
+                // A host and its insulation can themselves be the two sides of the clash.
+                IEnumerable<ElementId> greenIds = WithInsulation(secondLocal).Intersect(localIds)
+                    .Where(id => id != localElements[0].Id);
+                using var green = new Color(0, 180, 0);
+                using OverrideGraphicSettings greenOverride = ViewGraphicsHelper.CreateSolidColorOverride(green, solidFillId);
+                _ = greenOverride.SetSurfaceTransparency(ClashElementTransparency);
+                _ = ViewGraphicsHelper.ApplyElementOverrides(view, greenIds, greenOverride);
+            }
         }
 
         ClashReviewView.SetHighlightedElements(view, localApplied ? localIds : []);

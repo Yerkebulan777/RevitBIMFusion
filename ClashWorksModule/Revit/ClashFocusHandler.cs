@@ -539,7 +539,8 @@ internal sealed class ClashFocusHandler(
                 Element[] painted = [.. collected.LocalElements, .. geometry.Neighbours];
                 ClashVisibilityResult ensuredVisibility = ClashViewVisibility.EnsureVisible(
                     issue.Name, document, target, painted, visibleLinks, linkedElementList);
-                ClashElementColorizer.Apply(document, target, painted);
+                Element? secondLocal = collected.LocalElements.Count == 2 ? collected.LocalElements[1] : null;
+                ClashElementColorizer.Apply(document, target, painted, secondLocal);
                 return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, plan.Mode), viewOrigin);
             });
 
