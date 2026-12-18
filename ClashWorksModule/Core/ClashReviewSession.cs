@@ -6,8 +6,6 @@ internal sealed class ClashReviewSession<TProject, TViewId>
 {
     public sealed record OriginalView(TViewId Id, TViewId[] Selection);
 
-    public sealed record FocusPlan(TViewId OriginalViewId, ClashFocusMode Mode);
-
     private sealed record Preview(TViewId ViewId, OriginalView Original, ClashIssue? LastIssue, ClashFocusMode LastMode)
     {
         public bool ZoomSucceeded { get; init; }
@@ -21,7 +19,7 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         TViewId activeView,
         ClashIssue issue,
         Func<TViewId[]> readSelection,
-        Func<FocusPlan, (TViewId ViewId, TPrepared Preview)> prepare,
+        Func<ClashFocusMode, (TViewId ViewId, TPrepared Preview)> prepare,
         Func<TPrepared, (bool Zoomed, string Message)> show)
     {
         _previews.TryGetValue(project, out Preview? previous);
@@ -29,7 +27,7 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         ClashFocusMode lastMode = continuing?.LastMode ?? ClashFocusMode.LocalElement;
         ClashFocusMode mode = ClashFocusModes.Next(ReferenceEquals(continuing?.LastIssue, issue), lastMode);
         OriginalView original = continuing?.Original ?? new OriginalView(activeView, readSelection());
-        (TViewId viewId, TPrepared prepared) = prepare(new FocusPlan(original.Id, mode));
+        (TViewId viewId, TPrepared prepared) = prepare(mode);
 
         // The prepared view already shows new geometry. An earlier zoom can no longer authorize a write.
         var current = new Preview(viewId, original, continuing?.LastIssue, lastMode);
@@ -41,6 +39,14 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         }
 
         return message;
+    }
+
+    public void InvalidateFocus(TProject project)
+    {
+        if (_previews.TryGetValue(project, out Preview? preview))
+        {
+            _previews[project] = preview with { LastIssue = null, LastMode = ClashFocusMode.LocalElement, ZoomSucceeded = false };
+        }
     }
 
     public bool CanResolve(TProject project, TViewId activeView, ClashIssue issue) =>

@@ -50,7 +50,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested;
     public event Action? ActiveDocumentChanged;
 
-    public bool HasActiveDocument => _activeDocument is not null;
+    public bool HasActiveDocument => _activeDocument is { IsValidObject: true };
     public bool IsReportDocumentActive => _reportDocument is { IsValidObject: true } report && report.Equals(_activeDocument);
     public bool IsReportDocumentValid => _reportDocument is { IsValidObject: true };
     public bool IsReportDocumentEditable => _reportDocument is { IsValidObject: true, IsReadOnly: false } report && report.Equals(_activeDocument);
@@ -58,7 +58,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     public bool IsRequestQueued => _focusHandler.Request is not null;
     public bool CanSupersedePending => _focusHandler.CanSupersedePendingRequest;
     public bool IsGroupingPending => _listPlacementHandler.Request is not null;
-    public bool HasPendingRestore => _activeDocument is { } active && _focusHandler.Request is null && _focusHandler.HasPendingRestore(active);
+    public bool HasPendingRestore => _activeDocument is { IsValidObject: true } active && _focusHandler.Request is null && _focusHandler.HasPendingRestore(active);
     public ClashPaneRequest? QueuedRequest => ToPaneRequest(_focusHandler.Request);
 
     public bool CanResolve(ClashIssue issue) =>
@@ -88,11 +88,10 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     {
         Document? document = role switch
         {
-            ClashDocumentRole.Active => _activeDocument,
             ClashDocumentRole.Import => _importDocument,
             _ => _reportDocument,
         };
-        if (document is null)
+        if (document is not { IsValidObject: true })
         {
             return;
         }
@@ -202,7 +201,15 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         ActiveDocumentChanged?.Invoke();
     }
 
-    private void OnDocumentClosed(object? sender, DocumentClosedEventArgs args) => _focusHandler.ClearClosedDocuments();
+    private void OnDocumentClosed(object? sender, DocumentClosedEventArgs args)
+    {
+        _focusHandler.ClearClosedDocuments();
+        if (!_closed && _activeDocument is { IsValidObject: false })
+        {
+            _activeDocument = null;
+            ActiveDocumentChanged?.Invoke();
+        }
+    }
 
     private void OnFocusUpdate(ClashHandlerUpdate update) => FocusUpdated?.Invoke(ToPaneUpdate(update));
 

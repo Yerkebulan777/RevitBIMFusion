@@ -134,40 +134,4 @@ public sealed class ClashOpeningSizingTests
         Assert.Equal(new Box3D(7.5, 17.5, -12, 32.5, 42.5, 12), expanded);
     }
 
-    // Ranges that touch or overlap join; the rule itself is ClashOpeningSizing.Adjoins, here a fixed one keeps the merge checked.
-    private static bool Touches((double Min, double Max) stack, (double Min, double Max) candidate) =>
-        candidate.Min <= stack.Max && candidate.Max >= stack.Min;
-
-    [Fact]
-    public void MergeAdjoiningWithoutCandidatesKeepsTheDepth()
-    {
-        (double Min, double Max) result = ClashOpeningSizing.MergeAdjoining((0, 10), [], Touches);
-
-        Assert.Equal((0, 10), result);
-    }
-
-    [Fact]
-    public void MergeAdjoiningIgnoresAHostThatDoesNotAdjoin()
-    {
-        (double Min, double Max) result = ClashOpeningSizing.MergeAdjoining((0, 10), [(20, 30)], Touches);
-
-        Assert.Equal((0, 10), result);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void MergeAdjoiningJoinsAChainWhateverTheOrder(bool reversed)
-    {
-        // (20, 30) touches only (10, 20), so it joins only after that one did, whichever the list lists first.
-        (double Min, double Max)[] chain = [(10, 20), (20, 30)];
-        if (reversed)
-        {
-            Array.Reverse(chain);
-        }
-
-        (double Min, double Max) result = ClashOpeningSizing.MergeAdjoining((0, 10), chain, Touches);
-
-        Assert.Equal((0, 30), result);
-    }
 }

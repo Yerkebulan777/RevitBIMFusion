@@ -688,20 +688,32 @@ internal static class ClashReportReader
     // Navisworks keeps the screenshots in a folder next to the report's, so the source starts with "..".
     private static string? ReadImagePath(ReadDiagnostics diagnostics, string directory, string source)
     {
-        source = Uri.UnescapeDataString(HtmlEntity.DeEntitize(source).Trim());
-        string[] parts = source.Split(['/', '\\']);
-        char[] invalidCharacters = Path.GetInvalidFileNameChars();
-        bool hasUnsafePart = parts.Any(part => part is not ("." or "..")
-            && (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal)
-                || part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(invalidCharacters) >= 0));
-        if (hasUnsafePart)
+        string path;
+        string? folder;
+        try
+        {
+            source = Uri.UnescapeDataString(HtmlEntity.DeEntitize(source).Trim());
+            string[] parts = source.Split(['/', '\\']);
+            char[] invalidCharacters = Path.GetInvalidFileNameChars();
+            bool hasUnsafePart = parts.Any(part => part is not ("." or "..")
+                && (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal)
+                    || part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(invalidCharacters) >= 0));
+            if (hasUnsafePart || parts[^1] is "." or "..")
+            {
+                return null;
+            }
+            string relativePath = Path.Combine(parts);
+            path = Path.GetFullPath(Path.Combine(directory, relativePath));
+            folder = Path.GetDirectoryName(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or UriFormatException)
         {
             return null;
         }
-
-        string relativePath = Path.Combine(parts);
-        string path = Path.GetFullPath(Path.Combine(directory, relativePath));
-        string folder = Path.GetDirectoryName(path)!;
+        if (folder is null)
+        {
+            return null;
+        }
         if (!diagnostics.ImageFolders.TryGetValue(folder, out HashSet<string>? files))
         {
             files = ListFiles(folder);
@@ -735,11 +747,14 @@ internal static class ClashReportReader
     private static (double X, double Y, double Z)? ReadPoint(string text)
     {
         Match match = _clashPoint.Match(text);
-        return match.Success
-            ? (Parse(match.Groups["x"].Value), Parse(match.Groups["y"].Value), Parse(match.Groups["z"].Value))
+        return match.Success && TryParse(match.Groups["x"].Value, out double x)
+            && TryParse(match.Groups["y"].Value, out double y) && TryParse(match.Groups["z"].Value, out double z)
+            ? (x, y, z)
             : null;
 
-        static double Parse(string value) => double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
+        static bool TryParse(string value, out double coordinate) =>
+            double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out coordinate)
+            && !double.IsNaN(coordinate) && !double.IsInfinity(coordinate);
     }
 
     private static string GetCellText(HtmlNodeCollection cells, int index) =>

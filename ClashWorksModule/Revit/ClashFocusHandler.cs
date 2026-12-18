@@ -217,7 +217,11 @@ internal sealed class ClashFocusHandler(
             // The panel shows the message; this is the only line written for the rejection, with what explains it.
             string details = ex.Details is { } value ? $" ({value})" : "";
             _logger.LogWarning(ex, "ClashWorks {RequestType} rejected: {Message}{Details}", request.GetType().Name, ex.Message, details);
-            pendingUpdate = new ClashHandlerUpdate(ex.Message, null, false) { Severity = ClashMessageSeverity.Error };
+            if (request is ClashFocusRequest)
+            {
+                InvalidateFocus(request.Document);
+            }
+            pendingUpdate = new ClashHandlerUpdate(ex.Message, null, request is ClashFocusRequest or ClashOpeningPreviewRequest or ClashOpeningExecuteRequest) { Severity = ClashMessageSeverity.Error };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -229,7 +233,11 @@ internal sealed class ClashFocusHandler(
                     : request is ClashResolveRequest
                         ? "Не удалось проверить пересечение элементов. См. журнал."
                         : "Не удалось показать коллизию. См. журнал.";
-            pendingUpdate = new ClashHandlerUpdate(message, null, false) { Severity = ClashMessageSeverity.Error };
+            if (request is ClashFocusRequest)
+            {
+                InvalidateFocus(request.Document);
+            }
+            pendingUpdate = new ClashHandlerUpdate(message, null, request is ClashFocusRequest or ClashOpeningPreviewRequest or ClashOpeningExecuteRequest) { Severity = ClashMessageSeverity.Error };
         }
         finally
         {
@@ -260,6 +268,7 @@ internal sealed class ClashFocusHandler(
         string?[] preUnloadAnchors = [];
         if (request.LinkFiles is null)
         {
+            _review.InvalidateFocus(document);
             bool clearedOverlay = _overlayServer.ClearForDocument(document);
             ClearFocusedOverlay();
             if (clearedOverlay)
@@ -403,8 +412,9 @@ internal sealed class ClashFocusHandler(
         Document document = uiDocument.Document;
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
+            InvalidateFocus(document);
             _logger.LogWarning("Clash {Clash}: document {Model} is read-only or a family", issue.Name, document.Title);
-            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, false) { Severity = ClashMessageSeverity.Warning };
+            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, true) { Severity = ClashMessageSeverity.Warning };
         }
 
         var (modelName, modelPath, centralPath) = GetProjectKey(document);
@@ -424,6 +434,7 @@ internal sealed class ClashFocusHandler(
             ClashElement missing = collected.MissingLinks[0];
             if (focusRequest.LinkFiles is not { } found)
             {
+                InvalidateFocus(document);
                 searchLinks(focusRequest, [missing], GetAnchorPaths(focusRequest.ReportPath, modelPath, centralPath, collected.LoadedLinks ?? []));
                 return new ClashHandlerUpdate($"Поиск связи {LinkFileName(missing)}…", null, false);
             }
@@ -465,6 +476,7 @@ internal sealed class ClashFocusHandler(
 
         if (collected.MissingLinks.Count > 0)
         {
+            InvalidateFocus(document);
             string missingLinkNames = string.Join(", ", collected.MissingLinks.Select(LinkFileName));
             _logger.LogWarning("Clash {Clash} in {Model}: links not loaded: {Links}; loaded links: {LoadedPaths}",
                 issue.Name, modelName, string.Join(", ", collected.MissingLinks.Select(Source)),
@@ -484,6 +496,7 @@ internal sealed class ClashFocusHandler(
         }
         if (localBox is not { } localBounds)
         {
+            InvalidateFocus(document);
             _logger.LogWarning("Clash {Clash} in {Model}: no element with geometry in the active project (touchesProject={Touches})",
                 issue.Name, modelName, issue.TouchesProject(modelName, modelPath, centralPath));
             if (issue.TouchesProject(modelName, modelPath, centralPath))
@@ -517,7 +530,7 @@ internal sealed class ClashFocusHandler(
         // A link this zoom brought in was not there when the list was merged.
         return new ClashHandlerUpdate(statusMessage, latestPreview, true) { RegroupList = autoLoaded > 0 || addedLinkPath is not null || recheckedLoaded, Severity = focusSeverity };
 
-        (ElementId ViewId, PreparedPreview Preview) Prepare(ClashReviewSession<Document, ElementId>.FocusPlan plan)
+        (ElementId ViewId, PreparedPreview Preview) Prepare(ClashFocusMode mode)
         {
             (ElementId viewId, PreparedPreview preview, string? origin) = TransactionHelper.CreateTransaction(document, "Показать коллизию", () =>
             {
@@ -538,7 +551,7 @@ internal sealed class ClashFocusHandler(
                 // The opening preview is computed before the review view is activated.
                 var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings);
                 var geometryInput = new FocusGeometryInput(
-                    issue.Name, collected.LocalElements, linkedElements, localBounds, clashPoint, plan.Mode, openingContext);
+                    issue.Name, collected.LocalElements, linkedElements, localBounds, clashPoint, mode, openingContext);
                 FocusGeometryResult geometry = ClashFocusGeometry.ComputeFocusGeometry(geometryInput, focusRequest.ResolvedNeighbourIds);
                 sectionBox.Min = new XYZ(geometry.FocusBox.MinX, geometry.FocusBox.MinY, geometry.FocusBox.MinZ);
                 sectionBox.Max = new XYZ(geometry.FocusBox.MaxX, geometry.FocusBox.MaxY, geometry.FocusBox.MaxZ);
@@ -568,7 +581,7 @@ internal sealed class ClashFocusHandler(
                     issue.Name, document, target, painted, visibleLinks, linkedElementList);
                 Element? secondLocal = collected.LocalElements.Count == 2 ? collected.LocalElements[1] : null;
                 ClashElementColorizer.Apply(document, target, painted, secondLocal);
-                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, plan.Mode), viewOrigin);
+                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, mode), viewOrigin);
             });
 
             if (origin is not null)
@@ -630,6 +643,9 @@ internal sealed class ClashFocusHandler(
             if (!zoomed)
             {
                 _logger.LogWarning("Clash {Clash}: no open window for view {View}, zoom skipped", issue.Name, preview.View.Name);
+                _overlayServer.ClearForDocument(document);
+                ClearFocusedOverlay();
+                latestPreview = null;
             }
             uiDocument.UpdateAllOpenViews();
             uiDocument.RefreshActiveView();
@@ -695,15 +711,17 @@ internal sealed class ClashFocusHandler(
         }
 
         using var collected = new CollectedClashElements();
-        if (TryResolveIssuePair(document, request.Issue, collected, out string pairError) is not { } pair)
+        ClashOpeningPreview? preview = null;
+        if (TryResolveIssuePair(document, request.Issue, collected, out string pairError) is { } pair)
+        {
+            // The solids the pair search resolved are measured afresh.
+            var previewRequest = new OpeningPreviewRequest(document, request.Issue, pair.First, pair.Second, request.OpeningSettings);
+            preview = ClashOpeningTask.TryBuildPreview(previewRequest);
+        }
+        else
         {
             _logger.LogWarning("Clash {Clash}: opening preview dropped: {Reason}", request.Issue.Name, pairError);
-            return new ClashHandlerUpdate(null, null, true);
         }
-
-        // The solids the pair search resolved are measured afresh.
-        var previewRequest = new OpeningPreviewRequest(document, request.Issue, pair.First, pair.Second, request.OpeningSettings);
-        ClashOpeningPreview? preview = ClashOpeningTask.TryBuildPreview(previewRequest);
         if (_lastFocusedDocument is not null && _lastFocusedDocument.Equals(document)
             && _lastFocusedViewId is { } viewId && ReferenceEquals(_lastFocusedIssue, request.Issue))
         {
@@ -727,7 +745,7 @@ internal sealed class ClashFocusHandler(
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
             _logger.LogWarning("ClashWorks opening execute skipped: document {Model} is read-only or a family", document.Title);
-            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, false) { Severity = ClashMessageSeverity.Warning };
+            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, true) { Severity = ClashMessageSeverity.Warning };
         }
 
         using var collected = new CollectedClashElements();
@@ -738,7 +756,7 @@ internal sealed class ClashFocusHandler(
             if (TryResolveIssuePair(document, issue, collected, out string error) is not { } pair)
             {
                 _logger.LogWarning("Clash {Clash}: opening execute rejected: {Reason}", issue.Name, error);
-                return new ClashHandlerUpdate(error, null, false)
+                return new ClashHandlerUpdate(error, null, true)
                 {
                     MissingLinks = collected.MissingLinks.Count > 0 ? collected.MissingLinks.ToArray() : null,
                     Severity = ClashMessageSeverity.Error,
@@ -790,7 +808,7 @@ internal sealed class ClashFocusHandler(
             }
         }
         ClashMessageSeverity severity = result.Succeeded ? ClashMessageSeverity.Info : ClashMessageSeverity.Warning;
-        return new ClashHandlerUpdate(result.Message, result.UpdatedPreview, singleIssue is not null, resolve) { Severity = severity };
+        return new ClashHandlerUpdate(result.Message, result.UpdatedPreview, true, resolve) { Severity = severity };
     }
 
     private ClashHandlerUpdate CheckResolution(ClashResolveRequest request)
@@ -925,6 +943,16 @@ internal sealed class ClashFocusHandler(
         _lastFocusedViewId = null;
         _lastFocusedIssue = null;
         _lastBaseOverlay = null;
+    }
+
+    private void InvalidateFocus(Document document)
+    {
+        _review.InvalidateFocus(document);
+        if (_lastFocusedDocument is not null && _lastFocusedDocument.Equals(document))
+        {
+            _overlayServer.ClearForDocument(document);
+            ClearFocusedOverlay();
+        }
     }
 
     private static void CollectElements(Document document, ClashIssue issue, (string ModelName, string ModelPath, string? CentralPath) project, CollectedClashElements state)
@@ -1162,13 +1190,23 @@ internal sealed class ClashFocusHandler(
             return null;
         }
 
-        var raw = new XYZ(UnitManager.MmToFoot(p.X * 1000.0), UnitManager.MmToFoot(p.Y * 1000.0), UnitManager.MmToFoot(p.Z * 1000.0));
+        double feetPerMetre = UnitManager.MmToFoot(1000.0);
+        double x = p.X * feetPerMetre;
+        double y = p.Y * feetPerMetre;
+        double z = p.Z * feetPerMetre;
+        double distanceSquared = x * x + y * y + z * z;
+        if (double.IsInfinity(distanceSquared) || double.IsNaN(distanceSquared))
+        {
+            return null;
+        }
+        var raw = new XYZ(x, y, z);
         // GetTotalTransform maps shared to internal coordinates (checked on Конфликт190: the point lands on the wall face).
         using Transform sharedToInternal = document.ActiveProjectLocation.GetTotalTransform();
         Box3D[] candidates = new[] { sharedToInternal.OfPoint(raw), raw }
             .Select(point => new Box3D(point.X, point.Y, point.Z, point.X, point.Y, point.Z))
             .ToArray();
-        return candidates[ClashSectionBoxMath.PickClosestBoxIndex(localBox, candidates)];
+        int closest = ClashSectionBoxMath.PickClosestBoxIndex(localBox, candidates);
+        return closest >= 0 ? candidates[closest] : null;
     }
 
     private static void LogUndrawnElements(Document document, View3D view, string clash, IReadOnlyList<Element> elements)
@@ -1224,8 +1262,12 @@ internal sealed class ClashFocusHandler(
             ClearFocusedOverlay();
             if (original is not null)
             {
-                if (ClashReviewView.FindReturnView(uiDocument, original.Id, previewViewId) is not { } originalView
-                    || !ViewHelper.ActivateAndRefresh(uiDocument, originalView, _logger))
+                if (ClashReviewView.FindReturnView(uiDocument, original.Id, previewViewId) is not { } originalView)
+                {
+                    _logger.LogWarning("No other project view is available; the review view remains open.");
+                    return;
+                }
+                if (!ViewHelper.ActivateAndRefresh(uiDocument, originalView, _logger))
                 {
                     throw new InvalidOperationException("The view active before clash review could not be opened.");
                 }

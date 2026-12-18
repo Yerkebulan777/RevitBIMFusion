@@ -2,10 +2,9 @@ using ClashWorksModule.Core;
 
 namespace ClashWorksModule.Ui;
 
-/// <summary>Which open model a Revit call works on: the active one, the one a report import started in, or the one a loaded report belongs to.</summary>
+/// <summary>Which open model a log belongs to: the one a report import started in or the one a loaded report belongs to.</summary>
 internal enum ClashDocumentRole
 {
-    Active,
     Import,
     Report,
 }

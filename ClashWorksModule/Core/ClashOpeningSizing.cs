@@ -42,39 +42,6 @@ internal static class ClashOpeningSizing
         return new Box3D(centerX - width / 2, bottom, required.MinZ, centerX + width / 2, bottom + height, farFace);
     }
 
-    /// <summary>
-    /// The host's depth widened over every candidate depth that adjoins it. Repeated until nothing joins, so a chain of
-    /// candidates joins whatever the order of the list.
-    /// </summary>
-    public static (double Min, double Max) MergeAdjoining((double Min, double Max) depth, IEnumerable<(double Min, double Max)> candidates) =>
-        MergeAdjoining(depth, candidates, Adjoins);
-
-    internal static (double Min, double Max) MergeAdjoining(
-        (double Min, double Max) depth,
-        IEnumerable<(double Min, double Max)> candidates,
-        Func<(double Min, double Max), (double Min, double Max), bool> adjoins)
-    {
-        List<(double Min, double Max)> pending = [.. candidates];
-        bool grew = true;
-        while (grew)
-        {
-            grew = false;
-            for (int i = pending.Count - 1; i >= 0; i--)
-            {
-                if (adjoins(depth, pending[i]))
-                {
-                    depth = (Math.Min(depth.Min, pending[i].Min), Math.Max(depth.Max, pending[i].Max));
-                    pending.RemoveAt(i);
-                    grew = true;
-                }
-            }
-        }
-        return depth;
-    }
-
-    // TODO(human): decide when a host joins the stack. Both ranges are along the depth axis in feet.
-    public static bool Adjoins((double Min, double Max) stack, (double Min, double Max) candidate) => false;
-
     /// <summary>The value rounded up to the next multiple of the step, as the opening sizes are.</summary>
     public static double RoundUp(double value, double step) =>
         Math.Max(step, Math.Ceiling((value - Tolerance) / step) * step);
@@ -117,7 +84,7 @@ internal static class ClashOpeningSizing
 
     /// <summary>
     /// The box a merged task has to open: the union on every axis. The depth is never narrowed, because the task may
-    /// pass adjoining hosts that another clash's plan does not see (see <see cref="MergeAdjoining(ValueTuple{double, double}, IEnumerable{ValueTuple{double, double}})"/>).
+    /// have a greater depth than the newly measured clash.
     /// </summary>
     public static Box3D ComputeMergedRequired(Box3D existingBox, Box3D newRequired) =>
         existingBox.Union(newRequired);

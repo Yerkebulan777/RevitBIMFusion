@@ -94,6 +94,25 @@ public sealed class ClashNeighbourTests
         Assert.Equal([11L], excluded);
     }
 
+    [Fact]
+    public void LinkPathSpellingDoesNotHideAnUnresolvedNeighbour()
+    {
+        var link = new ClashElement(99, "AR", @"Z:\Project\AR.rvt");
+        ClashIssue first = Row("1", 10, 99) with { SecondElement = link };
+        ClashIssue resolved = Row("2", 11, 99, ClashStatus.Resolved) with
+        {
+            SecondElement = new ClashElement(99, "AR", @"z:/project/ar.RVT"),
+        };
+        ClashIssue open = Row("3", 11, 99) with { SecondElement = link };
+        ClashIssue differentModel = Row("4", 12, 99, ClashStatus.Resolved) with
+        {
+            SecondElement = new ClashElement(99, "AR", @"Z:\Other\AR.rvt"),
+        };
+
+        Assert.Equal([11L], first.ResolvedNeighbourIds([first, resolved, differentModel], IsLinked));
+        Assert.Empty(first.ResolvedNeighbourIds([first, resolved, open, differentModel], IsLinked));
+    }
+
     private static ClashIssue Row(string name, long local, long linked, ClashStatus status = ClashStatus.New) =>
         new(name, "", status, "", new ClashElement(local, "VK"), new ClashElement(linked, "AR"), null, RowFingerprint: name);
 }

@@ -211,8 +211,14 @@ internal sealed record ClashIssue(
     }
 
     // The element of this row paired with <paramref name="element"/>, or null when the row does not contain it.
-    private ClashElement? OtherEnd(ClashElement element) =>
-        FirstElement == element ? SecondElement : SecondElement == element ? FirstElement : null;
+    private ClashElement? OtherEnd(ClashElement element)
+    {
+        return Matches(FirstElement) ? SecondElement : Matches(SecondElement) ? FirstElement : null;
+
+        bool Matches(ClashElement? candidate) => candidate is not null && candidate.Id == element.Id
+            && candidate.HasUnrecognizedPath == element.HasUnrecognizedPath
+            && string.Equals(NormalizeLinkKey(candidate), NormalizeLinkKey(element), StringComparison.OrdinalIgnoreCase);
+    }
 
     public ClashListPlacement ListPlacement { get; set; } = ClashListPlacement.Pending;
 
@@ -248,7 +254,7 @@ internal sealed record ClashIssue(
             .Select(item => (Element: item, Key: GetLinkKey(item, modelName, modelPath, centralPath)))
             .Where(item => item.Key is not null)
             .GroupBy(item => item.Key!, item => item.Element!, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.Distinct().ToArray())
+            .Select(group => group.GroupBy(element => element.Id).Select(elements => elements.First()).ToArray())
             .ToArray();
 
     /// <summary>Normalizes link model keys (Revit path or model name) for case-insensitive lookup.</summary>

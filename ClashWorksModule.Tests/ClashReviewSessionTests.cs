@@ -37,6 +37,27 @@ public sealed class ClashReviewSessionTests
     }
 
     [Fact]
+    public void InvalidatingFocusRevokesResolutionAndPreservesTheOriginalView()
+    {
+        ClashIssue issue = CreateIssue("Clash 1");
+        Focus(issue, Original, selection: ["wall"]);
+        Focus(issue, Preview);
+        Assert.True(_session.CanResolve(Project, Preview, issue));
+
+        _session.InvalidateFocus(Project);
+
+        Assert.False(_session.CanResolve(Project, Preview, issue));
+        Assert.Equal(ClashFocusMode.LocalElement, Focus(issue, Preview));
+        Assert.True(_session.TryResolve(Project, Preview, issue, () => true));
+        Assert.True(_session.TryRestore(Project, Preview, (_, original) =>
+        {
+            Assert.NotNull(original);
+            Assert.Equal(Original, original.Id);
+            Assert.Equal(["wall"], original.Selection);
+        }));
+    }
+
+    [Fact]
     public void ResolutionRequiresTheActiveReviewViewAndAWritableRow()
     {
         ClashIssue issue = CreateIssue("Clash 1");
@@ -137,7 +158,7 @@ public sealed class ClashReviewSessionTests
         _session.Show<string>(Project, activeView, issue, () => selection ?? [],
             plan =>
             {
-                mode = plan.Mode;
+                mode = plan;
                 return (Preview, Preview);
             },
             _ => (zoomed, ""));

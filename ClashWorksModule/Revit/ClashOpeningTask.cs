@@ -64,22 +64,17 @@ internal static class ClashOpeningTask
     private sealed record PlanMeasurements(
         (double Min, double Max) Depth,
         double OverhangFeet,
-        IReadOnlyList<Solid> HostSolids,
         Box3D? HostBox,
         Box3D Required,
         string[] PairKeys,
         double ClearanceFeet,
         ExtractedElementGeometry? ExtractedHost);
 
-    // The types the bundled task family offers, by name, the symbols the model holds for them, and the one the plan chose.
+    // The types the bundled task family offers, by name, and the one the plan chose.
     // The family is loaded on execution, so until then the plan knows its types from the file only.
-    private sealed record SymbolChoice(string[] TypeNames, FamilySymbol[] Symbols, string? SelectedName)
+    private sealed record SymbolChoice(string[] TypeNames, string? SelectedName)
     {
-        public static readonly SymbolChoice None = new([], [], null);
-
-        // Null until execution loads the family.
-        public FamilySymbol? SelectedSymbol =>
-            Symbols.FirstOrDefault(symbol => string.Equals(symbol.Name, SelectedName, StringComparison.OrdinalIgnoreCase));
+        public static readonly SymbolChoice None = new([], null);
     }
 
     // What the plan selected and what is done with it.
@@ -189,6 +184,10 @@ internal static class ClashOpeningTask
 
         if (plan.Action == ClashOpeningActionKind.AlreadyCurrent && plan.ExistingElement is { } current)
         {
+            if (singleIssue is not null && !resolveOnly)
+            {
+                return new ClashOpeningExecutionResult(false, "Модель изменилась — проверьте расчёт и нажмите снова.", ToPreview(singleIssue, plan));
+            }
             _logger.LogInformation(
                 "Clash {Clash}: opening {Mode} already current: id={Id}, host={HostId}",
                 request.Clash,
@@ -200,7 +199,7 @@ internal static class ClashOpeningTask
             string noun = plan.Mode == ClashOpeningMode.Opening ? "Отверстие" : "Задание";
             ClashOpeningPreview? preview = singleIssue is null ? null : ToPreview(singleIssue, plan);
             // Nothing is placed: the clash is resolved right away.
-            return new ClashOpeningExecutionResult(true, $"{noun} уже актуально (ID {ElementIdHelper.GetRaw(current.Id)}).", preview, ResolveNow: true, ElementId: current.Id);
+            return new ClashOpeningExecutionResult(true, $"{noun} уже актуально (ID {ElementIdHelper.GetRaw(current.Id)}).", preview, ResolveNow: resolveOnly, ElementId: current.Id);
         }
 
         if (resolveOnly)
@@ -334,11 +333,6 @@ internal static class ClashOpeningTask
         {
             throw new ClashOpeningException($"Толщина меньше {MinHostThicknessMm} мм — проём не нужен.");
         }
-        if (scope.Mode == ClashOpeningMode.Task)
-        {
-            // Only after the thickness check: a thin partition does not become thick by what touches it.
-            depth = WidenOverAdjoining(scope, depth, pairs);
-        }
         double overhangFeet = scope.Mode == ClashOpeningMode.Task ? UnitManager.MmToFoot(OverhangMm) : 0;
 
         ExtractedElementGeometry? extracted = null;
@@ -364,7 +358,6 @@ internal static class ClashOpeningTask
             return new PlanMeasurements(
                 depth,
                 overhangFeet,
-                hostSolids,
                 ClashGeometryBounds.MeasureSolids(hostSolids, toOpening),
                 required,
                 pairs.Select(pair => pair.Source.Key + "\n" + pair.Host.Key).ToArray(),
@@ -376,21 +369,6 @@ internal static class ClashOpeningTask
             extracted?.Dispose();
             throw;
         }
-    }
-
-    // A task passes the outermost of the walls or slabs that adjoin the host through the depth, not only the host.
-    private static (double Min, double Max) WidenOverAdjoining(PlanScope scope, (double Min, double Max) depth, List<ResolvedPair> pairs)
-    {
-        List<(double Min, double Max)> adjoining = ClashOpeningGeometry.FindAdjoiningDepths(
-            scope.Primary.Host, scope.Frame, depth, pairs.Select(pair => pair.Source));
-        (double Min, double Max) widened = ClashOpeningSizing.MergeAdjoining(depth, adjoining);
-        if (widened != depth)
-        {
-            _logger.LogInformation("Clash {Clash}: depth widened over adjoining hosts, {BeforeMin}..{BeforeMax} -> {AfterMin}..{AfterMax} mm",
-                scope.Clash, UnitManager.FootToWholeMm(depth.Min), UnitManager.FootToWholeMm(depth.Max),
-                UnitManager.FootToWholeMm(widened.Min), UnitManager.FootToWholeMm(widened.Max));
-        }
-        return widened;
     }
 
     // The box every clash needs with its clearance: the union of them, and the largest clearance among them.
@@ -451,7 +429,8 @@ internal static class ClashOpeningTask
 
         bool CheckTaskTypeAndLevel(Candidate? candidate) =>
             scope.Mode == ClashOpeningMode.Task && candidate?.Element is FamilyInstance task
-                && (task.LevelId != level.Id || (symbols.SelectedSymbol is { } selected && task.Symbol.Id != selected.Id));
+                && (task.LevelId != level.Id || (symbols.SelectedName is { } selected
+                    && !string.Equals(task.Symbol.Name, selected, StringComparison.OrdinalIgnoreCase)));
     }
 
     // A floor opening is cut through the slab: nothing to snap its elevation to.
@@ -833,18 +812,12 @@ internal static class ClashOpeningTask
     }
 
     /// <summary>
-    /// The types the task family offers: its symbols when the model has it, otherwise its types as read from the file, since
-    /// it is loaded only on execution. Null when the plugin ships no such family, so no task can be placed.
+    /// The types the bundled task family offers. Null when the plugin ships no such family, so no task can be placed.
     /// </summary>
     private static SymbolChoice? LoadSymbols(Document document)
     {
-        if (FamilyHelper.FindFamily(document, TaskFamilyName) is { } family)
-        {
-            FamilySymbol[] symbols = SymbolsOf(family);
-            return new SymbolChoice([.. symbols.Select(symbol => symbol.Name)], symbols, null);
-        }
         return ClashOpeningFamilies.IsBundled(TaskFamilyName)
-            ? new SymbolChoice(ClashOpeningFamilies.ReadTypeNames(document, TaskFamilyName), [], null)
+            ? new SymbolChoice(ClashOpeningFamilies.ReadTypeNames(document, TaskFamilyName), null)
             : null;
     }
 
@@ -854,16 +827,21 @@ internal static class ClashOpeningTask
 
     private static FamilySymbol LoadBundledTaskSymbol(Document document, string? preferredName)
     {
+        if (!ClashOpeningFamilies.IsBundled(TaskFamilyName))
+        {
+            throw new ClashOpeningException(TaskFamilyMissing);
+        }
         Family family = ClashOpeningFamilies.EnsureLoaded(document, TaskFamilyName)
             ?? throw new ClashOpeningException(TaskFamilyMissing);
         FamilySymbol[] symbols = SymbolsOf(family);
-        FamilySymbol symbol = preferredName is null
-            ? symbols[0]
-            : symbols.FirstOrDefault(candidate => string.Equals(candidate.Name, preferredName, StringComparison.OrdinalIgnoreCase)) ?? symbols[0];
-        if (preferredName is not null && !string.Equals(symbol.Name, preferredName, StringComparison.OrdinalIgnoreCase))
+        FamilySymbol? symbol = preferredName is null
+            ? symbols.FirstOrDefault()
+            : symbols.FirstOrDefault(candidate => string.Equals(candidate.Name, preferredName, StringComparison.OrdinalIgnoreCase));
+        if (symbol is null)
         {
-            _logger.LogWarning("Task type {Requested} is not in the family, {Used} is placed: {Types}",
-                preferredName, symbol.Name, string.Join(", ", symbols.Select(symbol => symbol.Name)));
+            throw new ClashOpeningException(preferredName is null
+                ? "В семействе задания нет типов."
+                : $"В семействе задания не найден тип «{preferredName}».");
         }
         return symbol;
     }

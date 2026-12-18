@@ -162,7 +162,7 @@ public sealed class ClashOpeningWorkflowTests
         Assert.Equal("Теплоснабжение", heatingStem);
 
         string? tieBroken = ClashOpeningSymbolSelector.Select(
-            ["ОВ_Б", "ОВ_А"],
+            ["АР", "ОВ_Б", "ОВ_А"],
             new ClashOpeningSymbolContext(null, ClashOpeningServiceKind.Duct, null, null));
         Assert.Equal("ОВ_А", tieBroken);
     }

@@ -43,7 +43,6 @@ internal static class ClashOpeningSymbolSelector
 
         int bestScore = 0;
         string? bestName = null;
-        bool tied = false;
 
         foreach (string name in symbolNames)
         {
@@ -53,21 +52,15 @@ internal static class ClashOpeningSymbolSelector
                 score += 3;
             }
 
-            if (score > bestScore)
+            if (bestName is null || score > bestScore
+                || (score == bestScore && StringComparer.CurrentCultureIgnoreCase.Compare(name, bestName) < 0))
             {
                 bestScore = score;
                 bestName = name;
-                tied = false;
-            }
-            else if (score == bestScore && score > 0)
-            {
-                tied = true;
             }
         }
 
-        return bestScore > 0 && !tied
-            ? bestName
-            : symbolNames.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).First();
+        return bestName;
     }
 
     private static (Regex Primary, Regex? Secondary) GetPriorityPatterns(ClashOpeningSymbolContext context) => context.ServiceKind switch

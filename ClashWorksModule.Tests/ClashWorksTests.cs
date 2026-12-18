@@ -154,6 +154,25 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
+    public void InvalidOptionalCoordinatesAndScreenshotDoNotPreventImport()
+    {
+        string path = Path.Combine(_directory, "invalid-optional.html");
+        string invalidPoint = new('9', 400);
+        string rootSource = string.Join("/", Enumerable.Repeat("..", 20));
+        File.WriteAllText(path, $$"""
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td>Clash Point</td><td>Item ID</td><td>Image</td></tr>
+             <tr><td>Clash 1</td><td>X:{{invalidPoint}}, Y:1, Z:2</td><td>Element ID: 101</td><td><img src="{{rootSource}}"></td></tr>
+            </table>
+            """);
+
+        ClashIssue issue = Assert.Single(Assert.Single(ClashReportReader.Read(path)).Issues);
+        Assert.Null(issue.PointMeters);
+        Assert.Null(issue.ImagePath);
+        Assert.Equal(101, issue.FirstElement!.Id);
+    }
+
+    [Fact]
     public void RequiresMatchingRevitPathWhenReportProvidesOne()
     {
         string report = Path.Combine(_directory, "test.html");
@@ -219,7 +238,7 @@ public sealed class ClashWorksTests : IDisposable
         [
             Issue(local, new ClashElement(2, null, @"Z:\proj\AR.rvt")),
             Issue(new ClashElement(3, null, @"z:\PROJ\ar.RVT"), local),
-            Issue(local, new ClashElement(2, null, @"Z:\proj\AR.rvt")),
+            Issue(local, new ClashElement(2, null, @"z:/PROJ/ar.RVT")),
             Issue(local, new ClashElement(4, "KR")),
             Issue(local, new ClashElement(5, null)),
             Issue(new ClashElement(6, "OV"), new ClashElement(7, "VK")),
