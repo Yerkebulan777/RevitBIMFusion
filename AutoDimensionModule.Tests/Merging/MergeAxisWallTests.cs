@@ -27,6 +27,18 @@ public sealed class MergeAxisWallTests
         Assert.Null(RoomMergePair.GetPlacementWallRejection(line with { PerpOffset = Mm(100) }, walls));
     }
 
+    [Theory]
+    [InlineData(2376, false, 1, "behind-parent 1575>1500")]
+    [InlineData(2376, true, 1, "behind-parent 1575>1500")]
+    [InlineData(2451, false, 1, null)]
+    [InlineData(2376, false, -1, null)]
+    public void AxisFarBehindBothSameShiftParentsIsRejected(double axisMm, bool reversed, int secondSign, string? expected)
+    {
+        MergeFrame pair = MergeFrame.Create(Line(1, 3951), Line(2, 3951, sign: secondSign));
+        var axis = pair.CreateSpanAtOffset(Mm(axisMm));
+        Assert.Equal(expected, RoomMergePair.GetAxisRejectionReason(pair, reversed ? axis.Reversed : axis, [], null));
+    }
+
     [Fact]
     public void LaterMergeRechecksEarlierOpposingParentsOnNewAxis()
     {

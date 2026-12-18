@@ -133,6 +133,9 @@ internal static class DimensionThresholds
     // A merge across a wall between two parents already inside its limit never puts the axis closer than this to the wall face (capped by the side limit).
     public const double MergeWallFloorMm = 300.0;
 
+    // Fixed policy, not settings (no catalog row): a merged axis of a same-shift pair never sits farther than this behind both parents.
+    public const double MergeBehindParentMaxMm = 1500.0;
+
     public static double RoomOffsetBaseRightOrBelowMm { get; set; } = 500.0;
     public static double RoomOffsetBaseLeftOrAboveMm { get; set; } = 250.0;
     public static double RoomOffsetExtraAreaM2 { get; set; } = 5.0;

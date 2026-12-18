@@ -630,12 +630,33 @@ internal static class RoomMergePair
             return ownMiss;
         }
 
+        if (GetBehindParentRejectionReason(pair, axis) is string backward)
+        {
+            return backward;
+        }
+
         if (FindNearbyWallBlock(pair, axis, walls, normalSign) is PlanWallAxes.ParallelWallBlock block)
         {
             return DescribeNearbyWallBlock(block);
         }
 
         return null;
+    }
+
+    // Same-shift pair only: the axis may not sit more than MergeBehindParentMaxMm behind both parents along their shared shift normal.
+    private static string? GetBehindParentRejectionReason(MergeFrame pair, RoomLineCornerJoin.AxisSpan axis)
+    {
+        if (pair.HasOpposingShift)
+        {
+            return null;
+        }
+
+        double axisPerp = axis.ShiftNormal.DotProduct(pair.Frame.ShiftNormal) < 0 ? -axis.PerpOffset : axis.PerpOffset;
+        double backwardMm = UnitManager.FootToWholeMm(Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset) - axisPerp);
+
+        return backwardMm > DimensionThresholds.MergeBehindParentMaxMm
+            ? "behind-parent " + DimLineLogText.FormatMillimeters(backwardMm) + ">" + DimLineLogText.FormatMillimeters(DimensionThresholds.MergeBehindParentMaxMm)
+            : null;
     }
 
     // Like a parallel wall: the axis keeps the ahead/behind/text-side distance from the face of a column it runs past, unless a parent line already stood that close (then no closer).
