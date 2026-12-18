@@ -196,10 +196,10 @@ public sealed class CombinedMergeTests
     }
 
     [Theory]
-    [InlineData(true, 5, 2)]
+    [InlineData(true, 5, 1)]
     [InlineData(false, 5, 1)]
     [InlineData(true, 0, 1)]
-    public void OpposingShiftInCrossMergeRequiresRoundedMeanAtLeastThree(bool opposing, int collisionCount, int expectedCount)
+    public void OpposingShiftInCrossMergeStillMergesWithWorstCollisions(bool opposing, int collisionCount, int expectedCount)
     {
         using var pairMin = new PairMinScoreScope(lineMin: 0, pairMin: 0);
         DimLineJournal.Lines.Clear();
@@ -213,10 +213,6 @@ public sealed class CombinedMergeTests
 
         Assert.Equal(expectedCount, merged.Count);
         Assert.Equal(expectedCount, exhaustive.Count);
-        if (expectedCount == 2)
-        {
-            Assert.Contains(DimLineJournal.Lines, text => text.Contains("line-score 2<3"));
-        }
     }
 
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());

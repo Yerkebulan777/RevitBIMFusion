@@ -5,12 +5,12 @@ namespace AutoDimensionModule.Services;
 /// <summary>
 /// The one minimum-score gate behind <see cref="DimensionThresholds.MergePairMinScore"/> and
 /// <see cref="DimensionThresholds.MergeLineMinScore"/> for plan merge 11 and the stage-12 merges
-/// (opposing shift normals require a rounded mean of at least <see cref="OpposingLineMinScore"/> = 3).
+/// (opposing shift normals require a rounded mean of at least <see cref="OpposingLineMinScore"/> = 1).
 /// Comparisons are strict: exactly at a threshold passes.
 /// </summary>
 internal static class MergeScoreGate
 {
-    internal const double OpposingLineMinScore = 3;
+    internal const double OpposingLineMinScore = 1;
 
     /// <summary>Check the pair first, then the rounded mean of both scores.</summary>
     internal static StayReason? Evaluate(DimLineScore line, DimPairScore pair, bool opposingShift = false)

@@ -427,10 +427,10 @@ public sealed class SharedFaceMergerTests
     }
 
     [Theory]
-    [InlineData(true, 5, 2)]
+    [InlineData(true, 5, 1)]
     [InlineData(false, 5, 1)]
     [InlineData(true, 0, 1)]
-    public void OpposingShiftInSharedFaceMergeRequiresRoundedMeanAtLeastThree(bool opposing, int collisionCount, int expectedCount)
+    public void OpposingShiftInSharedFaceMergeStillMergesWithWorstCollisions(bool opposing, int collisionCount, int expectedCount)
     {
         using var scope = new PairMinScoreScope(lineMin: 0, pairMin: 0);
         DimLineJournal.Lines.Clear();
@@ -444,10 +444,6 @@ public sealed class SharedFaceMergerTests
         RunLines result = MergeLines(context, [first, second]);
 
         Assert.Equal(expectedCount, result.Rooms.Count);
-        if (expectedCount == 2)
-        {
-            Assert.Contains(DimLineJournal.Lines, text => text.Contains("line-score 2<3"));
-        }
     }
 
     internal static RunLines MergeLines(DimensionRunContext context, List<DimLine> lines)

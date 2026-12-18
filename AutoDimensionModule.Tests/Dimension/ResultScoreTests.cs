@@ -68,11 +68,11 @@ public sealed class ResultScoreTests
     }
 
     [Theory]
-    [InlineData(0, 2, 2, true, "line-score 2<3 ")]
-    [InlineData(0, 3, 2, true, null)]
-    [InlineData(0, 2, 2, false, null)]
+    [InlineData(0, 0, 0, true, "line-score 0<1 ")]
+    [InlineData(0, 1, 0, true, null)]
+    [InlineData(0, 0, 0, false, null)]
     [InlineData(4, 3, 3, true, "line-score 3<4 ")]
-    public void OpposingShiftRequiresRoundedMeanAtLeastThree(double lineMin, double lineTotal, double pairTotal, bool opposingShift, string? expectedPrefix)
+    public void OpposingShiftRequiresRoundedMeanAtLeastOne(double lineMin, double lineTotal, double pairTotal, bool opposingShift, string? expectedPrefix)
     {
         using var minimums = new PairMinScoreScope(lineMin: lineMin, pairMin: 0);
         var line = new DimLineScore(lineTotal, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 0);
