@@ -456,9 +456,12 @@ public class DimLineScoreTests
 
         DimLineScore critical = score with { DensityStepMm = 20, CrowdedCount = 2, LineCrossings = 1 };
         Assert.Equal("0.05 (g=0.5 o=0.75 a=0.25 sd=-1 md=0.5 cl=-0.2 p=0.25 m=-0.5 cr=-0.5 crowded=2 cross=1)", critical.ToCompactString());
+
+        DimLineScore blocked = critical with { CollisionCount = 2, CrossingWalls = 2 };
+        Assert.Equal("0.05 (g=0.5 o=0.75 a=0.25 sd=-1 md=0.5 cl=-0.2 p=0.25 m=-0.5 cr=-0.5 crowded=2 cross=1 hits=2 walls=2)", blocked.ToCompactString());
     }
 
     [Fact]
-    public void MergeUpperBoundIsOneBelowTheCeilingBecauseCollisionStaysZero()
-        => Assert.Equal(DimLineScore.Ceiling - 1, DimLineScore.MergeUpperBound(1, 1, 1, 1).Total, 9);
+    public void MergeUpperBoundReachesTheCeilingBecauseCollisionIsOptimistic()
+        => Assert.Equal(DimLineScore.Ceiling, DimLineScore.MergeUpperBound(1, 1, 1, 1).Total, 9);
 }

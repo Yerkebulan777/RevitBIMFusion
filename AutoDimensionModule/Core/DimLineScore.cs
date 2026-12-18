@@ -82,10 +82,11 @@ internal readonly record struct DimLineScore(
     internal static double MassShareBound(double lengthMm) => (LengthPart(lengthMm) + 1) / 2;
 
     // Optimistic line bound for the merge queue: coefficients the queue has not measured yet stay at +1
-    // (Collision stays at 0: +1 needs measured perpendicular walls, so the bound's Total is Ceiling - 1).
+    // (Collision is +1 too: perpendicular walls alone can reach it, so the bound's Total is Ceiling and never below a measured line).
     internal static DimLineScore MergeUpperBound(double gap, double? ownWall, double proportion, double mass)
         => new(gap, 1, BestStepMm)
         {
+            CrossingWalls = WorstCollisions,
             OwnWall = ownWall,
             MeanDensity = 1,
             Proportion = proportion,
@@ -164,7 +165,9 @@ internal readonly record struct DimLineScore(
             + " sd=" + FormatValue(StepDensity) + " md=" + FormatValue(MeanDensity) + " cl=" + FormatValue(Collision)
             + " p=" + FormatValue(Proportion) + " m=" + FormatValue(Mass) + " cr=" + FormatValue(Crowding);
         string extras = (IsCritical ? " crowded=" + CrowdedCount : string.Empty)
-            + (LineCrossings > 0 ? " cross=" + LineCrossings : string.Empty);
+            + (LineCrossings > 0 ? " cross=" + LineCrossings : string.Empty)
+            + (CollisionCount > 0 ? " hits=" + CollisionCount : string.Empty)
+            + (CrossingWalls > 0 ? " walls=" + CrossingWalls : string.Empty);
         return factors + extras;
     }
 
