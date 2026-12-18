@@ -140,12 +140,17 @@ public static class ResultFileWriter
 
         _ = Directory.CreateDirectory(directory);
 
-        string tmpPath = resultFilePath + ".tmp";
-        XDocument document = CreateDocument(result);
-
-        document.Save(tmpPath);
-
-        FileCleaner.MoveOver(tmpPath, resultFilePath);
+        string tmpPath = $"{resultFilePath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            XDocument document = CreateDocument(result);
+            document.Save(tmpPath);
+            FileCleaner.MoveOver(tmpPath, resultFilePath);
+        }
+        finally
+        {
+            FileCleaner.DeleteExistsFile(tmpPath);
+        }
     }
 
     public static bool WriteSafe(string? resultFilePath, ResultFile result, ILogger logger)

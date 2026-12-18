@@ -52,7 +52,6 @@ public sealed class AutoDimensionWorkerCommand(ILogger<AutoDimensionWorkerComman
         }
         finally
         {
-            LogManager.Shutdown();
             if (File.Exists(logPath))
             {
                 File.Copy(logPath, Path.Combine(directory, "opening.log"));

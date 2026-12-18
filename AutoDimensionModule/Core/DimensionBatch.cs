@@ -223,7 +223,6 @@ public static class DimensionBatch
 
         finally
         {
-            LogManager.Shutdown();
             File.Copy(logPath, Path.Combine(directory, id + ".log"));
         }
     }

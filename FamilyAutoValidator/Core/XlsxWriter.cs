@@ -38,24 +38,31 @@ public static class XlsxWriter
 
     public static void Write(string path, IReadOnlyList<XlsxSheet> sheets)
     {
-        string tmpPath = path + ".tmp";
-        using (FileStream stream = new(tmpPath, FileMode.Create))
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+        string tmpPath = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
         {
-            WriteEntry(zip, "[Content_Types].xml", BuildContentTypes(sheets));
-            WriteEntry(zip, "_rels/.rels",
-                $@"<?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?>
-<Relationships xmlns=""{RelNamespace}""><Relationship Id=""rIdWb"" Type=""{OfficeRelNamespace}/officeDocument"" Target=""xl/workbook.xml""/></Relationships>");
-            WriteEntry(zip, "xl/workbook.xml", BuildWorkbook(sheets));
-            WriteEntry(zip, "xl/_rels/workbook.xml.rels", BuildWorkbookRels(sheets));
-            WriteEntry(zip, "xl/styles.xml", StylesXml);
-            for (int index = 0; index < sheets.Count; index++)
+            using (FileStream stream = new(tmpPath, FileMode.Create))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
             {
-                WriteEntry(zip, $"xl/worksheets/sheet{index + 1}.xml", BuildSheet(sheets[index]));
+                WriteEntry(zip, "[Content_Types].xml", BuildContentTypes(sheets));
+                WriteEntry(zip, "_rels/.rels",
+                    $@"<?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?>
+<Relationships xmlns=""{RelNamespace}""><Relationship Id=""rIdWb"" Type=""{OfficeRelNamespace}/officeDocument"" Target=""xl/workbook.xml""/></Relationships>");
+                WriteEntry(zip, "xl/workbook.xml", BuildWorkbook(sheets));
+                WriteEntry(zip, "xl/_rels/workbook.xml.rels", BuildWorkbookRels(sheets));
+                WriteEntry(zip, "xl/styles.xml", StylesXml);
+                for (int index = 0; index < sheets.Count; index++)
+                {
+                    WriteEntry(zip, $"xl/worksheets/sheet{index + 1}.xml", BuildSheet(sheets[index]));
+                }
             }
-        }
 
-        FileCleaner.MoveOver(tmpPath, path);
+            FileCleaner.MoveOver(tmpPath, path);
+        }
+        finally
+        {
+            FileCleaner.DeleteExistsFile(tmpPath);
+        }
     }
 
     private static string BuildContentTypes(IReadOnlyList<XlsxSheet> sheets)

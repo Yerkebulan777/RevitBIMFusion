@@ -38,6 +38,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool _retrySelectionPreview;
     private bool _updatingSettingsUi;
     private bool _selectionBusy;
+    private bool _resolving;
+    private Task _resolution = Task.CompletedTask;
 
     // The report files one import loaded; the choice list shows them, the fields below mirror the selected one.
     private readonly List<LoadedReport> _reports = [];
@@ -190,6 +192,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     public string ProgressText { get => _progressText; private set => Set(ref _progressText, value); }
     public bool ProgressActive { get => _progressActive; private set => Set(ref _progressActive, value); }
     internal bool NeedsPreviewRetry { get => _retrySelectionPreview; private set => Set(ref _retrySelectionPreview, value); }
+    internal Task PendingResolution => _resolution;
 
     public string OpeningSummaryText { get => _openingSummaryText; private set => Set(ref _openingSummaryText, value); }
     public bool OpeningSummaryVisible { get => _openingSummaryVisible; private set => Set(ref _openingSummaryVisible, value); }
@@ -831,7 +834,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
 
         bool editableDocument = _host.IsReportDocumentEditable;
-        _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue);
+        _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue) && !_resolving;
         UpdateOpeningPanel(singleIssue, editableDocument);
         _resolveCommand.RaiseCanExecuteChanged();
         _openingCommand.RaiseCanExecuteChanged();
@@ -879,7 +882,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             OpeningButtonText = preview.ButtonLabel;
             // An existing task or opening needs nothing but the report entry, so its button waits until the clash can be marked resolved.
             bool canExecute = preview.ResolveOnly ? _host.CanResolve(singleIssue) : preview.CanExecute;
-            _openingEnabled = editableDocument && canExecute && !singleIssue.IsLinkMissing && singleIssue.Status != ClashStatus.Resolved;
+            _openingEnabled = editableDocument && canExecute && !singleIssue.IsLinkMissing && singleIssue.Status != ClashStatus.Resolved && !_resolving;
             if (preview.ResolveOnly)
             {
                 // The caption is the same as right after a placement, where the button is off: the tooltip tells this press resolves.
@@ -1095,7 +1098,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void ResolveIssueCore(ClashIssue issue, bool selectNextUnresolved, string? prefixMessage)
     {
-        if (_reportPath is not { } reportPath || !_host.IsReportDocumentActive)
+        if (_reportPath is not { } reportPath || !_host.IsReportDocumentActive || !_host.CanResolve(issue))
         {
             return;
         }
@@ -1108,59 +1111,119 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         // A failed write into the report goes to the module's own log, even if another command took the shared logger since.
         _host.OpenLog(ClashDocumentRole.Report);
-        if (!_host.TryResolve(issue, () => issue.SaveResolution(row => TrySaveResolution(reportPath, test, row))))
-        {
-            return;
-        }
-
-        string names = string.Join(", ", new[] { issue }.Concat(issue.Inner).Select(row => row.Name));
-        _logger.LogInformation("Clash {Clash} marked resolved in {Path}", names, reportPath);
-        string resolvedText = $"{names}: отмечено решённым.";
-        SetStatus(string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}");
-        _openingPreview = null;
-        _selectionPreviews.Clear();
-        _host.Post(() =>
-        {
-            if (!_closed)
-            {
-                RestoreViewIfPending();
-            }
-        });
-
-        // The next clash is picked from the grid's order, before the refresh changes it.
-        ClashIssue? nextIssue = selectNextUnresolved
-            ? (VisibleIssueSource?.Invoke() ?? Enumerable.Empty<ClashIssue>())
-                .SkipWhile(candidate => !ReferenceEquals(candidate, issue))
-                .Skip(1)
-                .FirstOrDefault(candidate => candidate.Status != ClashStatus.Resolved && !candidate.IsLinkMissing)
-            : null;
-
-        RefreshIssues();
-        if (nextIssue is not null)
-        {
-            SelectIssueRequested?.Invoke(nextIssue);
-        }
+        _resolving = true;
+        _resolution = SaveResolutionAsync(reportPath, test, issue, selectNextUnresolved, prefixMessage);
     }
 
-    private bool TrySaveResolution(string reportPath, ClashTest test, ClashIssue issue)
+    private async Task SaveResolutionAsync(string reportPath, ClashTest test, ClashIssue issue, bool selectNextUnresolved, string? prefixMessage)
+    {
+        // Hidden rows of a merged clash are written first; a failure leaves this row unresolved.
+        ClashIssue[] rows = issue.Inner
+            .Where(row => !row.MarkedResolved && row.ReportStatus != ClashStatus.Resolved)
+            .Concat(new[] { issue })
+            .ToArray();
+        (int Written, Exception? Error) = await Task.Run(() => SaveRows(reportPath, test, rows)).ConfigureAwait(false);
+        var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _host.Post(() => CompleteResolution(completed, issue, rows, Written, Error, reportPath, selectNextUnresolved, prefixMessage));
+        await completed.Task.ConfigureAwait(false);
+    }
+
+    private static (int Written, Exception? Error) SaveRows(string reportPath, ClashTest test, ClashIssue[] rows)
+    {
+        for (int index = 0; index < rows.Length; index++)
+        {
+            try
+            {
+                ClashReportReader.MarkResolved(reportPath, test, rows[index]);
+            }
+            catch (InvalidDataException ex)
+            {
+                return (index, ex);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                return (index, ex);
+            }
+        }
+
+        return (rows.Length, null);
+    }
+
+    private void CompleteResolution(TaskCompletionSource<bool> completed, ClashIssue issue, ClashIssue[] rows,
+        int written, Exception? error, string reportPath, bool selectNextUnresolved, string? prefixMessage)
     {
         try
         {
-            ClashReportReader.MarkResolved(reportPath, test, issue);
-            return true;
-        }
-        catch (InvalidDataException ex)
-        {
-            _logger.LogWarning(ex, "Clash report {Path} changed since import", reportPath);
-            SetStatus("Отчёт изменился. Загрузите его снова.", ClashMessageSeverity.Warning);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-        {
-            _logger.LogError(ex, "Could not save resolution for clash {Clash} to {Path}", issue.Name, reportPath);
-            SetStatus("Не удалось сохранить статус. Проверьте доступ к файлу.", ClashMessageSeverity.Error);
-        }
+            _resolving = false;
+            if (_closed)
+            {
+                return;
+            }
 
-        return false;
+            for (int index = 0; index < written; index++)
+            {
+                if (!ReferenceEquals(rows[index], issue))
+                {
+                    rows[index].MarkedResolved = true;
+                }
+            }
+
+            if (error is not null)
+            {
+                ClashIssue failed = rows[written];
+                if (error is InvalidDataException)
+                {
+                    _logger.LogWarning(error, "Clash report {Path} changed since import", reportPath);
+                    SetStatus("Отчёт изменился. Загрузите его снова.", ClashMessageSeverity.Warning);
+                }
+                else
+                {
+                    _logger.LogError(error, "Could not save resolution for clash {Clash} to {Path}", failed.Name, reportPath);
+                    SetStatus("Не удалось сохранить статус. Проверьте доступ к файлу.", ClashMessageSeverity.Error);
+                }
+                UpdateActions();
+                return;
+            }
+
+            if (!_host.TryResolve(issue, () => true))
+            {
+                UpdateActions();
+                return;
+            }
+
+            string names = string.Join(", ", new[] { issue }.Concat(issue.Inner).Select(row => row.Name));
+            _logger.LogInformation("Clash {Clash} marked resolved in {Path}", names, reportPath);
+            string resolvedText = $"{names}: отмечено решённым.";
+            SetStatus(string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}");
+            _openingPreview = null;
+            _selectionPreviews.Clear();
+            _host.Post(() =>
+            {
+                if (!_closed)
+                {
+                    RestoreViewIfPending();
+                }
+            });
+
+            // The next clash is picked from the grid's order, before the refresh changes it.
+            ClashIssue? nextIssue = selectNextUnresolved
+                ? (VisibleIssueSource?.Invoke() ?? Enumerable.Empty<ClashIssue>())
+                    .SkipWhile(candidate => !ReferenceEquals(candidate, issue))
+                    .Skip(1)
+                    .FirstOrDefault(candidate => candidate.Status != ClashStatus.Resolved && !candidate.IsLinkMissing)
+                : null;
+
+            RefreshIssues();
+            if (nextIssue is not null)
+            {
+                SelectIssueRequested?.Invoke(nextIssue);
+            }
+            UpdateActions();
+        }
+        finally
+        {
+            _ = completed.TrySetResult(true);
+        }
     }
 
     private void OnActiveDocumentChanged()
@@ -1271,7 +1334,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool ReportBusy(bool allowSupersedePreview = false)
     {
         bool canSupersede = allowSupersedePreview && _host.CanSupersedePending;
-        if (_linkSearch is null && (!_host.IsRequestQueued || canSupersede))
+        if (!_resolving && _linkSearch is null && (!_host.IsRequestQueued || canSupersede))
         {
             return false;
         }

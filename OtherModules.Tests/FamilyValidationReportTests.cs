@@ -108,11 +108,11 @@ public sealed class FamilyValidationReportTests
             XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             XElement cell = Assert.Single(XDocument.Load(sheet).Descendants(ns + "t"));
             Assert.Equal("A&<\U0001F600", cell.Value);
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, Path.GetFileName(path) + ".*.tmp"));
         }
         finally
         {
             File.Delete(path);
-            File.Delete(path + ".tmp");
         }
     }
 

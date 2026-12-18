@@ -2,7 +2,6 @@ using System.IO;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CommonUtils.Logging;
-using CommonUtils.Helpers;
 using FamilyAutoValidator.Core;
 using FamilyAutoValidator.Revit;
 using Microsoft.Extensions.Logging;
@@ -50,10 +49,7 @@ public sealed class FamilyAutoValidateWorkerCommand(ILogger<FamilyAutoValidateWo
             using UIDocument uidoc = application.OpenAndActivateDocument(model, options, detachAndPrompt: true)
                 ?? throw new InvalidOperationException("Could not open model.");
             string modelTitle = Path.GetFileNameWithoutExtension(task.FilePath);
-            string reportDirectory = string.IsNullOrEmpty(task.OutputDirectory)
-                ? Path.GetDirectoryName(task.FilePath) ?? outputDirectory
-                : outputDirectory;
-            string reportPath = Path.Combine(reportDirectory, $"{modelTitle}_report_{DateTime.Now:yyyyMMdd_HHmm}.xlsx".GetSafeFileName());
+            string reportPath = FmReportPaths.ModelReport(task.FilePath, modelTitle, task.OutputDirectory);
             var service = new FamilyValidationService(LoggerFactory.CreateLogger<FamilyValidationService>());
             FmValidationRun run = service.Validate(uidoc.Document, packageNumber, reportPath, modelTitle);
             logger.LogInformation("FAMVAL report: {Report}", reportPath);
@@ -66,7 +62,6 @@ public sealed class FamilyAutoValidateWorkerCommand(ILogger<FamilyAutoValidateWo
         }
         finally
         {
-            LogManager.Shutdown();
             if (File.Exists(logPath))
             {
                 File.Copy(logPath, Path.Combine(outputDirectory, "validation.log"), overwrite: true);

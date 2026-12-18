@@ -203,7 +203,7 @@ public sealed class PrinterPdfProcessor(ILogger<PrinterPdfProcessor> logger, She
         }
 
         string reason = string.IsNullOrWhiteSpace(result.FailureReason) ? "Слияние не удалось" : result.FailureReason!;
-        return ExportResult.Failure($"Сбой слияния PDF — напечатано {ordered.Count} из {ordered.Count}, слито {result.MergedSheets}: {reason}");
+        return ExportResult.Failure($"Сбой слияния PDF — напечатано {ordered.Count} листов, слито {result.MergedSheets}: {reason}");
     }
 
 

@@ -25,7 +25,7 @@ internal sealed partial class ValidationSettingsWindow : Window
         }
     }
 
-    private void Check(object sender, RoutedEventArgs args)
+    private async void Check(object sender, RoutedEventArgs args)
     {
         string login = Login.Text;
         string password = Password.Password;
@@ -35,13 +35,13 @@ internal sealed partial class ValidationSettingsWindow : Window
             return;
         }
 
-        if (LoadPackageNumbers(login, password) is { } packages)
+        if (await LoadPackageNumbersAsync(login, password) is { } packages)
         {
             ShowStatus($"Вход выполнен. Доступно ПЧ: {packages.Count}.", Brushes.SeaGreen);
         }
     }
 
-    private void Submit(object sender, RoutedEventArgs args)
+    private async void Submit(object sender, RoutedEventArgs args)
     {
         if (!int.TryParse(PackageNumber.Text, out int packageNumber))
         {
@@ -64,7 +64,7 @@ internal sealed partial class ValidationSettingsWindow : Window
             return;
         }
 
-        if (LoadPackageNumbers(login, password) is not { } packages)
+        if (await LoadPackageNumbersAsync(login, password) is not { } packages)
         {
             return;
         }
@@ -98,13 +98,20 @@ internal sealed partial class ValidationSettingsWindow : Window
         DialogResult = true;
     }
 
-    private List<int>? LoadPackageNumbers(string login, string password)
+    private async Task<List<int>?> LoadPackageNumbersAsync(string login, string password)
     {
         try
         {
-            var tokens = new FmTokenState();
-            FmAuthClient.Login(login, password, tokens);
-            List<int> packages = FmApiClient.GetPackageNumbers(tokens);
+            List<int> packages = await Task.Run(() =>
+            {
+                var tokens = new FmTokenState();
+                FmAuthClient.Login(login, password, tokens);
+                return FmApiClient.GetPackageNumbers(tokens);
+            });
+            if (!IsVisible)
+            {
+                return null;
+            }
             PackageNumber.ItemsSource = packages;
             return packages;
         }

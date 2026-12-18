@@ -678,6 +678,7 @@ public sealed class ClashReviewViewModelTests
 
             vm.ResolveCommand.Execute(null);
             vm.ApplyUpdate(new ClashPaneUpdate(null, null, false, issue) { SelectNextUnresolved = false });
+            await vm.PendingResolution;
 
             Assert.Contains("<td>Resolved</td>", File.ReadAllText(second));
             Assert.DoesNotContain("<td>Resolved</td>", File.ReadAllText(first));

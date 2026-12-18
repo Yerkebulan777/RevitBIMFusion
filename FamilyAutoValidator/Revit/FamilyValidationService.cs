@@ -16,13 +16,18 @@ public sealed class FamilyValidationService(ILogger<FamilyValidationService> log
     public FmValidationRun Validate(Document doc, int packageNumber, string reportPath, string? modelTitle = null)
     {
         string title = modelTitle ?? doc.Title;
+        FmCollectedFamilies collected = FamilyValidationCollector.Collect(doc);
+        return Validate(collected, title, doc.PathName is { Length: > 0 } ? doc.PathName : title, packageNumber, reportPath);
+    }
+
+    /// <summary>Проверка уже собранных данных модели: сеть и запись отчёта не требуют Revit API и могут идти в фоне.</summary>
+    public FmValidationRun Validate(FmCollectedFamilies collected, string title, string modelPath, int packageNumber, string reportPath)
+    {
         var stopwatch = Stopwatch.StartNew();
         EnsureAuthenticated();
         FmProject project = ResolveProject(title);
         EnsurePackageNumber(packageNumber);
-        logger.LogInformation("Validating {Model} against Family Manager", doc.PathName is { Length: > 0 } ? doc.PathName : title);
-
-        FmCollectedFamilies collected = FamilyValidationCollector.Collect(doc);
+        logger.LogInformation("Validating {Model} against Family Manager", modelPath);
         logger.LogInformation("Collected {Families} families and system types for {Model}", collected.Entries.Count, title);
 
         FmValidationRequest request = FmValidationRequestBuilder.Build(title, project, packageNumber, collected.Entries, collected.AllFamilies);
