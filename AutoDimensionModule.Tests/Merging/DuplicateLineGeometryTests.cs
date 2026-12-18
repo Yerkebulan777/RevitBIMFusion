@@ -571,7 +571,8 @@ public sealed class DuplicateLineGeometryTests
             Weight = BoundaryWeight.Brickwork,
             OwnBoundaryElementIds = [new ElementId(10), new ElementId(11)],
             PerpendicularOnly = true,
-            Score = new DimLineScore(1, 0, 1000),
+            // Area 1: the winner must outscore the loser whose faces re-measure to a longer mean segment.
+            Score = new DimLineScore(1, 1, 1000),
         };
         var loserLine = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, UnitManager.MmToFoot(2000), UnitManager.MmToFoot(1000), [])
         {

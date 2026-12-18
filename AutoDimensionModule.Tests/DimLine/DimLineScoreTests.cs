@@ -65,61 +65,46 @@ public class DimLineScoreTests
         Assert.Equal(-1, DimPairScore.CenterShare(6000));
     }
 
-    [Fact]
-    public void MeanDensityRampsFromBestToWorstFacesPerMeter()
-    {
-        Assert.Equal(1, DimLineScore.MeanDensityShare(1, 1000));
-        Assert.Equal(1, DimLineScore.MeanDensityShare(1, 2000));
-        Assert.Equal(1, DimLineScore.MeanDensityShare(0, 5000));
-        Assert.Equal(-1, DimLineScore.MeanDensityShare(10, 1000));
-        Assert.Equal(-1, DimLineScore.MeanDensityShare(15, 1000));
-        Assert.Equal(0, DimLineScore.MeanDensityShare(22, 4000), 9);
-    }
+    [Theory]
+    [InlineData(new double[0], 1)]
+    [InlineData(new double[] { 0 }, 1)]
+    [InlineData(new double[] { 0, 550, 1100 }, 0)] // mean 550 mm, the midpoint
+    [InlineData(new double[] { 0, 40, 1100 }, 0)] // uneven 40 + 1060, mean still 550 mm
+    [InlineData(new double[] { 0, 100, 200 }, -1)] // mean 100 mm
+    [InlineData(new double[] { 0, 20, 100 }, -1)] // below the worst
+    [InlineData(new double[] { 0, 500, 1000 }, -1d / 9)] // mean 500 mm
+    [InlineData(new double[] { 0, 1000, 2000 }, 1)] // mean 1000 mm
+    [InlineData(new double[] { 0, 3000 }, 1)] // above the best
+    [InlineData(new double[] { 1550, 0, 775 }, 0.5)] // mean 775 mm; order does not matter
+    [InlineData(new double[] { 0, 0, 1000 }, 1)] // coincident faces place no dimension: one 1000 mm segment
+    [InlineData(new double[] { 0, 10, 1000 }, 1)] // a segment under MinDimensionMm is not placed either
+    [InlineData(new double[] { 0, 10 }, 1)] // nothing placed
+    public void MeanDensityRampsWithMeanSegmentLength(double[] alongMm, double expected)
+        => Assert.Equal(expected, DimLineScore.MeanSegmentShare(DimensionReferenceDensity.MeasureSpacing(alongMm).MeanSegmentMm), 9);
 
     [Fact]
-    public void MeanDensityRampsAccordingToCustomThreshold()
+    public void CalculateTakesMeanDensityFromTheMeasuredFaces()
+        => Assert.Equal(-1d / 9, DimLineScore.Calculate(500, null, DimensionReferenceDensity.MeasureSpacing([0, 500, 1000])).MeanDensity, 9);
+
+    [Fact]
+    public void MeanDensityFollowsCustomThresholdsAndSurvivesInvalidOnes()
     {
-        double originalBest = DimensionThresholds.MeanDensityBestFacesPerMeter;
-        double originalWorst = DimensionThresholds.MeanDensityWorstFacesPerMeter;
+        double originalWorst = DimensionThresholds.MeanSegmentWorstMm;
+        double originalBest = DimensionThresholds.MeanSegmentBestMm;
         try
         {
-            DimensionThresholds.MeanDensityBestFacesPerMeter = 0.5;
-            DimensionThresholds.MeanDensityWorstFacesPerMeter = 5.0;
-            Assert.Equal(1, DimLineScore.MeanDensityShare(1, 2000));
-            Assert.Equal(-1, DimLineScore.MeanDensityShare(5, 1000));
-            Assert.Equal(0, DimLineScore.MeanDensityShare(11, 4000), 9);
+            DimensionThresholds.MeanSegmentWorstMm = 0;
+            DimensionThresholds.MeanSegmentBestMm = 2000;
+            Assert.Equal(-0.5, DimLineScore.MeanSegmentShare(500), 9);
+
+            DimensionThresholds.MeanSegmentWorstMm = 800;
+            DimensionThresholds.MeanSegmentBestMm = 400;
+            Assert.InRange(DimLineScore.MeanSegmentShare(500), -1, 1);
         }
         finally
         {
-            DimensionThresholds.MeanDensityBestFacesPerMeter = originalBest;
-            DimensionThresholds.MeanDensityWorstFacesPerMeter = originalWorst;
-        }
-    }
-
-    [Fact]
-    public void MeanDensityGracefullyHandlesInvalidAndEdgeCaseThresholds()
-    {
-        double originalBest = DimensionThresholds.MeanDensityBestFacesPerMeter;
-        double originalWorst = DimensionThresholds.MeanDensityWorstFacesPerMeter;
-        try
-        {
-            DimensionThresholds.MeanDensityBestFacesPerMeter = 5.0;
-            DimensionThresholds.MeanDensityWorstFacesPerMeter = 2.0;
-            double score = DimLineScore.MeanDensityShare(5, 1000);
-            Assert.False(double.IsNaN(score));
-            Assert.False(double.IsInfinity(score));
-
-            DimensionThresholds.MeanDensityBestFacesPerMeter = -1.0;
-            DimensionThresholds.MeanDensityWorstFacesPerMeter = 5.0;
-            Assert.Equal(1, DimLineScore.MeanDensityShare(0, 1000));
-
-            Assert.Equal(1, DimLineScore.MeanDensityShare(5, 0));
-            Assert.Equal(1, DimLineScore.MeanDensityShare(5, -100));
-        }
-        finally
-        {
-            DimensionThresholds.MeanDensityBestFacesPerMeter = originalBest;
-            DimensionThresholds.MeanDensityWorstFacesPerMeter = originalWorst;
+            DimensionThresholds.MeanSegmentWorstMm = originalWorst;
+            DimensionThresholds.MeanSegmentBestMm = originalBest;
         }
     }
 

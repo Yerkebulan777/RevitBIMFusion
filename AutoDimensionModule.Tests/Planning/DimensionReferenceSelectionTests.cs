@@ -133,7 +133,8 @@ public sealed class DimensionReferenceSelectionTests
 
         Assert.Equal(30, score.DensityStepMm);
         Assert.Equal(1, score.CrowdedCount);
-        Assert.Equal(line.Score!.Value with { DensityStepMm = 30, CrowdedCount = 1 }, score);
+        // One 30 mm segment: MeanDensity is re-measured on the selected faces too (≤ MeanSegmentWorstMm → −1).
+        Assert.Equal(line.Score!.Value with { DensityStepMm = 30, CrowdedCount = 1, MeanDensity = -1 }, score);
         Assert.Equal(1000, input.Line.Score!.Value.DensityStepMm);
     }
 

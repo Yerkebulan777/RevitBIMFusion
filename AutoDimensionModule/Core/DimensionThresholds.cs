@@ -225,9 +225,9 @@ internal static class DimensionThresholds
 
     public static double CriticalDensityStepMm { get; set; } = 50.0;
 
-    public static double MeanDensityBestFacesPerMeter { get; set; } = 1.0;
+    public static double MeanSegmentWorstMm { get; set; } = 100.0;
 
-    public static double MeanDensityWorstFacesPerMeter { get; set; } = 10.0;
+    public static double MeanSegmentBestMm { get; set; } = 1000.0;
 
     public static double SmallRoomCollinearPerpMm { get; set; } = 3000.0;
 

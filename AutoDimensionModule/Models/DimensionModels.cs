@@ -371,13 +371,10 @@ internal sealed record DimLine(
     internal DimLine WithScore(IReadOnlyList<double> alongMm, int collisionCount)
     {
         IReadOnlyList<RoomRef> scored = EnteredRooms.Count == 0 ? Rooms : DistinctRooms(Rooms.Concat(EnteredRooms));
-        double lengthMm = UnitManager.FootToWholeMm(Length);
         DimLineScore shares = DimLineScore.Calculate(
             ScoreGapMm,
             [.. scored.Select(static room => room.IsoperimetricAreaFtSq)],
             DimensionReferenceDensity.MeasureSpacing(alongMm),
-            alongMm.Count,
-            lengthMm,
             RetainedRoomlessSpans().Any());
         // shortcut: Crowding and LineCrossings from the last DimLineCrowding.Apply are kept, not re-measured; Apply again after the line set changes.
         var score = shares with

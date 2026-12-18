@@ -10,7 +10,8 @@ internal static class DimensionReferenceDensity
 
     internal const double MinDimensionMm = 30;
 
-    internal readonly record struct Profile(double StepMm, int CrowdedCount);
+    // MeanSegmentMm: first to last face / placed segments (≥ MinDimensionMm); ∞ with none, like StepMm.
+    internal readonly record struct Profile(double StepMm, int CrowdedCount, double MeanSegmentMm = double.PositiveInfinity);
 
     internal static Profile MeasureSpacing(IReadOnlyList<double> alongMm, double criticalStepMm)
     {
@@ -33,9 +34,11 @@ internal static class DimensionReferenceDensity
         double step = double.PositiveInfinity;
         double rowTotal = 0;
         int rowCount = 0;
+        int placed = 0;
         for (int i = 0; i < segments; i++)
         {
             double size = sizes[i];
+            placed += size >= MinDimensionMm ? 1 : 0;
             if (size > ShortDimensionMaxMm)
             {
                 if (rowCount > 0)
@@ -86,7 +89,8 @@ internal static class DimensionReferenceDensity
             }
         }
 
-        return new Profile(step, crowdedCount);
+        double meanSegment = placed == 0 ? double.PositiveInfinity : (sorted[^1] - sorted[0]) / placed;
+        return new Profile(step, crowdedCount, meanSegment);
     }
 
     internal static Profile MeasureSpacing(IReadOnlyList<double> alongMm) => MeasureSpacing(alongMm, DimensionThresholds.CriticalDensityStepMm);

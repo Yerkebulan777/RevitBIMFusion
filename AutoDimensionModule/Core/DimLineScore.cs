@@ -94,17 +94,12 @@ internal readonly record struct DimLineScore(
             Mass = mass,
         };
 
-    internal static double MeanDensityShare(int faceCount, double lengthMm)
+    // MeanDensity from Profile.MeanSegmentMm: −1 at ≤ MeanSegmentWorstMm, +1 at ≥ MeanSegmentBestMm (∞, fewer than 2 faces, too), linear between.
+    internal static double MeanSegmentShare(double meanMm)
     {
-        if (lengthMm <= 0)
-        {
-            return 1;
-        }
-
-        double facesPerMeter = (double)faceCount / (lengthMm / 1000.0);
-        double best = Math.Max(0, DimensionThresholds.MeanDensityBestFacesPerMeter);
-        double worst = Math.Max(DimensionThresholds.MeanDensityWorstFacesPerMeter, best + 0.1);
-        return 1 - 2 * NormalizeRange(facesPerMeter, best, worst);
+        double worst = DimensionThresholds.MeanSegmentWorstMm;
+        double best = Math.Max(DimensionThresholds.MeanSegmentBestMm, worst + 1);
+        return 2 * NormalizeRange(meanMm, worst, best) - 1;
     }
 
     internal static double ProportionShare(double forwardGap, double backwardGap)
@@ -122,13 +117,7 @@ internal readonly record struct DimLineScore(
         return Math.Max(-1, Math.Min(1, share));
     }
 
-    internal static DimLineScore Calculate(
-        int wallGapMm,
-        IReadOnlyCollection<double>? roomIsoFtSq,
-        DimensionReferenceDensity.Profile density,
-        int faceCount = 0,
-        double lengthMm = 0,
-        bool includeRoomlessPart = false)
+    internal static DimLineScore Calculate(int wallGapMm, IReadOnlyCollection<double>? roomIsoFtSq, DimensionReferenceDensity.Profile density, bool includeRoomlessPart = false)
         => new(
             GapShare(wallGapMm),
             roomIsoFtSq is { Count: > 0 }
@@ -137,7 +126,7 @@ internal readonly record struct DimLineScore(
             density.StepMm,
             CrowdedCount: density.CrowdedCount)
         {
-            MeanDensity = MeanDensityShare(faceCount, lengthMm),
+            MeanDensity = MeanSegmentShare(density.MeanSegmentMm),
         };
 
     private static double CalculateAreaShare(double isoFtSq)

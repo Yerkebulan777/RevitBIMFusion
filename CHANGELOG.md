@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **AutoDIM `MeanDensity`** now scores the mean segment length of the chain (span of faces / segments): −1 at ≤ `MeanSegmentWorstMm` (100 mm), +1 at ≥ `MeanSegmentBestMm` (1000 mm), linear between (0 at 550 mm). Segments under `MinDimensionMm` (30 mm) are not counted, and stage 09 re-measures it on the selected faces like StepDensity. Faces per metre of line length counted empty line tails as room. Settings `MeanDensityBestFacesPerMeter` and `MeanDensityWorstFacesPerMeter` are replaced. [Model](Docs/AutoDimension-Model.md#средняя-плотность-meandensity).
 - **AutoDIM merge axis** of a same-shift pair is rejected when it sits more than 1500 mm (`MergeBehindParentMaxMm`, fixed, not a setting) behind both parents; log `behind-parent <mm>><limit>`. Only shifted axes can trigger it, including the wall shift at stage 08. [Merging](Docs/AutoDimension-Merging.md#не-ближе-стены-вдоль-линии).
 
 - **AutoDIM opposing-normal merge minimum**: merging two lines with opposing shift normals on stages 11 and 12 now requires a rounded mean line/pair score of at least 1 (still respecting a higher `MergeLineMinScore`). [Rooms](Docs/AutoDimension-Rooms.md#11-склейка-по-всему-плану), [Merging](Docs/AutoDimension-Merging.md#жадная-склейка-11).

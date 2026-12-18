@@ -391,7 +391,7 @@ internal static class DimensionReferenceSelection
             Decision reference = references[i];
             double[] alongMm = [.. reference.Selected.Faces.Select(index => input.Faces[index].AlongMm)];
             DimensionReferenceDensity.Profile density = DimensionReferenceDensity.MeasureSpacing(alongMm);
-            scores[i] = input.Line.Score!.Value with { DensityStepMm = density.StepMm, CrowdedCount = density.CrowdedCount };
+            scores[i] = input.Line.Score!.Value with { DensityStepMm = density.StepMm, CrowdedCount = density.CrowdedCount, MeanDensity = DimLineScore.MeanSegmentShare(density.MeanSegmentMm) };
             if (i >= activeCount)
             {
                 continue;
