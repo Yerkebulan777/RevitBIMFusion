@@ -41,7 +41,7 @@ public sealed partial class ClashReviewWindow : Window
     private readonly ClashReviewViewModel _viewModel;
     private readonly List<(string Property, ListSortDirection Direction)> _columnSorts = [];
 
-    // Reads the queue again while the progress bar is shown: a handler may end without reporting to the window.
+    // Also retries selection checks that could not be queued while Revit was busy.
     private readonly DispatcherTimer _progressTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
 
     public ClashReviewWindow(UIApplication application)
@@ -92,10 +92,9 @@ public sealed partial class ClashReviewWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(ClashReviewViewModel.ProgressActive))
+        if (args.PropertyName is nameof(ClashReviewViewModel.ProgressActive) or nameof(ClashReviewViewModel.NeedsPreviewRetry))
         {
-            // The marquee and the timer run only while the progress bar is shown.
-            _progressTimer.IsEnabled = _viewModel.ProgressActive;
+            _progressTimer.IsEnabled = _viewModel.ProgressActive || _viewModel.NeedsPreviewRetry;
         }
     }
 

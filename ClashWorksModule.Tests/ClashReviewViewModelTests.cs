@@ -193,6 +193,42 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task BusySelectionRetriesAndOldSettingsPreviewCannotEnablePlacement()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "first.html", "Файл &gt; AR.rvt &gt; Стены");
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
+        await vm.ReadReportsAsync([report]);
+        host.RaisedRequests.Clear();
+
+        var issue = new ClashIssue("A", "", ClashStatus.New, "", new ClashElement(1, "Model"), new ClashElement(2, "AR"), null);
+        host.IsRequestQueued = true;
+        vm.SetSelection([issue], issue);
+        Assert.Empty(host.RaisedRequests);
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+
+        host.IsRequestQueued = false;
+        vm.UpdateProgress();
+        var original = Assert.IsType<ClashPanePreview>(Assert.Single(host.RaisedRequests).Request);
+        host.IsRequestQueued = true;
+        vm.PipeClearanceText = "75";
+        vm.CommitSettingsCommand.Execute(null);
+
+        host.IsRequestQueued = false;
+        var old = new ClashOpeningPanelState(issue, true, "Old preview", "Задание", true, []);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, old, true));
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        var replacement = Assert.IsType<ClashPanePreview>(host.RaisedRequests.Last().Request);
+        Assert.NotEqual(original.Settings, replacement.Settings);
+        Assert.Equal(75, replacement.Settings.PipeClearanceMm);
+
+        vm.ApplyUpdate(new ClashPaneUpdate(null, old with { SummaryText = "Current preview" }, true));
+        Assert.True(vm.OpeningCommand.CanExecute(null));
+        Assert.Equal("Current preview", vm.OpeningSummaryText);
+    }
+
+    [Fact]
     public void OpeningPreviewTracksInfoWarningAndErrorSeverities()
     {
         var (vm, host) = Create();

@@ -116,12 +116,16 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
 
         bool superseding = allowSupersedePreview && _focusHandler.CanSupersedePendingRequest;
         ClashViewRequest? previous = _focusHandler.Request;
+        if (previous is not null && !superseding)
+        {
+            return false;
+        }
         _focusHandler.Request = revit;
         ExternalEventRequest status = _focusEvent.Raise();
         bool accepted = status is ExternalEventRequest.Accepted || (superseding && status is ExternalEventRequest.Pending);
         if (!accepted)
         {
-            _focusHandler.Request = superseding ? previous : null;
+            _focusHandler.Request = previous;
             _logger.LogWarning("ClashWorks {RequestType} was not accepted ({Status})", revit.GetType().Name, status);
         }
         return accepted;

@@ -34,7 +34,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private ClashOpeningSettings _openingSettings;
     private ClashOpeningPanelState? _openingPreview;
     private readonly List<ClashOpeningPanelState> _selectionPreviews = [];
-    private ClashIssue? _pendingSelectionPreview;
+    private ClashPanePreview? _pendingSelectionPreview;
+    private bool _retrySelectionPreview;
     private bool _updatingSettingsUi;
     private bool _selectionBusy;
 
@@ -188,6 +189,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     public string ProgressText { get => _progressText; private set => Set(ref _progressText, value); }
     public bool ProgressActive { get => _progressActive; private set => Set(ref _progressActive, value); }
+    internal bool NeedsPreviewRetry { get => _retrySelectionPreview; private set => Set(ref _retrySelectionPreview, value); }
 
     public string OpeningSummaryText { get => _openingSummaryText; private set => Set(ref _openingSummaryText, value); }
     public bool OpeningSummaryVisible { get => _openingSummaryVisible; private set => Set(ref _openingSummaryVisible, value); }
@@ -264,6 +266,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     /// <summary>Repeats the progress caption: a handler may end without reporting, so the queue is read again.</summary>
     public void UpdateProgress()
     {
+        if (NeedsPreviewRetry && !_host.IsRequestQueued && _linkSearch is null)
+        {
+            NeedsPreviewRetry = false;
+            UpdateActions();
+        }
         string? stage = QueuedStageCaption();
         ProgressText = stage ?? "";
         ProgressActive = stage is not null;
@@ -336,9 +343,13 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         if (update.UpdateOpeningPreview || (_pendingSelectionPreview is not null && update.Severity == ClashMessageSeverity.Error))
         {
             ClashOpeningPanelState? result = update.OpeningPreview;
-            if (result is null && _pendingSelectionPreview is { } pending)
+            if (_pendingSelectionPreview is { } pending && (pending.Settings != _openingSettings || !_host.IsReportDocumentEditable))
             {
-                result = new ClashOpeningPanelState(pending, false, "Не удалось проверить возможность размещения.",
+                result = null;
+            }
+            else if (result is null && _pendingSelectionPreview is { } failed)
+            {
+                result = new ClashOpeningPanelState(failed.Issue, false, "Не удалось проверить возможность размещения.",
                     ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode),
                     false, [], ClashMessageSeverity.Warning);
             }
@@ -895,24 +906,33 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void RequestSelectionPreview(ClashIssue issue)
     {
-        if (_closed || _reportPath is null || _linkSearch is not null || _host.IsRequestQueued)
+        if (_closed || _reportPath is null)
         {
             return;
         }
+        if (_linkSearch is not null || _host.IsRequestQueued)
+        {
+            NeedsPreviewRetry = true;
+            return;
+        }
+        NeedsPreviewRetry = false;
         // ApplyUpdate can run inside the same ExternalEvent that will check the next row.
         ClashIssue[] selection = _selected;
         _host.Post(() =>
         {
             if (_closed || !ReferenceEquals(selection, _selected) || !_host.IsReportDocumentEditable
-                || _linkSearch is not null || _host.IsRequestQueued
                 || _selectionPreviews.Any(state => ReferenceEquals(state.Issue, issue)))
             {
                 return;
             }
-            if (_host.TryRaise(new ClashPanePreview(issue, _openingSettings), allowSupersedePreview: false))
+            var request = new ClashPanePreview(issue, _openingSettings);
+            if (_linkSearch is not null || _host.IsRequestQueued || !_host.TryRaise(request, allowSupersedePreview: false))
             {
-                _pendingSelectionPreview = issue;
+                NeedsPreviewRetry = true;
+                return;
             }
+            _pendingSelectionPreview = request;
+            NeedsPreviewRetry = false;
         });
     }
 
@@ -964,7 +984,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
     }
 
-    private bool TryCommitSettings(bool refreshPreview = true)
+    private bool TryCommitSettings()
     {
         if (_updatingSettingsUi)
         {
@@ -1003,29 +1023,15 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
 
         _openingSettings = updated;
-        SaveAndRefreshOpeningPreview(refreshPreview);
+        SaveAndRefreshOpeningPreview();
         return true;
     }
 
-    private void SaveAndRefreshOpeningPreview(bool refreshPreview = true)
+    private void SaveAndRefreshOpeningPreview()
     {
         _host.SaveSettings(_openingSettings);
-        if (refreshPreview && _selected.Length > 1)
-        {
-            _selectionPreviews.Clear();
-        }
-        if (refreshPreview
-            && _openingPreview is { } preview
-            && _host.IsReportDocumentActive
-            && _linkSearch is null
-            && (!_host.IsRequestQueued || _host.CanSupersedePending))
-        {
-            RaiseView(new ClashPanePreview(preview.Issue, _openingSettings), "Не удалось обновить предпросмотр.", allowSupersedePreview: true, busySeverity: ClashMessageSeverity.Warning);
-        }
-        else
-        {
-            UpdateActions();
-        }
+        _selectionPreviews.Clear();
+        UpdateActions();
     }
 
     private static bool TryReadLength(string text, out double value) =>
@@ -1046,7 +1052,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             ResolvedNeighbourIds = issue.ResolvedNeighbourIds(ProjectIssues, IsLinked),
         };
-        _pendingSelectionPreview = null;
         RaiseView(request, "Revit занят. Повторите попытку.", allowSupersedePreview: true, busySeverity: ClashMessageSeverity.Warning);
     }
 
@@ -1061,7 +1066,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             return;
         }
-        if (!TryCommitSettings(refreshPreview: false))
+        if (!TryCommitSettings() || !_openingEnabled)
         {
             return;
         }
@@ -1085,7 +1090,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return;
         }
 
-        _pendingSelectionPreview = null;
         RaiseView(new ClashPaneResolve(issue), "Revit занят. Повторите попытку.", allowSupersedePreview: true);
     }
 
@@ -1115,7 +1119,13 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         SetStatus(string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}");
         _openingPreview = null;
         _selectionPreviews.Clear();
-        RestoreViewIfPending();
+        _host.Post(() =>
+        {
+            if (!_closed)
+            {
+                RestoreViewIfPending();
+            }
+        });
 
         // The next clash is picked from the grid's order, before the refresh changes it.
         ClashIssue? nextIssue = selectNextUnresolved
@@ -1155,6 +1165,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void OnActiveDocumentChanged()
     {
+        if (!_host.IsReportDocumentEditable)
+        {
+            _selectionPreviews.Clear();
+        }
         RestoreViewIfPending();
         UpdateActions();
     }
@@ -1271,6 +1285,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         if (!_host.TryRaise(request, allowSupersedePreview))
         {
             SetStatus(busyMessage, busySeverity);
+        }
+        else if (request is not ClashPanePreview)
+        {
+            _pendingSelectionPreview = null;
         }
         UpdateProgress();
     }

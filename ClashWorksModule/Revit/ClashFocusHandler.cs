@@ -73,6 +73,7 @@ internal sealed class ClashFocusHandler(
         public List<string> Skipped { get; } = [];
         public List<ClashElement> MissingLinks { get; } = [];
         public int MissingInLoadedLinkCount { get; set; }
+        public bool HasDeletedLinkedElement { get; set; }
         public int MissingLinkItemCount { get; set; }
         public List<LoadedLink>? LoadedLinks { get; set; }
 
@@ -84,6 +85,7 @@ internal sealed class ClashFocusHandler(
             Skipped.Clear();
             MissingLinks.Clear();
             MissingInLoadedLinkCount = 0;
+            HasDeletedLinkedElement = false;
             MissingLinkItemCount = 0;
         }
 
@@ -840,34 +842,50 @@ internal sealed class ClashFocusHandler(
         }
         using var collected = new CollectedClashElements();
         CollectElements(document, issue, project, collected);
-        var elements = collected.LocalElements.Select(element => new ClashOpeningElement(element))
-            .Concat(collected.LinkedGroups.SelectMany(group => group.Select(linked =>
-                new ClashOpeningElement(linked.Element, linked.Instance, linked.Transform)))).ToArray();
-        if (collected.MissingLinks.Count != 0 || elements.Length != 2 || collected.LinkedGroups.Any(group => group.Count != 1))
+        if (collected.HasDeletedLinkedElement)
+        {
+            _logger.LogInformation("Clash {Clash}: linked element deleted", issue.Name);
+            return;
+        }
+        var groups = collected.LocalElements.Select(element => new[] { new ClashOpeningElement(element) })
+            .Concat(collected.LinkedGroups.Select(group => group.Select(linked =>
+                new ClashOpeningElement(linked.Element, linked.Instance, linked.Transform)).ToArray())).ToArray();
+        if (collected.MissingLinks.Count != 0 || groups.Length != 2)
         {
             throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось однозначно найти оба элемента для проверки.");
         }
 
-        using var first = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(elements[0].Element, elements[0].ToProject);
-        using var second = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(elements[1].Element, elements[1].ToProject);
+        // If a model is placed more than once, every matching pair must be clear.
+        foreach (ClashOpeningElement element in groups[0])
+        {
+            using var first = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element.Element, element.ToProject);
+            foreach (ClashOpeningElement other in groups[1])
+            {
+                using var second = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(other.Element, other.ToProject);
+                CheckGeometryPair(issue, first, second);
+            }
+        }
+        _logger.LogInformation("Clash {Clash}: resolution checked, no solid intersection", issue.Name);
+    }
+
+    private static void CheckGeometryPair(ClashIssue issue, ExtractedElementGeometry first, ExtractedElementGeometry second)
+    {
         if (first.Solids.Count == 0 || second.Solids.Count == 0 || first.Meshes.Count != 0 || second.Meshes.Count != 0)
         {
             throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить объёмную геометрию элементов.");
         }
 
-        foreach (Solid a in first.Solids)
+        Box3D[] firstBoxes = first.Solids.Select(RequireBounds).ToArray();
+        Box3D[] secondBoxes = second.Solids.Select(RequireBounds).ToArray();
+        for (int i = 0; i < first.Solids.Count; i++)
         {
-            foreach (Solid b in second.Solids)
+            for (int j = 0; j < second.Solids.Count; j++)
             {
-                if (ClashGeometryBounds.FromSolid(a) is not { } boxA || ClashGeometryBounds.FromSolid(b) is not { } boxB)
-                {
-                    throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось определить габариты элементов.");
-                }
-                if (!boxA.Intersects(boxB, 0))
+                if (!firstBoxes[i].Intersects(secondBoxes[j], 0))
                 {
                     continue;
                 }
-                using Solid intersection = BooleanOperationsUtils.ExecuteBooleanOperation(a, b, BooleanOperationsType.Intersect);
+                using Solid intersection = BooleanOperationsUtils.ExecuteBooleanOperation(first.Solids[i], second.Solids[j], BooleanOperationsType.Intersect);
                 if (Math.Abs(intersection.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume)
                 {
                     throw new ClashOpeningException($"Коллизия {issue.Name}: элемент 1 всё ещё пересекается с элементом 2.");
@@ -875,7 +893,8 @@ internal sealed class ClashFocusHandler(
             }
         }
 
-        _logger.LogInformation("Clash {Clash}: resolution checked, no solid intersection", issue.Name);
+        Box3D RequireBounds(Solid solid) => ClashGeometryBounds.FromSolid(solid)
+            ?? throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось определить габариты элементов.");
     }
 
     private static (ClashOpeningElement First, ClashOpeningElement Second)? TryResolveIssuePair(Document document, ClashIssue issue, CollectedClashElements collected, out string error)
@@ -1009,6 +1028,7 @@ internal sealed class ClashFocusHandler(
             }
 
             bool linkLoaded = matchedLinks.Count > 0;
+            bool allMissing = linkLoaded;
             var candidates = new List<LinkedClashElement>();
             List<(LoadedLink Link, FamilySymbol Symbol)>? symbols = null;
             var misses = new List<string>();
@@ -1017,6 +1037,7 @@ internal sealed class ClashFocusHandler(
                 state.MatchedLinkInstances.Add(link.Instance);
 
                 Element? linked = id.ToElementOrDefault(link.Document);
+                allMissing &= linked is null;
                 if (linked is FamilySymbol symbol)
                 {
                     symbols ??= [];
@@ -1055,6 +1076,7 @@ internal sealed class ClashFocusHandler(
             if (linkLoaded)
             {
                 state.MissingInLoadedLinkCount++;
+                state.HasDeletedLinkedElement |= allMissing;
             }
             // A loaded link that lacks the element is a deleted element, not a missing link.
             else if (item.RevitPath is not null || item.SourceModel is not null)
