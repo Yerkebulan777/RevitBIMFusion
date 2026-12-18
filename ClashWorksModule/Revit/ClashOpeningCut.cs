@@ -22,7 +22,7 @@ internal static class ClashOpeningCut
         CutResult result = updatingFamily
             ? CheckExistingFamily(host, created)
             : ClashOpeningDecision.CheckNewCut(before, after, ClashOpeningGeometry.MinimumIntersectionVolume, created is FamilyInstance);
-        ClashOpeningHostedFamily.LogState(created, host, result != CutResult.Verified, before, after);
+        ClashOpeningHostedFamily.LogState(created, host, result, before, after);
         if (host.AssemblyInstanceId != assemblyId)
         {
             throw new ClashOpeningException("Изменилась принадлежность конструкции к сборке. Операция отменена.");
@@ -44,8 +44,28 @@ internal static class ClashOpeningCut
         return true;
     }
 
-    private static CutResult CheckExistingFamily(Element host, Element created) =>
-        ClashOpeningHostedFamily.IsOnHost(created, host.Id) ? CutResult.Verified : CutResult.Reject;
+    private static CutResult CheckExistingFamily(Element host, Element created)
+    {
+        // FindInserts also reports hosted objects that haven't made a cut. Use the
+        // original faces here, as copies of the solids lose the generating IDs.
+        using var options = new Options { DetailLevel = ViewDetailLevel.Fine };
+        using GeometryElement? geometry = host.get_Geometry(options);
+        if (geometry is null)
+        {
+            return CutResult.Reject;
+        }
+        foreach (Solid solid in geometry.OfType<Solid>())
+        {
+            foreach (Face face in solid.Faces)
+            {
+                if (host.GetGeneratingElementIds(face).Contains(created.Id))
+                {
+                    return CutResult.Verified;
+                }
+            }
+        }
+        return CutResult.Reject;
+    }
 
     public static double MeasureElementSolidVolume(Element element)
     {

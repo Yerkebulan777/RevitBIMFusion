@@ -527,7 +527,7 @@ internal static class ClashOpeningTask
             _ => "Создать задание на отверстие",
         };
 
-        ElementId id = RunTransaction(document, transactionName, "Проверьте семейство и доступ на запись.", () =>
+        ElementId id = ClashOpeningTransaction.RunTransaction(document, transactionName, "Проверьте семейство и доступ на запись.", () =>
         {
             // The family is loaded in this transaction, so a rejected task rolls the load back too.
             // Its type was chosen by name, before the family was in the model.
@@ -613,7 +613,7 @@ internal static class ClashOpeningTask
         ElementId? id = Attempt(family);
         if (id is null)
         {
-            _logger.LogWarning("Clash {Clash}: family cut not verified, transaction rolled back. Trying native opening, assembly={Assembly}",
+            _logger.LogWarning("Clash {Clash}: family placement rolled back. Trying native opening, assembly={Assembly}",
                 plan.Clash, assembly);
             family = null;
             id = Attempt(null) ?? throw new ClashOpeningException("Системный проём отменён.");
@@ -624,7 +624,7 @@ internal static class ClashOpeningTask
         string message = Outcome(plan, id);
         return (id, family is null ? $"{message} Системный проём." : message);
 
-        ElementId? Attempt(HostedOpeningFamily? selected) => RunTransaction(document, transactionName, "Проверьте геометрию конструкции.", () =>
+        ElementId? Attempt(HostedOpeningFamily? selected) => ClashOpeningTransaction.RunTransaction(document, transactionName, "Проверьте геометрию конструкции.", () =>
         {
             // Measure the intact host when replacing a native opening, even if the new hole is smaller.
             if (plan.ExistingElement is Opening old)
@@ -636,8 +636,16 @@ internal static class ClashOpeningTask
             Element created;
             if (selected is not null)
             {
-                created = ClashOpeningHostedFamily.Apply(
-                    document, plan.ExistingElement as FamilyInstance, host, plan.Level, selected, plan.Frame, plan.SizedBox, plan.Depth);
+                try
+                {
+                    created = ClashOpeningHostedFamily.Apply(
+                        document, plan.ExistingElement as FamilyInstance, host, plan.Level, selected, plan.Frame, plan.SizedBox, plan.Depth);
+                }
+                catch (ClashOpeningException ex) when (plan.ExistingElement is null)
+                {
+                    _logger.LogWarning(ex, "Cannot place family {Family}: {Details}", selected.FamilyName, ex.Details);
+                    return null;
+                }
             }
             else
             {
@@ -666,7 +674,7 @@ internal static class ClashOpeningTask
             entity.Set(ClashOpeningSearch.PairField, pairData);
             created.SetEntity(entity);
             return created.Id;
-        });
+        }, retryFamilyCut: selected is not null && plan.ExistingElement is null);
     }
 
     // The status line of a task or an opening that was placed, updated or merged: what happened, its ID and its size.
@@ -685,79 +693,6 @@ internal static class ClashOpeningTask
             _ => "Отверстие вырезано",
         };
         return $"{verb} (ID {ElementIdHelper.GetRaw(id)}), {FormatDimensionsMm(width, height, thickness)}.";
-    }
-
-    // A null result requests a rollback. The caller may retry only after Revit confirms it.
-    private static ElementId? RunTransaction(Document document, string transactionName, string defaultFailureReason, Func<ElementId?> body)
-    {
-        using var transaction = new Transaction(document, transactionName);
-        if (transaction.Start() != TransactionStatus.Started)
-        {
-            throw new ClashOpeningException("Не удалось начать транзакцию.");
-        }
-
-        var failures = new RollBackTaskFailures();
-        using FailureHandlingOptions handling = transaction.GetFailureHandlingOptions()
-            .SetFailuresPreprocessor(failures)
-            .SetClearAfterRollback(true)
-            .SetForcedModalHandling(true);
-        transaction.SetFailureHandlingOptions(handling);
-
-        ElementId? id;
-        try
-        {
-            id = body();
-        }
-        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
-        {
-            RollBack(transaction);
-            // The reason is kept for the log; the handler writes the single line for a rejection.
-            throw new ClashOpeningException($"Ошибка Revit: {ex.Message}", ex)
-            {
-                Details = $"transaction \"{transactionName}\" rejected by Revit"
-            };
-        }
-        catch
-        {
-            RollBack(transaction);
-            throw;
-        }
-
-        if (id is null)
-        {
-            if (transaction.RollBack() != TransactionStatus.RolledBack)
-            {
-                throw new ClashOpeningException("Не удалось отменить размещение семейства. Системный проём не создан.");
-            }
-            return null;
-        }
-        if (transaction.Commit() != TransactionStatus.Committed)
-        {
-            string reason = failures.Reason is { } text ? text : defaultFailureReason;
-            string errorDetails = failures.Errors.Count > 0 ? $"; errors=[{string.Join("; ", failures.Errors)}]" : "";
-            string warningDetails = failures.Warnings.Count > 0 ? $"; warnings=[{string.Join("; ", failures.Warnings)}]" : "";
-            throw new ClashOpeningException($"Операция отменена. {reason}")
-            {
-                Details = $"transaction \"{transactionName}\" rolled back{errorDetails}{warningDetails}"
-            };
-        }
-        if (failures.Warnings.Count > 0)
-        {
-            _logger.LogWarning(
-                "Transaction \"{Transaction}\" committed with {Count} Revit warning(s): {Warnings}",
-                transactionName,
-                failures.Warnings.Count,
-                string.Join("; ", failures.Warnings));
-        }
-        return id;
-    }
-
-    private static void RollBack(Transaction transaction)
-    {
-        if (transaction.GetStatus() == TransactionStatus.Started)
-        {
-            _ = transaction.RollBack();
-        }
     }
 
     private static Opening CreateOpeningElement(Document document, OpeningPlan plan)
@@ -967,32 +902,5 @@ internal static class ClashOpeningTask
         double heightMm = UnitManager.FootToMm(heightFeet, 1);
         double thicknessMm = UnitManager.FootToMm(thicknessFeet, 1);
         return string.Format(CultureInfo.InvariantCulture, "{0:0.#} × {1:0.#} × {2:0.#} мм", widthMm, heightMm, thicknessMm);
-    }
-
-    private sealed class RollBackTaskFailures : IFailuresPreprocessor
-    {
-        public List<string> Errors { get; } = [];
-        public List<string> Warnings { get; } = [];
-        public string? Reason => Errors.Count > 0 ? Errors[0] : null;
-
-        public FailureProcessingResult PreprocessFailures(FailuresAccessor failures)
-        {
-            foreach (FailureMessageAccessor message in failures.GetFailureMessages())
-            {
-                FailureDefinitionId id = message.GetFailureDefinitionId();
-                FailureSeverity severity = message.GetSeverity();
-                if (severity >= FailureSeverity.Error
-                    || id == BuiltInFailures.OverlapFailures.DuplicateInstances
-                    || id == BuiltInFailures.PerformanceFailures.DuplicateInstances)
-                {
-                    Errors.Add(message.GetDescriptionText());
-                }
-                else if (severity == FailureSeverity.Warning)
-                {
-                    Warnings.Add(message.GetDescriptionText());
-                }
-            }
-            return Errors.Count > 0 ? FailureProcessingResult.ProceedWithRollBack : FailureProcessingResult.Continue;
-        }
     }
 }

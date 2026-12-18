@@ -25,6 +25,10 @@ internal sealed record ExistingTargetQuery(
     double MergeGapFeet)
 {
     public bool IsWall => Host.Element is Wall;
+
+    // Tagged and spatial searches share this snapshot for one plan only.
+    public Lazy<HashSet<ElementId>> Inserts { get; } = new(() =>
+        Host.Element is HostObject host ? [.. host.FindInserts(true, true, true, true)] : []);
 }
 
 /// <summary>Reads existing tasks and openings from Revit in the opening axes.</summary>
@@ -73,7 +77,7 @@ internal static class ClashOpeningSearch
             return new Candidate(tagged.Element, box, TaggedForClash: true, HasOtherPairs: tagged.HasOtherPairs);
         }
 
-        if (FindTaggedOpening(query.Document, schema, query.Host.Element.Id, keySet) is not { } taggedOpening)
+        if (FindTaggedOpening(query, schema, keySet) is not { } taggedOpening)
         {
             return null;
         }
@@ -99,27 +103,29 @@ internal static class ClashOpeningSearch
 
     private static (FamilyInstance Element, bool HasOtherPairs)? FindTaggedTask(Document document, Schema schema, ElementId? taskFamily, HashSet<string> keySet)
     {
+        if (taskFamily is null)
+        {
+            return null;
+        }
         using var storageFilter = new ExtensibleStorageFilter(schema.GUID);
         using var collector = new FilteredElementCollector(document);
-        List<FamilyInstance> tagged = collector
+        IEnumerable<FamilyInstance> candidates = collector
             .WherePasses(storageFilter)
             .OfClass(typeof(FamilyInstance))
             .Cast<FamilyInstance>()
-            .ToList();
-        List<FamilyInstance> candidates = tagged.Where(instance => taskFamily is { } family && instance.Symbol.Family.Id == family).ToList();
+            .Where(instance => instance.Symbol.Family.Id == taskFamily);
         return FindTaggedElement(candidates, schema, keySet);
     }
 
-    private static (Element Element, bool HasOtherPairs)? FindTaggedOpening(Document document, Schema schema, ElementId hostId, HashSet<string> keySet)
+    private static (Element Element, bool HasOtherPairs)? FindTaggedOpening(ExistingTargetQuery query, Schema schema, HashSet<string> keySet)
     {
         using var classFilter = new ElementMulticlassFilter([typeof(Opening), typeof(FamilyInstance)]);
         using var storageFilter = new ExtensibleStorageFilter(schema.GUID);
-        using var collector = new FilteredElementCollector(document);
-        List<Element> candidates = collector
+        using var collector = new FilteredElementCollector(query.Document);
+        IEnumerable<Element> candidates = collector
             .WherePasses(classFilter)
             .WherePasses(storageFilter)
-            .Where(element => IsOpeningOnHost(element, hostId))
-            .ToList();
+            .Where(element => IsOpeningOnHost(element, query));
         return FindTaggedElement(candidates, schema, keySet);
     }
 
@@ -167,13 +173,12 @@ internal static class ClashOpeningSearch
         using var bboxFilter = new BoundingBoxIntersectsFilter(outline);
         using var collector = new FilteredElementCollector(query.Document);
 
-        ElementId hostId = query.Host.Element.Id;
         using var classFilter = new ElementMulticlassFilter([typeof(Opening), typeof(FamilyInstance)]);
         List<string> ignored = [];
         List<string> outOfContext = [];
         foreach (Element candidate in collector.WherePasses(classFilter).WherePasses(bboxFilter))
         {
-            if (!IsOpeningOnHost(candidate, hostId))
+            if (!IsOpeningOnHost(candidate, query))
             {
                 continue;
             }
@@ -219,8 +224,8 @@ internal static class ClashOpeningSearch
             || option == (DesignOption.GetActiveDesignOptionId(element.Document) ?? ElementId.InvalidElementId);
     }
 
-    private static bool IsOpeningOnHost(Element element, ElementId hostId) =>
-        element is Opening opening ? opening.Host?.Id == hostId : ClashOpeningHostedFamily.IsOnHost(element, hostId);
+    private static bool IsOpeningOnHost(Element element, ExistingTargetQuery query) =>
+        element is Opening opening ? opening.Host?.Id == query.Host.Element.Id : ClashOpeningHostedFamily.IsOnHost(element, query);
 
     public static Box3D? ReadExistingOpeningBox(Element element, Transform frame, Transform toOpening, (double Min, double Max) depth, bool isWall) => element switch
     {

@@ -45,15 +45,15 @@ internal static class ClashOpeningHostedFamily
     public static HostedOpeningFamily? Describe(Element element) =>
         element is FamilyInstance instance ? Families.FirstOrDefault(family => family.FamilyName == instance.Symbol.FamilyName) : null;
 
-    public static bool IsOnHost(Element element, ElementId hostId)
+    public static bool IsOnHost(Element element, ExistingTargetQuery query)
     {
-        if (element is not FamilyInstance { Host: HostObject host } || host.Id != hostId || Describe(element) is null)
+        if (element is not FamilyInstance { Host: HostObject host } || host.Id != query.Host.Element.Id || Describe(element) is null)
         {
             return false;
         }
 
         // Older versions tagged even non-cutting instances. Their calculated box is not a hole.
-        return host.FindInserts(true, true, true, true).Contains(element.Id)
+        return query.Inserts.Value.Contains(element.Id)
             || (InstanceVoidCutUtils.IsVoidInstanceCuttingElement(element)
                 && InstanceVoidCutUtils.InstanceVoidCutExists(host, element));
     }
@@ -137,7 +137,7 @@ internal static class ClashOpeningHostedFamily
     }
 
     /// <summary>Logs where the placed opening or family sits, whether it cut the host, and its workset and parameters.</summary>
-    public static void LogState(Element created, Element host, bool noVolumeCut, double hostVolumeBefore, double hostVolumeAfter)
+    public static void LogState(Element created, Element host, ClashOpeningDecision.CutResult result, double hostVolumeBefore, double hostVolumeAfter)
     {
         double beforeM3 = hostVolumeBefore * CubicFeetToCubicMeters;
         double afterM3 = hostVolumeAfter * CubicFeetToCubicMeters;
@@ -160,10 +160,10 @@ internal static class ClashOpeningHostedFamily
         string instanceValues = family is not null ? FormatElementParameters(family) : "-";
         string typeValues = family is not null ? FormatElementParameters(family.Symbol) : "-";
 
-        LogLevel level = noVolumeCut ? LogLevel.Warning : LogLevel.Information;
+        LogLevel level = result == ClashOpeningDecision.CutResult.Verified ? LogLevel.Information : LogLevel.Warning;
         _logger.Log(
             level,
-            "Opening cut state: id={Id}, kind={Kind}, host={Host}, hostWidth={HostWidth} mm, hostVolume={BeforeM3:0.####}->{AfterM3:0.####} m3 (delta={DeltaDm3:0.##} dm3), inHostInserts={InHostInserts}, isVoidCutter={IsVoidCutter}, voidCutHost={VoidCutHost}, cutTargets=[{CutTargets}], workset={Workset}, designOption={DesignOption}, point={Point}, box={Box}; instance: {Instance}; type: {Type}",
+            "Opening cut state: id={Id}, kind={Kind}, host={Host}, hostWidth={HostWidth} mm, hostVolume={BeforeM3:0.####}->{AfterM3:0.####} m3 (delta={DeltaDm3:0.##} dm3), result={Result}, inHostInserts={InHostInserts}, isVoidCutter={IsVoidCutter}, voidCutHost={VoidCutHost}, cutTargets=[{CutTargets}], workset={Workset}, designOption={DesignOption}, point={Point}, box={Box}; instance: {Instance}; type: {Type}",
             ElementIdHelper.GetRaw(created.Id),
             kind,
             hostLabel,
@@ -171,6 +171,7 @@ internal static class ClashOpeningHostedFamily
             beforeM3,
             afterM3,
             deltaDm3,
+            result,
             inHostInserts,
             isVoidCutter,
             voidCutHost,
