@@ -14,7 +14,9 @@ internal sealed class DimLineContext(
 {
     private readonly record struct SpanKey(double Dx, double Dy, double Nx, double Ny, double AlongMin, double AlongMax, double PerpOffset);
 
-    private readonly Dictionary<(SpanKey Span, bool Score), int> _axisGapCache = [];
+    private enum GapKind { WallAxis, FullDepth, Coefficient }
+
+    private readonly Dictionary<(SpanKey Span, GapKind Kind), int> _axisGapCache = [];
 
     internal View View { get; } = view;
 
@@ -49,15 +51,20 @@ internal sealed class DimLineContext(
         .Concat(ColumnCenters.SelectMany(PlanWallAxes.ColumnPointAxes))
         .ToLookup(static wall => wall.HostId);
 
-    internal int MeasureGapMm(RoomLineCornerJoin.AxisSpan span) => MeasureCachedGapMm(span, score: true);
+    internal int MeasureGapMm(RoomLineCornerJoin.AxisSpan span) => MeasureCachedGapMm(span, GapKind.FullDepth);
 
     // Score-only obstacles (cross walls, columns) never reach WallAxisGapMm: it orders creation and the front gap.
-    private int MeasureCachedGapMm(RoomLineCornerJoin.AxisSpan span, bool score)
+    private int MeasureCachedGapMm(RoomLineCornerJoin.AxisSpan span, GapKind kind)
     {
-        var key = (new SpanKey(span.Direction.X, span.Direction.Y, span.ShiftNormal.X, span.ShiftNormal.Y, span.AlongMin, span.AlongMax, span.PerpOffset), score);
+        var key = (new SpanKey(span.Direction.X, span.Direction.Y, span.ShiftNormal.X, span.ShiftNormal.Y, span.AlongMin, span.AlongMax, span.PerpOffset), kind);
         if (!_axisGapCache.TryGetValue(key, out int gapMm))
         {
-            gapMm = score ? PlanWallAxes.MeasureScoreGapMm(span, GapObstacles) : PlanWallAxes.MeasureMeanAxisGapMm(span, GapWalls);
+            gapMm = kind switch
+            {
+                GapKind.WallAxis => PlanWallAxes.MeasureMeanAxisGapMm(span, GapWalls),
+                GapKind.Coefficient => PlanWallAxes.MeasureScoreGapMm(span, GapObstacles, limitMm: DimLineScore.BestGapMm),
+                _ => PlanWallAxes.MeasureScoreGapMm(span, GapObstacles),
+            };
             _axisGapCache.Add(key, gapMm);
         }
 
@@ -68,8 +75,8 @@ internal sealed class DimLineContext(
     {
         return line with
         {
-            WallAxisGapMm = MeasureCachedGapMm(line.Span, score: false),
-            ScoreGapMm = MeasureGapMm(line.Span),
+            WallAxisGapMm = MeasureCachedGapMm(line.Span, GapKind.WallAxis),
+            ScoreGapMm = MeasureCachedGapMm(line.Span, GapKind.Coefficient),
         };
     }
 

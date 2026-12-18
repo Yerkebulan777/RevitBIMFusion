@@ -553,8 +553,8 @@ internal static class PlanWallAxes
         => MeasureWallDepthMm(line, walls, crossWalls: false);
 
     // Score Gap and Proportion: non-parallel walls at any angle also count, by their axis and near end face.
-    internal static int MeasureScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles, IEnumerable<Axis>? extraObstacles = null)
-        => MeasureWallDepthMm(line, obstacles, crossWalls: true, extraObstacles);
+    internal static int MeasureScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles, IEnumerable<Axis>? extraObstacles = null, double limitMm = MeanGapCapMm)
+        => MeasureWallDepthMm(line, obstacles, crossWalls: true, extraObstacles, limitMm);
 
     internal static Axis ToAxis(DimLine line)
         => new(RoomLineCornerJoin.GetPointAt(line.Span, line.AlongMin), line.Direction, line.Length, 0);
@@ -631,16 +631,16 @@ internal static class PlanWallAxes
         return Math.Abs(u1 - u2) > ParallelEpsilon;
     }
 
-    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null)
+    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null, double limitMm = MeanGapCapMm)
     {
-        double depth = MeasureWallDepthFt(line, walls, crossWalls, extraObstacles);
+        double depth = MeasureWallDepthFt(line, walls, crossWalls, extraObstacles, limitMm);
         return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
     }
 
     internal static double MeasureTextGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
         => Math.Min(MeanGapCapMm, UnitManager.FootToMm(MeasureWallDepthFt(line, obstacles, crossWalls: true)));
 
-    private static double MeasureWallDepthFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null)
+    private static double MeasureWallDepthFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null, double limitMm = MeanGapCapMm)
     {
         if (line.Length <= 0)
         {
@@ -671,7 +671,7 @@ internal static class PlanWallAxes
             }
         }
 
-        double limit = UnitManager.MmToFoot(MeanGapCapMm);
+        double limit = UnitManager.MmToFoot(limitMm);
         double probeStep = UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm);
         return MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep).Depth;
     }

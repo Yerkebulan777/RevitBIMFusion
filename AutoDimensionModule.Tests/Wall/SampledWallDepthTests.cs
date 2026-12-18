@@ -299,9 +299,23 @@ public sealed class SampledWallDepthTests
         };
 
         DimLine measured = context.WithWallAxisGap(Line(3000));
-        Assert.Equal(2933, measured.ScoreGapMm);
+        Assert.Equal(2267, measured.ScoreGapMm);
+        Assert.Equal(2933, context.MeasureGapMm(measured.Span));
         Assert.Equal(4000, measured.WallAxisGapMm);
         Assert.Equal(4000, PlanWallAxes.MeasureShiftDepthMm(Line(3000), context.ShiftObstacles, []));
+    }
+
+    [Fact]
+    public void GapCapsOpenProbesBeforeAveraging()
+    {
+        var context = Scoring([Wall(0, 3000, 300)]);
+        DimLine line = Line(5000);
+
+        Assert.Equal(4180, context.MeasureGapMm(line.Span));
+        DimLine measured = context.WithWallAxisGap(line);
+        Assert.Equal(1380, measured.ScoreGapMm);
+        Assert.Equal(-0.2, DimLineScore.GapShare(measured.ScoreGapMm), 9);
+        Assert.Equal(4180, PlanWallAxes.MeasureTextGapMm(line.Span, context.GapObstacles), 6);
     }
 
     [Fact]

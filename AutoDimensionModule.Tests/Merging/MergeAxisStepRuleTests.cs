@@ -434,7 +434,7 @@ public sealed class MergeAxisStepRuleTests
             DimensionThresholds.PairOwnWallBestGapMm = 300;
             DimensionThresholds.PairOwnWallPenaltyGapMm = 301;
             // Merged span is 0..2700 mm (probes at 450, 1350, 2250).
-            // Back parallel wall at y=4000 + short column obstacle at y=1000 over 1200..1500 (hits 1 probe) -> Gap = (4000 + 1000 + 4000)/3 = 3000 mm -> step 300.
+            // At y=500 the column contributes 500 mm and both wall probes are capped at 3000 mm.
             PlanWallAxes.Axis frontWall = new(new XYZ(0, Mm(4000), 0), XYZ.BasisX, Mm(4000), 0, 100);
             PlanWallAxes.Axis behind = new(new XYZ(0, Mm(-900), 0), XYZ.BasisX, Mm(4000), 0, 102);
             PlanWallAxes.Axis columnEdge = new(new XYZ(Mm(1200), Mm(1000), 0), XYZ.BasisX, Mm(300), 0, 101);
@@ -448,7 +448,9 @@ public sealed class MergeAxisStepRuleTests
 
             DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
 
-            Assert.Equal(300, Position(merged));
+            Assert.Equal(500, Position(merged));
+            Assert.Equal(2167, merged.ScoreGapMm);
+            Assert.Equal(2500, context.MeasureGapMm(merged.Span));
         }
         finally
         {

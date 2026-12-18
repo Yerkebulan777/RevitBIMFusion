@@ -57,7 +57,7 @@ internal static class DimLineCrowding
             .Select(PlanWallAxes.ToAxis)];
         int gapMm = gapLines.Length == 0
             ? line.ScoreGapMm
-            : PlanWallAxes.MeasureScoreGapMm(line.Span, prepared.GapObstacles, gapLines);
+            : PlanWallAxes.MeasureScoreGapMm(line.Span, prepared.GapObstacles, gapLines, DimLineScore.BestGapMm);
         double gap = DimLineScore.GapShare(gapMm);
         double crowding = Measure(prepared, crowdingNeighbours ?? lines);
         int crossings = CountCrossings(line, lines);

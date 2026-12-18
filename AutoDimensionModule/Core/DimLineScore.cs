@@ -13,7 +13,7 @@ internal readonly record struct DimLineScore(
     double Crowding = 0)
 {
     private const double MinGapMm = 300;
-    private const double BestGapMm = 3000;
+    internal const double BestGapMm = 3000;
     // Independent of CriticalDensityStepMm (crowded count, log only); equal to its default by choice.
     internal const double WorstStepMm = 50;
     internal const double BestStepMm = DimensionReferenceDensity.ShortDimensionMaxMm;
