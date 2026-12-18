@@ -332,7 +332,7 @@ internal static class SharedFaceMerger
     }
 
     private sealed record MergePlan(DimLine Line, double PairScore, Stage12FaceSelection Selection,
-        List<(DimLine Other, MergePlan Step)> FollowUps);
+        IReadOnlyList<(DimLine Other, MergePlan Step)> FollowUps);
 
     private static MergePlan? ChooseAxis(
         MergeCache cache,
@@ -363,6 +363,7 @@ internal static class SharedFaceMerger
         ChainFact[] parents = [first, second];
         DimLine? best = null;
         MergePlan? plan = null;
+        MergeCache? trialCache = null;
         bool log = DimLineJournal.IsStageLogEnabled(DimLineStyles.References);
         List<(string Axis, string Reason)>? why = null;
         bool hasValidGeometry = false;
@@ -482,8 +483,10 @@ internal static class SharedFaceMerger
                     ReferenceKeys = [.. fact!.Witnesses.OrderBy(static witness => witness.AlongMm).Select(static witness => witness.ReferenceKey)],
                     RemovedReferenceKeys = [.. left.RemovedReferenceKeys.Union(right.RemovedReferenceKeys, StringComparer.Ordinal)],
                 };
-                var followUps = new List<(DimLine Other, MergePlan Step)>();
-                if (!fixedAxis && !RoomLineMerger.TryCompleteAxis(candidate, neighbours, TryJoin, out _))
+                IReadOnlyList<(DimLine Other, MergePlan Step)> followUps = [];
+                if (!fixedAxis && !RoomLineMerger.TryCompleteAxis(candidate, neighbours,
+                    (current, other, rest) => TryJoinOnAxis(trialCache ??= new MergeCache(context), current, other, rest),
+                    static step => step.Line, out followUps))
                 {
                     Reject("occupied axis");
                     continue;
@@ -493,32 +496,6 @@ internal static class SharedFaceMerger
                 bestRange = trial.Range;
                 best = candidate;
                 plan = new(candidate, pair.Total, selection, followUps);
-
-                DimLine? TryJoin(DimLine current, DimLine other, DimLine[] rest)
-                {
-                    var trialCache = new MergeCache(context);
-                    XYZ[] centers = trialCache.GetPairingFaceCenters(other);
-                    ChainFact? a = trialCache.GetFact(other);
-                    ChainFact? b = trialCache.GetFact(current);
-                    if (a is null || b is null
-                        || !(trialCache.GetPairingFaceCenters(current).Any(center => FaceCoincidesWithAny(center, centers))
-                            || EndsMeet(trialCache, current, other) || FaceDuplicates.Collect(a, b).Length > 0)
-                        || trialCache.GetPair(other, current) is not PairGeometry geometry
-                        || AcceptedPairScore(trialCache, other, current, geometry, SupportUsage.FromLines([other, current, .. rest])) is not { } extra)
-                    {
-                        return null;
-                    }
-
-                    MergePlan? next = ChooseAxis(trialCache, geometry.Frame, 0, 1, other, current, rest, extra,
-                        [a, b, .. rest.Select(trialCache.GetFact)], fixedAxis: true);
-                    if (next is null || !RoomLineMerger.OverlapsAxis(candidate.Span, next.Line))
-                    {
-                        return null;
-                    }
-
-                    followUps.Add((other, next));
-                    return next.Line;
-                }
             }
 
             // The text is built only for a rejected axis, so accepted pairs pay nothing for the journal.
@@ -538,6 +515,28 @@ internal static class SharedFaceMerger
                 string.Join(", ", group.Select(static miss => miss.Axis)) + ": " + group.Key)));
         }
         return plan;
+    }
+
+    private static MergePlan? TryJoinOnAxis(MergeCache trialCache, DimLine current, DimLine other, DimLine[] rest)
+    {
+        ChainFact? a = trialCache.GetFact(other);
+        ChainFact? b = trialCache.GetFact(current);
+        if (a is null || b is null)
+        {
+            return null;
+        }
+
+        XYZ[] centers = trialCache.GetPairingFaceCenters(other);
+        bool related = trialCache.GetPairingFaceCenters(current).Any(center => FaceCoincidesWithAny(center, centers))
+            || EndsMeet(trialCache, current, other) || FaceDuplicates.Collect(a, b).Length > 0;
+        if (!related || trialCache.GetPair(other, current) is not PairGeometry geometry
+            || AcceptedPairScore(trialCache, other, current, geometry, SupportUsage.FromLines([other, current, .. rest])) is not { } extra)
+        {
+            return null;
+        }
+
+        return ChooseAxis(trialCache, geometry.Frame, 0, 1, other, current, rest, extra,
+            [a, b, .. rest.Select(trialCache.GetFact)], fixedAxis: true);
     }
 
     private static bool AddsDuplicateSegments(MergeCache cache, ChainFact first, ChainFact second, ChainFact joined, DimLine[] neighbours)

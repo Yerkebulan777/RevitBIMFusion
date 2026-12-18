@@ -119,10 +119,23 @@ internal static class RoomBoundaryCollector
 
             bool OccupiedOutsideRoom(DimLine joined)
             {
-                bool Blocks(DimLine other) => other.Weight != BoundaryWeight.Invisible && RoomLineMerger.OverlapsAxis(joined.Span, other);
-                return scoredPerimeter.Any(Blocks) || filteredRooms.Where((_, k) => k != i).Any(room => room.Any(Blocks));
+                if (RoomLineMerger.HasOccupant(joined.Span, scoredPerimeter))
+                {
+                    return true;
+                }
+
+                for (int k = 0; k < filteredRooms.Count; k++)
+                {
+                    if (k != i && RoomLineMerger.HasOccupant(joined.Span, filteredRooms[k]))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
             }
         }
+
         (List<List<DimLine>> handedRooms, List<DimLine> handedPerimeter) =
             RoomIdHandOff.Apply(filteredRooms, scoredPerimeter, context);
         state.Result.AddRange(handedRooms.SelectMany(static lines => lines));

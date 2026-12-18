@@ -105,26 +105,46 @@ internal static class RoomLineMerger
         return lines;
     }
 
-    private sealed class MergePassState(List<DimLine> lines, DimLineContext context, MergeCounts counts)
+    private sealed class MergePassState(List<DimLine> lines, DimLineContext context, MergeCounts counts, MergePassState? source = null)
     {
         internal List<DimLine> Lines { get; } = lines;
         internal DimLineContext Context { get; } = context;
         internal MergeCounts Counts { get; } = counts;
-        internal PlanXyIndex Index { get; } = new(MergeEnvelopeFt);
-        internal SupportUsage Supports { get; } = new();
+        internal PlanXyIndex Index { get; } = source?.Index ?? new(MergeEnvelopeFt);
+        internal int[]? TrialIndices { get; } = source is null ? null : new int[source.Lines.Count];
+        internal SupportUsage Supports { get; } = SupportUsage.FromLines(lines);
         internal List<DimLine> Neighbours { get; } = [];
         internal List<DimLine> CrowdingNeighbours { get; } = [];
         internal double MaxOutlineHeightFt { get; } = lines.Select(static line => line.Score?.OutlineHeightFt ?? 0).DefaultIfEmpty().Max();
         internal List<PlanWallAxes.Axis> OpposingObstacles { get; } = [];
     }
 
-    private static MergePassState CreatePass(List<DimLine> lines, DimLineContext context, MergeCounts counts)
+    private static MergePassState CreatePass(List<DimLine> lines, DimLineContext context, MergeCounts counts, MergePassState? source = null)
     {
-        var state = new MergePassState(lines, context, counts);
+        // The exhaustive test oracle always builds its own index.
+        if (counts.Exhaustive)
+        {
+            source = null;
+        }
+
+        var state = new MergePassState(lines, context, counts, source);
+        // A trial keeps the surviving lines in original order. The appended group is
+        // always a parent, never a neighbour, so the original spatial index is sufficient.
+        if (source is not null && state.TrialIndices is { } indices)
+        {
+            int next = 0;
+            for (int i = 0; i < source.Lines.Count; i++)
+            {
+                indices[i] = next < lines.Count - 1 && ReferenceEquals(source.Lines[i], lines[next]) ? next++ : -1;
+            }
+
+            // If the trial order changes, rebuild rather than dropping unmapped neighbours.
+            return next == lines.Count - 1 ? state : CreatePass(lines, context, counts);
+        }
+
         for (int i = 0; i < lines.Count; i++)
         {
             state.Index.Add(i, RoomLineCornerJoin.CreatePaddedBounds(lines[i].Span, MergeEnvelopeFt));
-            state.Supports.Add(lines[i]);
         }
 
         return state;
@@ -469,13 +489,8 @@ internal static class RoomLineMerger
             lines.RemoveAt(current.Partner);
             lines.RemoveAt(current.Head);
             DimLine joined = current.Line;
-            if (steps.Count > 0 && !HasOccupant(joined.Span, lines))
-            {
-                return attempt with { Option = first with { FollowUps = steps } };
-            }
-
             lines.Add(joined);
-            MergePassState trial = CreatePass(lines, state.Context, new MergeCounts(state.Counts.Exhaustive));
+            MergePassState? trial = null;
             JoinOption? next = null;
             int blocked = 0;
             for (int i = 0; i < lines.Count - 1; i++)
@@ -487,6 +502,7 @@ internal static class RoomLineMerger
                 }
 
                 blocked = other.TraceId;
+                trial ??= CreatePass(lines, state.Context, new MergeCounts(state.Counts.Exhaustive), state);
                 CachedPair cached = GetOrCreatePair(other, joined, trial.Context, trial.Counts);
                 if (cached.Reject is not null)
                 {
@@ -505,6 +521,11 @@ internal static class RoomLineMerger
                 }
             }
 
+            if (trial is null)
+            {
+                return attempt with { Option = first with { FollowUps = steps } };
+            }
+
             if (next is not { } accepted)
             {
                 StayReason? why = spec.CollectStays
@@ -518,11 +539,11 @@ internal static class RoomLineMerger
         }
     }
 
-    private static bool HasOccupant(RoomLineCornerJoin.AxisSpan axis, List<DimLine> lines)
+    internal static bool HasOccupant(RoomLineCornerJoin.AxisSpan axis, List<DimLine> lines)
     {
         foreach (DimLine line in lines)
         {
-            if (OverlapsAxis(axis, line))
+            if (line.Weight != BoundaryWeight.Invisible && OverlapsAxis(axis, line))
             {
                 return true;
             }
@@ -538,12 +559,21 @@ internal static class RoomLineMerger
             return false;
         }
 
-        (double overlap, double ahead) = AheadAndOverlap(axis, other);
-        // IsParallel allows small angles. A line touching the axis at one end can diverge at the other.
-        return Math.Abs(ahead) <= SegmentMergePredicate.AlmostEqualTolerance
-            && overlap > SegmentMergePredicate.AlmostEqualTolerance
-            && Math.Abs(RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMax).DotProduct(axis.ShiftNormal) - axis.PerpOffset)
-                <= SegmentMergePredicate.AlmostEqualTolerance;
+        // Project the two endpoints directly, without constructing temporary Revit XYZs.
+        // IsParallel allows small angles, so both ends must lie on the axis.
+        const double tolerance = SegmentMergePredicate.AlmostEqualTolerance;
+        double normal = other.ShiftNormal.DotProduct(axis.ShiftNormal) * other.PerpOffset - axis.PerpOffset;
+        double slope = other.Direction.DotProduct(axis.ShiftNormal);
+        if (Math.Abs(normal + slope * other.AlongMin) > tolerance || Math.Abs(normal + slope * other.AlongMax) > tolerance)
+        {
+            return false;
+        }
+
+        double offset = other.ShiftNormal.DotProduct(axis.Direction) * other.PerpOffset;
+        double scale = other.Direction.DotProduct(axis.Direction);
+        double start = offset + scale * other.AlongMin;
+        double end = offset + scale * other.AlongMax;
+        return Math.Min(axis.AlongMax, Math.Max(start, end)) - Math.Max(axis.AlongMin, Math.Min(start, end)) > tolerance;
     }
 
     private static AxisAttempt EvaluateSingleAxis(MergePassState state, MergeCandidate candidate, DimLine bestParent, AxisSpec spec)
@@ -734,9 +764,10 @@ internal static class RoomLineMerger
         neighbours.Clear();
         state.Index.Visit(crossingBounds, k =>
         {
-            if (k != head && k != partner)
+            int i = state.TrialIndices?[k] ?? k;
+            if (i >= 0 && i != head && i != partner)
             {
-                neighbours.Add(state.Lines[k]);
+                neighbours.Add(state.Lines[i]);
             }
         });
     }
@@ -1135,43 +1166,51 @@ internal static class RoomLineMerger
         return [.. items.Where(item => best - total(item) < DimensionThresholds.DimLineScoreTieShare || total(item) == best)];
     }
 
-    // Trial steps see only the remaining neighbours. No live line is removed until the
-    // full, possibly extended span has been checked.
     internal static bool TryCompleteAxis(DimLine first, DimLine[] neighbours,
-        Func<DimLine, DimLine, DimLine[], DimLine?> tryJoin, out List<(DimLine Other, DimLine Joined)> steps)
+        Func<DimLine, DimLine, DimLine[], DimLine?> tryJoin, out IReadOnlyList<(DimLine Other, DimLine Joined)> steps)
+        => TryCompleteAxis(first, neighbours, tryJoin, static line => line, out steps);
+
+    // Keep the plan (including stage 12 face selections) private until the entire span is clear.
+    internal static bool TryCompleteAxis<T>(DimLine first, DimLine[] neighbours,
+        Func<DimLine, DimLine, DimLine[], T?> tryJoin, Func<T, DimLine> lineOf,
+        out IReadOnlyList<(DimLine Other, T Joined)> steps) where T : class
     {
         steps = [];
+        List<(DimLine, T)>? pending = null;
         DimLine current = first;
-        while (true)
+        int i = 0;
+        bool blocked = false;
+        while (i < neighbours.Length)
         {
-            bool occupied = false;
-            int before = steps.Count;
-            for (int i = 0; i < neighbours.Length; i++)
+            DimLine other = neighbours[i++];
+            if (other.Weight == BoundaryWeight.Invisible || !OverlapsAxis(current.Span, other))
             {
-                DimLine other = neighbours[i];
-                if (other.Weight == BoundaryWeight.Invisible || !OverlapsAxis(current.Span, other))
-                {
-                    continue;
-                }
-
-                occupied = true;
-                DimLine[] remaining = [.. neighbours.Where((_, k) => k != i)];
-                if (tryJoin(current, other, remaining) is not DimLine joined || !OverlapsAxis(first.Span, joined))
-                {
-                    continue;
-                }
-
-                steps.Add((other, joined));
-                current = joined;
-                neighbours = remaining;
-                break;
+                continue;
             }
 
-            if (before == steps.Count)
+            var remaining = new DimLine[neighbours.Length - 1];
+            Array.Copy(neighbours, remaining, i - 1);
+            Array.Copy(neighbours, i, remaining, i - 1, neighbours.Length - i);
+            if (tryJoin(current, other, remaining) is not T step || !OverlapsAxis(first.Span, lineOf(step)))
             {
-                return !occupied;
+                blocked = true;
+                continue;
             }
+
+            (pending ??= []).Add((other, step));
+            current = lineOf(step);
+            neighbours = remaining;
+            // A longer line may now reach a previous neighbour or allow a rejected pair.
+            i = 0;
+            blocked = false;
         }
+
+        if (!blocked && pending is not null)
+        {
+            steps = pending;
+        }
+
+        return !blocked;
     }
 
     private static List<DimLine> MergeFixedPoint(
@@ -1238,7 +1277,7 @@ internal static class RoomLineMerger
                     && TryMergeInside(lines[idx], lines[candidate], context, alongGapMm, perpMm, smallRoom,
                         () => [.. lines.Where((_, k) => k != idx && k != candidate && alive[k])]) is DimLine result)
                 {
-                    List<(DimLine Other, DimLine Joined)>? steps = null;
+                    IReadOnlyList<(DimLine Other, DimLine Joined)> steps = [];
                     if (smallRoom)
                     {
                         DimLine[] neighbours = [.. lines.Where((_, k) => k != idx && k != candidate && alive[k])];
@@ -1248,11 +1287,10 @@ internal static class RoomLineMerger
                         {
                             continue;
                         }
-
                     }
 
                     result = result with { TraceId = context.TraceIds.Allocate(lines[idx].TraceId, lines[candidate].TraceId) };
-                    if (steps is not null)
+                    if (steps.Count > 0)
                     {
                         foreach (var step in steps)
                         {

@@ -48,4 +48,65 @@ public sealed class OccupiedMergeAxisTests
         Assert.Equal(4, RoomLineMerger.MergeAcrossRooms(lines, Context(new())).Count);
         Assert.Equal(4, RoomLineMerger.MergeAcrossRoomsExhaustively(lines, Context(new())).Count);
     }
+
+    [Fact]
+    public void DiagonalAxisAcceptsReversedCoordinatesButRejectsDivergingEndpoints()
+    {
+        var along = new Autodesk.Revit.DB.XYZ(0.6, 0.8, 0);
+        var normal = new Autodesk.Revit.DB.XYZ(-0.8, 0.6, 0);
+        DimLine first = Line(11, 300, length: 5000) with { Direction = along, ShiftNormal = normal };
+        DimLine reversed = first with
+        {
+            Direction = along.Negate(), ShiftNormal = normal.Negate(), PerpOffset = -first.PerpOffset,
+            AlongMin = -first.AlongMax, AlongMax = 0,
+        };
+        Assert.True(RoomLineMerger.OverlapsAxis(first.Span, reversed));
+        double angle = 0.00001;
+        DimLine tilted = Line(12, 0, length: 5000) with
+        {
+            Direction = new(Math.Cos(angle), Math.Sin(angle), 0),
+            ShiftNormal = new(-Math.Sin(angle), Math.Cos(angle), 0),
+        };
+        Assert.False(RoomLineMerger.OverlapsAxis(Line(13, 0).Span, tilted));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExtensionRechecksEarlierNeighboursAndPublishesOnlyCompleteGroups(bool canFinish)
+    {
+        DimLine first = Line(10, 0, length: 1000);
+        DimLine extension = Line(11, 0, length: 2000) with { AlongMin = Mm(800) };
+        DimLine last = Line(12, 0, -1, 3000) with { AlongMin = Mm(1900) };
+        DimLine hidden = Line(13, 0) with { Weight = BoundaryWeight.Invisible };
+        bool accepted = RoomLineMerger.TryCompleteAxis(first, [last, hidden, extension], Join, out var steps);
+        Assert.Equal(canFinish, accepted);
+        Assert.Equal(canFinish ? new[] { 11, 12 } : Array.Empty<int>(), steps.Select(step => step.Other.TraceId));
+
+        DimLine? Join(DimLine current, DimLine other, DimLine[] rest)
+        {
+            Assert.NotSame(hidden, other);
+            Assert.DoesNotContain(other, rest);
+            return other == last && !canFinish ? null : current with { AlongMax = other.AlongMax };
+        }
+    }
+
+    [Fact]
+    public void TrialIndexMatchesRebuildingWithInterleavedSurvivors()
+    {
+        using var thresholds = new PairMinScoreScope(-100, -100);
+        var random = new Random(129);
+        for (int sample = 0; sample < 16; sample++)
+        {
+            DimLine[] input = [.. Enumerable.Range(10, 7).Select(id =>
+                Line(id, id % 2 == 0 ? 0 : random.Next(4000, 9500), id % 4 == 0 ? -1 : 1, random.Next(900, 5000)))];
+            var full = RoomLineMerger.MergeAcrossRoomsExhaustively(input, Context(new()));
+            var fast = RoomLineMerger.MergeAcrossRooms(input, Context(new()));
+            Assert.Contains(fast, line => line.OwnBoundaryElementIds.Count >= 4);
+            Assert.Equal(Describe(full), Describe(fast));
+        }
+
+        static string[] Describe(IEnumerable<DimLine> lines) => [.. lines.Select(line =>
+            $"{line.AlongMin:R}|{line.AlongMax:R}|{line.PerpOffset:R}|{line.ShiftNormal.Y}|{line.Score?.Total:R}|{string.Join(',', line.OwnBoundaryElementIds.Select(id => id.Value).Order())}").Order()];
+    }
 }
