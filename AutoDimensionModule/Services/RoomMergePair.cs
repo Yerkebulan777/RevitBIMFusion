@@ -14,9 +14,11 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
     public double ItemLength => ItemAlongMax - ItemAlongMin;
     public double MidPerpOffset => (Frame.PerpOffset + ItemPerpOffset) / 2.0;
 
-    public double AxisPerp => Item.HasOpposingShift(Frame)
+    public double AxisPerp => HasOpposingShift
         ? MidPerpOffset
         : Math.Max(Frame.PerpOffset, ItemPerpOffset);
+
+    public bool HasOpposingShift => Item.HasOpposingShift(Frame);
 
     public RoomLineCornerJoin.AxisSpan CreateSpanAtOffset(double perpOffset)
         => new(Frame.Direction, Frame.ShiftNormal, AlongMin, AlongMax, perpOffset);
@@ -28,7 +30,7 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
         => VectorHelper.IsParallel(Frame.Direction, Item.Direction)
             && UnitManager.WholeMmWithin(Frame.PerpOffset, ItemPerpOffset, perpMaxMm);
 
-    public bool HaveSameShiftWithinGap(double perpMaxMm) => AreParallelWithinGap(perpMaxMm) && !Item.HasOpposingShift(Frame);
+    public bool HaveSameShiftWithinGap(double perpMaxMm) => AreParallelWithinGap(perpMaxMm) && !HasOpposingShift;
 
     public bool CoversItem(double slackMm)
         => CoversShortLine(Frame.AlongMin, Frame.AlongMax, ItemAlongMin, ItemAlongMax, slackMm);

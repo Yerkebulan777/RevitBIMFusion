@@ -66,4 +66,25 @@ public sealed class ResultScoreTests
             Assert.StartsWith(rejection + " ", why);
         }
     }
+
+    [Theory]
+    [InlineData(0, 2, 2, true, "line-score 2<3 ")]
+    [InlineData(0, 3, 2, true, null)]
+    [InlineData(0, 2, 2, false, null)]
+    [InlineData(4, 3, 3, true, "line-score 3<4 ")]
+    public void OpposingShiftRequiresRoundedMeanAtLeastThree(double lineMin, double lineTotal, double pairTotal, bool opposingShift, string? expectedPrefix)
+    {
+        using var minimums = new PairMinScoreScope(lineMin: lineMin, pairMin: 0);
+        var line = new DimLineScore(lineTotal, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 0);
+        var pair = new DimPairScore(pairTotal, 0);
+        string? why = MergeScoreGate.Evaluate(line, pair, opposingShift)?.Text;
+        if (expectedPrefix is not null)
+        {
+            Assert.StartsWith(expectedPrefix, why);
+        }
+        else
+        {
+            Assert.Null(why);
+        }
+    }
 }

@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **AutoDIM opposing-normal merge minimum**: merging two lines with opposing shift normals on stages 11 and 12 now requires a rounded mean line/pair score of at least 3 (still respecting a higher `MergeLineMinScore`). [Rooms](Docs/AutoDimension-Rooms.md#11-склейка-по-всему-плану), [Merging](Docs/AutoDimension-Merging.md#жадная-склейка-11).
 - **ClashWorks** opens correction settings from **Исправить** below the snapshot. The panel keeps validation messages and both actions visible while scrolling. **Пометить решённым** is available only inside this panel. [ClashWorks](Docs/ClashWorks.md).
 
 - **ClashWorks task family** reaches 100 mm beyond each face of its host, in walls as well as slabs (slabs had 50 mm, walls none). An existing task without the overhang is offered an update at the next preview. [ClashWorks](Docs/ClashWorks.md).

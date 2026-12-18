@@ -195,6 +195,30 @@ public sealed class CombinedMergeTests
         Assert.Equal(250, UnitManager.FootToWholeMm(reverse.PerpOffset));
     }
 
+    [Theory]
+    [InlineData(true, 5, 2)]
+    [InlineData(false, 5, 1)]
+    [InlineData(true, 0, 1)]
+    public void OpposingShiftInCrossMergeRequiresRoundedMeanAtLeastThree(bool opposing, int collisionCount, int expectedCount)
+    {
+        using var pairMin = new PairMinScoreScope(lineMin: 0, pairMin: 0);
+        DimLineJournal.Lines.Clear();
+        RoomRef room = new(new ElementId(100), 60);
+        DimLine first = Line(1, 0, 1000, offsetMm: 0) with { Rooms = [room] };
+        DimLine second = Line(2, 1000, 2000, offsetMm: 0) with { Rooms = [room], ShiftNormal = new XYZ(0, opposing ? -1 : 1, 0) };
+
+        var context = Context(new DimensionReferenceCounter { CollisionCount = collisionCount });
+        List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], context);
+        List<DimLine> exhaustive = RoomLineMerger.MergeAcrossRoomsExhaustively([first, second], context);
+
+        Assert.Equal(expectedCount, merged.Count);
+        Assert.Equal(expectedCount, exhaustive.Count);
+        if (expectedCount == 2)
+        {
+            Assert.Contains(DimLineJournal.Lines, text => text.Contains("line-score 2<3"));
+        }
+    }
+
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());
 
     private static DimLine Line(int id, double from, double to, double offsetMm = 0) => new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), UnitManager.MmToFoot(from), UnitManager.MmToFoot(to), UnitManager.MmToFoot(offsetMm), [])

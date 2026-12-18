@@ -462,7 +462,7 @@ internal static class RoomLineMerger
         }
 
         DimLine joined = DimLineCrowding.RecalculateCrowdingAndCrossings(prepared, state.Neighbours, crowdingNeighbours);
-        StayReason? scoreWhy = MergeScoreGate.Evaluate(joined.Score!.Value, candidate.Pair);
+        StayReason? scoreWhy = MergeScoreGate.Evaluate(joined.Score!.Value, candidate.Pair, pair.HasOpposingShift);
         if (scoreWhy is not null)
         {
             return new(null, chosenAxis, spec.CollectStays ? scoreWhy : null);
@@ -499,7 +499,7 @@ internal static class RoomLineMerger
                 entry.Upper = state.Context.CalculateMergeScoreUpperBound(built);
             }
 
-            if (MergeScoreGate.Evaluate(entry.Upper, candidate.Pair) is { } upperReject)
+            if (MergeScoreGate.Evaluate(entry.Upper, candidate.Pair, cached.Pair.HasOpposingShift) is { } upperReject)
             {
                 if (spec.CollectStays)
                 {
@@ -652,7 +652,7 @@ internal static class RoomLineMerger
 
                 DimPairScore pair = CompletePairScore(cachedPair.BasePair, cachedPair.FacesShare, cachedPair.Pair, left, right, state.Supports, includeDetails: collectStays);
                 DimLineScore maxLineUpper = DimLineScore.MergeUpperBound(1, cachedPair.MaxOwnWall, 1, cachedPair.MassShare);
-                if (!state.Counts.Exhaustive && MergeScoreGate.Evaluate(maxLineUpper, pair) is { } upperReject)
+                if (!state.Counts.Exhaustive && MergeScoreGate.Evaluate(maxLineUpper, pair, cachedPair.Pair.HasOpposingShift) is { } upperReject)
                 {
                     if (recordStats)
                     {

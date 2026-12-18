@@ -426,6 +426,30 @@ public sealed class SharedFaceMergerTests
         Assert.Equal(["A", "X", "B", "C"], joined.ReferenceKeys);
     }
 
+    [Theory]
+    [InlineData(true, 5, 2)]
+    [InlineData(false, 5, 1)]
+    [InlineData(true, 0, 1)]
+    public void OpposingShiftInSharedFaceMergeRequiresRoundedMeanAtLeastThree(bool opposing, int collisionCount, int expectedCount)
+    {
+        using var scope = new PairMinScoreScope(lineMin: 0, pairMin: 0);
+        DimLineJournal.Lines.Clear();
+        DimLineContext scoring = Context(new DimensionReferenceCounter { CollisionCount = collisionCount });
+        var type = new DimensionType(new ElementId(1), 0.003, 1);
+        var context = new DimensionRunContext(new DimensionTextLayoutSession(), new PlanViewRun(0, type, type, 1e-6), scoring, new FaceTable());
+        RoomRef smallRoom = new(new ElementId(100), 40);
+        DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]) with { Rooms = [smallRoom] };
+        DimLine second = Chain(context, 12, 0, 600, 2000, ["B", "C"]) with { Rooms = [smallRoom], ShiftNormal = new XYZ(0, opposing ? -1 : 1, 0) };
+
+        RunLines result = MergeLines(context, [first, second]);
+
+        Assert.Equal(expectedCount, result.Rooms.Count);
+        if (expectedCount == 2)
+        {
+            Assert.Contains(DimLineJournal.Lines, text => text.Contains("line-score 2<3"));
+        }
+    }
+
     internal static RunLines MergeLines(DimensionRunContext context, List<DimLine> lines)
     {
         var cache = new SharedFaceMerger.MergeCache(context);
