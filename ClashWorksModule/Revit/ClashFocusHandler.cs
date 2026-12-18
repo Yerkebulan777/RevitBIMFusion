@@ -172,7 +172,11 @@ internal sealed class ClashFocusHandler(
                 {
                     _logger.LogWarning("Clash {Clash}: the active document is not the one the report was loaded for", focus.Issue.Name);
                 }
-                if (request is ClashFocusRequest or ClashOpeningExecuteRequest or ClashResolveRequest)
+                if (request is ClashOpeningPreviewRequest)
+                {
+                    pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, true) { Severity = ClashMessageSeverity.Warning };
+                }
+                else if (request is ClashFocusRequest or ClashOpeningExecuteRequest or ClashResolveRequest)
                 {
                     pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, false) { Severity = ClashMessageSeverity.Warning };
                 }
@@ -180,7 +184,10 @@ internal sealed class ClashFocusHandler(
             else
             {
                 // Outside every transaction below: Revit opens the bundled family file to read the types the first preview offers.
-                ClashOpeningFamilies.ReadTypeNames(uiDocument.Document, ClashOpeningTask.TaskFamilyName);
+                if (request is ClashFocusRequest or ClashOpeningPreviewRequest or ClashOpeningExecuteRequest)
+                {
+                    ClashOpeningFamilies.ReadTypeNames(uiDocument.Document, ClashOpeningTask.TaskFamilyName);
+                }
 
                 if (request is ClashFocusRequest focusRequest)
                 {
@@ -574,6 +581,8 @@ internal sealed class ClashFocusHandler(
 
         (bool Zoomed, string Message) Show(PreparedPreview preview)
         {
+            bool firstOpening = uiDocument.ActiveView.Id != preview.View.Id
+                || !document.Equals(_lastFocusedDocument) || _lastFocusedViewId != preview.View.Id;
             ClashVisibilityResult visibility = preview.Visibility;
             latestPreview = preview.OpeningPreview;
             _lastFocusedDocument = document;
@@ -599,6 +608,21 @@ internal sealed class ClashFocusHandler(
                 latestPreview = null;
                 focusSeverity = ClashMessageSeverity.Error;
                 return (false, "Не удалось открыть 3D-вид. См. журнал.");
+            }
+            if (firstOpening)
+            {
+                using var windows = new OpenViewWindows(uiDocument);
+                if (windows.Find(preview.View.Id) is not null)
+                {
+                    foreach (UIView window in windows.All)
+                    {
+                        if (window.ViewId != preview.View.Id)
+                        {
+                            window.Close();
+                        }
+                    }
+                    uiDocument.RefreshActiveView();
+                }
             }
             ElementId[] ids = collected.LocalElements.Select(element => element.Id).ToArray();
             uiDocument.Selection.SetElementIds(ids);
@@ -667,7 +691,7 @@ internal sealed class ClashFocusHandler(
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
             _logger.LogInformation("Clash {Clash}: opening preview skipped, the document is read-only or a family", request.Issue.Name);
-            return null;
+            return new ClashHandlerUpdate(null, null, true);
         }
 
         using var collected = new CollectedClashElements();
