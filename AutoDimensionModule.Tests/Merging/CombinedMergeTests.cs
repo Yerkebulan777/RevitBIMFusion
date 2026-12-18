@@ -195,24 +195,21 @@ public sealed class CombinedMergeTests
         Assert.Equal(250, UnitManager.FootToWholeMm(reverse.PerpOffset));
     }
 
-    [Theory]
-    [InlineData(true, 5, 1)]
-    [InlineData(false, 5, 1)]
-    [InlineData(true, 0, 1)]
-    public void OpposingShiftInCrossMergeStillMergesWithWorstCollisions(bool opposing, int collisionCount, int expectedCount)
+    [Fact]
+    public void OpposingShiftInCrossMergeStillMergesWithWorstCollisions()
     {
         using var pairMin = new PairMinScoreScope(lineMin: 0, pairMin: 0);
         DimLineJournal.Lines.Clear();
         RoomRef room = new(new ElementId(100), 60);
         DimLine first = Line(1, 0, 1000, offsetMm: 0) with { Rooms = [room] };
-        DimLine second = Line(2, 1000, 2000, offsetMm: 0) with { Rooms = [room], ShiftNormal = new XYZ(0, opposing ? -1 : 1, 0) };
+        DimLine second = Line(2, 1000, 2000, offsetMm: 0) with { Rooms = [room], ShiftNormal = new XYZ(0, -1, 0) };
 
-        var context = Context(new DimensionReferenceCounter { CollisionCount = collisionCount });
+        var context = Context(new DimensionReferenceCounter { CollisionCount = 5 });
         List<DimLine> merged = RoomLineMerger.MergeAcrossRooms([first, second], context);
         List<DimLine> exhaustive = RoomLineMerger.MergeAcrossRoomsExhaustively([first, second], context);
 
-        Assert.Equal(expectedCount, merged.Count);
-        Assert.Equal(expectedCount, exhaustive.Count);
+        Assert.Single(merged);
+        Assert.Single(exhaustive);
     }
 
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());

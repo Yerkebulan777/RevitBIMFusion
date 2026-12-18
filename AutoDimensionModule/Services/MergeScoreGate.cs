@@ -10,7 +10,7 @@ namespace AutoDimensionModule.Services;
 /// </summary>
 internal static class MergeScoreGate
 {
-    internal const double OpposingLineMinScore = 1;
+    private const double OpposingLineMinScore = 1;
 
     /// <summary>Check the pair first, then the rounded mean of both scores.</summary>
     internal static StayReason? Evaluate(DimLineScore line, DimPairScore pair, bool opposingShift = false)
