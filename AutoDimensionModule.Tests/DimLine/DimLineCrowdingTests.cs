@@ -15,8 +15,8 @@ public sealed class DimLineCrowdingTests
     private const long OtherHost = 2;
 
     [Theory]
-    [InlineData(499, 3000)]
-    [InlineData(500, 2750)]
+    [InlineData(299, 3000)]
+    [InlineData(300, 2850)]
     [InlineData(700, 2650)]
     public void GapWeightsColumnBetweenProbes(double width, int expected)
     {
@@ -36,14 +36,14 @@ public sealed class DimLineCrowdingTests
     }
 
     [Theory]
-    [InlineData(800, 1200, 3000)]
-    [InlineData(250, 749, 3000)]
-    [InlineData(4501, 6000, 3000)]
-    [InlineData(4500, 6000, 2750)]
-    [InlineData(975, 1475, 2750)]
+    [InlineData(800, 1200, 2800)]
+    [InlineData(350, 649, 3000)]
+    [InlineData(4701, 6000, 3000)]
+    [InlineData(4700, 6000, 2850)]
+    [InlineData(850, 1150, 2850)]
     [InlineData(750, 1250, 2750)]
     [InlineData(650, 1350, 2650)]
-    public void GapWeightsOnlyOverlapsOfAtLeast500Mm(double start, double end, double expectedMm)
+    public void GapWeightsOnlyOverlapsOfAtLeast300Mm(double start, double end, double expectedMm)
     {
         DimLine line = Line(1, 0, 5000);
         DimLine ahead = Line(2, start, end, perpMm: 500);

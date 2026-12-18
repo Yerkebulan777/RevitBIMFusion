@@ -649,7 +649,7 @@ internal static class PlanWallAxes
         }
 
         List<MeanDepthProfile.Span> boundary = [];
-        double minOverlap = UnitManager.MmToFoot(500);
+        double minOverlap = UnitManager.MmToFoot(300);
 
         // Test the whole clipped footprint before splitting it into visible intervals.
         void FilterOverlap(int first)

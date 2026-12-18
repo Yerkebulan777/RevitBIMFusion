@@ -141,7 +141,7 @@ public sealed class CombinedMergeTests
     {
         using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
         // Line 1 at x in [0, 1000], y=0 crosses a vertical line at x=500; Line 2 at x in [1000, 2000], y=500 does not cross it.
-        // The 400 mm opposing line falls below the Gap threshold, so the clean parent wins.
+        // The opposing line covers 400 mm. The lower axis leaves 1200 mm there instead of 700 mm.
         DimLine crossingVertical = new(new XYZ(0, 1, 0), new XYZ(-1, 0, 0), UnitManager.MmToFoot(-500), UnitManager.MmToFoot(2000), UnitManager.MmToFoot(-500), [])
         {
             TraceId = 3,
@@ -165,8 +165,8 @@ public sealed class CombinedMergeTests
 
         DimLine mergedForward = Assert.Single(forward, static line => line.OwnBoundaryElementIds.Any(id => id.Value == 1));
         DimLine mergedReverse = Assert.Single(reverse, static line => line.OwnBoundaryElementIds.Any(id => id.Value == 1));
-        Assert.Equal(500, UnitManager.FootToWholeMm(mergedForward.PerpOffset));
-        Assert.Equal(500, UnitManager.FootToWholeMm(mergedReverse.PerpOffset));
+        Assert.Equal(0, UnitManager.FootToWholeMm(mergedForward.PerpOffset));
+        Assert.Equal(0, UnitManager.FootToWholeMm(mergedReverse.PerpOffset));
         Assert.Equal(1, mergedForward.Score!.Value.LineCrossings);
         Assert.Equal(1, mergedReverse.Score!.Value.LineCrossings);
     }
