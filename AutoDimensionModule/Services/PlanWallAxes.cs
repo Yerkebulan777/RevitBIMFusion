@@ -553,8 +553,8 @@ internal static class PlanWallAxes
         => MeasureWallDepthMm(line, walls, crossWalls: false);
 
     // Score Gap and Proportion: non-parallel walls at any angle also count, by their axis and near end face.
-    internal static int MeasureScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles, IEnumerable<Axis>? extraObstacles = null, double limitMm = MeanGapCapMm)
-        => MeasureWallDepthMm(line, obstacles, crossWalls: true, extraObstacles, limitMm);
+    internal static int MeasureScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles, IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
+        => MeasureWallDepthMm(line, obstacles, crossWalls: true, extraObstacles, weightedGap);
 
     internal static Axis ToAxis(DimLine line)
         => new(RoomLineCornerJoin.GetPointAt(line.Span, line.AlongMin), line.Direction, line.Length, 0);
@@ -631,42 +631,17 @@ internal static class PlanWallAxes
         return Math.Abs(u1 - u2) > ParallelEpsilon;
     }
 
-    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null, double limitMm = MeanGapCapMm)
+    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
     {
-        double depth = MeasureWallDepthFt(line, walls, crossWalls, extraObstacles, limitMm);
+        double depth = MeasureWallDepthFt(line, walls, crossWalls, extraObstacles, weightedGap);
         return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
     }
 
     internal static double MeasureTextGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
         => Math.Min(MeanGapCapMm, UnitManager.FootToMm(MeasureWallDepthFt(line, obstacles, crossWalls: true)));
 
-    internal static double MeasureGapWithNeighboursMm(DimLine line, IReadOnlyList<Axis> obstacles, IReadOnlyList<Axis> neighbours)
-    {
-        const double minOverlapMm = 50;
-        double minOverlap = UnitManager.MmToFoot(minOverlapMm);
-        List<MeanDepthProfile.Span> spans = [];
-        foreach (Axis neighbour in neighbours)
-        {
-            XYZ end = neighbour.Start + neighbour.Direction * neighbour.Length;
-            if (TryClipDepthSegment(line.Span, neighbour.Start, end, out var span)
-                && span.Max - span.Min + ParallelEpsilon >= minOverlap
-                && Math.Min(span.Start, span.End) < UnitManager.MmToFoot(DimLineScore.BestGapMm))
-            {
-                spans.Add(span);
-            }
-        }
-
-        if (spans.Count == 0)
-        {
-            return line.ScoreGapMm;
-        }
-
-        double depth = MeasureWallDepthFt(line.Span, obstacles, crossWalls: true, limitMm: DimLineScore.BestGapMm, neighbours: spans);
-        return UnitManager.FootToMm(depth);
-    }
-
     private static double MeasureWallDepthFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls,
-        IEnumerable<Axis>? extraObstacles = null, double limitMm = MeanGapCapMm, IReadOnlyList<MeanDepthProfile.Span>? neighbours = null)
+        IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
     {
         if (line.Length <= 0)
         {
@@ -674,18 +649,46 @@ internal static class PlanWallAxes
         }
 
         List<MeanDepthProfile.Span> boundary = [];
+        double minOverlap = UnitManager.MmToFoot(500);
+
+        // Test the whole clipped footprint before splitting it into visible intervals.
+        void FilterOverlap(int first)
+        {
+            if (!weightedGap || first == boundary.Count)
+            {
+                return;
+            }
+
+            double start = boundary[first].Min;
+            double end = boundary[first].Max;
+            for (int i = first + 1; i < boundary.Count; i++)
+            {
+                start = Math.Min(start, boundary[i].Min);
+                end = Math.Max(end, boundary[i].Max);
+            }
+
+            if (end - start + ParallelEpsilon < minOverlap)
+            {
+                boundary.RemoveRange(first, boundary.Count - first);
+            }
+        }
+
         if (walls is OutlineObstacleSet outlines)
         {
             foreach ((_, LabelQuad frame) in outlines.Outlines(line.Direction))
             {
+                int first = boundary.Count;
                 AppendOutlineDepthSegments(line, frame, boundary);
+                FilterOverlap(first);
             }
         }
         else
         {
             foreach (Axis wall in walls)
             {
+                int first = boundary.Count;
                 TryAppendDepthSegments(line, wall, crossWalls, boundary);
+                FilterOverlap(first);
             }
         }
 
@@ -693,13 +696,20 @@ internal static class PlanWallAxes
         {
             foreach (Axis obstacle in extraObstacles)
             {
+                int first = boundary.Count;
                 TryAppendDepthSegments(line, obstacle, crossWalls, boundary);
+                FilterOverlap(first);
             }
         }
 
-        double limit = UnitManager.MmToFoot(limitMm);
+        if (weightedGap)
+        {
+            return MeanDepthProfile.WeightedGap(boundary, line.AlongMin, line.AlongMax, UnitManager.MmToFoot(DimLineScore.BestGapMm));
+        }
+
+        double limit = UnitManager.MmToFoot(MeanGapCapMm);
         double probeStep = UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm);
-        return MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep, neighbours).Depth;
+        return MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep).Depth;
     }
 
     // The gap to a visible wall or column is the depth to its outline: the four edges in front of the line.

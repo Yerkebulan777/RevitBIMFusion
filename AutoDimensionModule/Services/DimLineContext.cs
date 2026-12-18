@@ -62,7 +62,7 @@ internal sealed class DimLineContext(
             gapMm = kind switch
             {
                 GapKind.WallAxis => PlanWallAxes.MeasureMeanAxisGapMm(span, GapWalls),
-                GapKind.Coefficient => PlanWallAxes.MeasureScoreGapMm(span, GapObstacles, limitMm: DimLineScore.BestGapMm),
+                GapKind.Coefficient => PlanWallAxes.MeasureScoreGapMm(span, GapObstacles, weightedGap: true),
                 _ => PlanWallAxes.MeasureScoreGapMm(span, GapObstacles),
             };
             _axisGapCache.Add(key, gapMm);

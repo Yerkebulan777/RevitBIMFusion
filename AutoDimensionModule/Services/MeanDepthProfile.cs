@@ -18,19 +18,16 @@ internal static class MeanDepthProfile
         return min + (index + 0.5) * (max - min) / safeCount;
     }
 
-    internal static Result MeasureMeanDepth(IReadOnlyList<Span> boundary, double min, double max, double limit, double probeStep,
-        IReadOnlyList<Span>? neighbours = null)
+    internal static Result MeasureMeanDepth(IReadOnlyList<Span> boundary, double min, double max, double limit, double probeStep)
     {
-        if (max <= min || (boundary.Count == 0 && neighbours is not { Count: > 0 }))
+        if (max <= min || boundary.Count == 0)
         {
             return new(double.PositiveInfinity);
         }
 
         int count = DimensionThresholds.CalculateProbePieceCount(max - min, probeStep, DimensionThresholds.MinAlongDepthProbeCount);
         double sum = 0;
-        bool hit = neighbours is { Count: > 0 };
-        List<double>? cuts = hit ? [] : null;
-        double width = (max - min) / count;
+        bool hit = false;
         for (int index = 0; index < count; index++)
         {
             double along = ProbeAlong(min, max, count, index);
@@ -47,29 +44,56 @@ internal static class MeanDepthProfile
             }
 
             hit |= depth < double.PositiveInfinity;
-            double capped = Math.Min(limit, depth);
-            sum += cuts is null ? capped : AverageWithNeighbours(min + index * width, min + (index + 1) * width, capped, neighbours!, cuts);
+            sum += Math.Min(limit, depth);
         }
 
         return new(hit ? sum / count : double.PositiveInfinity);
     }
 
-    // Keep the wall probe fixed for its cell. Only the covered fraction sees a nearer dimension.
-    private static double AverageWithNeighbours(double left, double right, double depth, IReadOnlyList<Span> neighbours, List<double> cuts)
+    // On each interval the closest depth is linear, so its midpoint gives the exact mean.
+    internal static double WeightedGap(List<Span> spans, double min, double max, double limit)
     {
-        cuts.Clear();
-        cuts.Add(left);
-        cuts.Add(right);
-        foreach (Span span in neighbours)
+        if (max <= min || spans.Count == 0)
         {
-            if (span.Min > left && span.Min < right)
+            return double.PositiveInfinity;
+        }
+
+        spans.RemoveAll(span => span.Start >= limit && span.End >= limit);
+        if (spans.Count == 0)
+        {
+            return limit;
+        }
+
+        spans.Add(new(min, max, limit, limit));
+        List<double> cuts = new(2 * spans.Count);
+        bool hasSlope = false;
+        for (int i = 0; i < spans.Count; i++)
+        {
+            Span a = spans[i];
+            cuts.Add(a.Min);
+            cuts.Add(a.Max);
+            hasSlope |= a.Start != a.End;
+            if (!hasSlope)
             {
-                cuts.Add(span.Min);
+                continue;
             }
 
-            if (span.Max > left && span.Max < right)
+            for (int j = 0; j < i; j++)
             {
-                cuts.Add(span.Max);
+                Span b = spans[j];
+                double left = Math.Max(a.Min, b.Min);
+                double right = Math.Min(a.Max, b.Max);
+                if (left >= right || (a.Start == a.End && b.Start == b.End))
+                {
+                    continue;
+                }
+
+                double first = a.InterpolateDepth(left) - b.InterpolateDepth(left);
+                double last = a.InterpolateDepth(right) - b.InterpolateDepth(right);
+                if (first * last < 0)
+                {
+                    cuts.Add(left + (right - left) * (first / (first - last)));
+                }
             }
         }
 
@@ -79,18 +103,24 @@ internal static class MeanDepthProfile
         {
             double start = cuts[i - 1];
             double end = cuts[i];
-            double nearest = depth;
-            foreach (Span span in neighbours)
+            if (end <= start)
             {
-                if (span.Min < end && span.Max > start)
+                continue;
+            }
+
+            double mid = (start + end) / 2;
+            double nearest = limit;
+            foreach (Span span in spans)
+            {
+                if (mid >= span.Min && mid < span.Max)
                 {
-                    nearest = Math.Min(nearest, span.InterpolateDepth((start + end) / 2));
+                    nearest = Math.Min(nearest, span.InterpolateDepth(mid));
                 }
             }
 
             area += nearest * (end - start);
         }
 
-        return area / (right - left);
+        return area / (max - min);
     }
 }

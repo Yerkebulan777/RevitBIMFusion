@@ -295,11 +295,11 @@ public sealed class SampledWallDepthTests
         PlanWallAxes.Axis[] walls = [Wall(0, 3000, 4000)];
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds())
         {
-            GapObstacles = [.. walls, Wall(1300, 1700, 800), Wall(1300, 1700, 1200)],
+            GapObstacles = [.. walls, Wall(1200, 1800, 800), Wall(1200, 1800, 1200)],
         };
 
         DimLine measured = context.WithWallAxisGap(Line(3000));
-        Assert.Equal(2267, measured.ScoreGapMm);
+        Assert.Equal(2560, measured.ScoreGapMm);
         Assert.Equal(2933, context.MeasureGapMm(measured.Span));
         Assert.Equal(4000, measured.WallAxisGapMm);
         Assert.Equal(4000, PlanWallAxes.MeasureShiftDepthMm(Line(3000), context.ShiftObstacles, []));

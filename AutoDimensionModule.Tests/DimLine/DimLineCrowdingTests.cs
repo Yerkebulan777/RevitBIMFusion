@@ -15,14 +15,35 @@ public sealed class DimLineCrowdingTests
     private const long OtherHost = 2;
 
     [Theory]
-    [InlineData(800, 1200, 2800)]
-    [InlineData(480, 529, 3000)]
-    [InlineData(4951, 6000, 3000)]
-    [InlineData(4950, 6000, 2975)]
-    [InlineData(975, 1025, 2975)]
+    [InlineData(499, 3000)]
+    [InlineData(500, 2750)]
+    [InlineData(700, 2650)]
+    public void GapWeightsColumnBetweenProbes(double width, int expected)
+    {
+        DimLine line = Line(1, 0, 5000);
+        LabelQuad column = new(new LabelPoint(Mm(1000), Mm(750)), new LabelPoint(1, 0), Mm(width / 2), Mm(250));
+        var set = new OutlineObstacleSet([], _ => [(OtherHost, column)]);
+
+        int gap = PlanWallAxes.MeasureScoreGapMm(line.Span, set, weightedGap: true);
+        Assert.Equal(expected, Math.Min(3000, gap));
+    }
+
+    [Fact]
+    public void GapSplitsAtNearestFaceChangesAndDepthCap()
+    {
+        Assert.Equal(2.5, MeanDepthProfile.WeightedGap([new(0, 4, 1, 5)], 0, 4, 3), 9);
+        Assert.Equal(1, MeanDepthProfile.WeightedGap([new(0, 4, 0, 4), new(0, 4, 4, 0)], 0, 4, 3), 9);
+    }
+
+    [Theory]
+    [InlineData(800, 1200, 3000)]
+    [InlineData(250, 749, 3000)]
+    [InlineData(4501, 6000, 3000)]
+    [InlineData(4500, 6000, 2750)]
+    [InlineData(975, 1475, 2750)]
     [InlineData(750, 1250, 2750)]
     [InlineData(650, 1350, 2650)]
-    public void GapWeightsOnlyOverlapsOfAtLeast50Mm(double start, double end, double expectedMm)
+    public void GapWeightsOnlyOverlapsOfAtLeast500Mm(double start, double end, double expectedMm)
     {
         DimLine line = Line(1, 0, 5000);
         DimLine ahead = Line(2, start, end, perpMm: 500);
