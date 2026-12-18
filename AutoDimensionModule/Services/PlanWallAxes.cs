@@ -640,7 +640,33 @@ internal static class PlanWallAxes
     internal static double MeasureTextGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
         => Math.Min(MeanGapCapMm, UnitManager.FootToMm(MeasureWallDepthFt(line, obstacles, crossWalls: true)));
 
-    private static double MeasureWallDepthFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null, double limitMm = MeanGapCapMm)
+    internal static double MeasureGapWithNeighboursMm(DimLine line, IReadOnlyList<Axis> obstacles, IReadOnlyList<Axis> neighbours)
+    {
+        const double minOverlapMm = 50;
+        double minOverlap = UnitManager.MmToFoot(minOverlapMm);
+        List<MeanDepthProfile.Span> spans = [];
+        foreach (Axis neighbour in neighbours)
+        {
+            XYZ end = neighbour.Start + neighbour.Direction * neighbour.Length;
+            if (TryClipDepthSegment(line.Span, neighbour.Start, end, out var span)
+                && span.Max - span.Min + ParallelEpsilon >= minOverlap
+                && Math.Min(span.Start, span.End) < UnitManager.MmToFoot(DimLineScore.BestGapMm))
+            {
+                spans.Add(span);
+            }
+        }
+
+        if (spans.Count == 0)
+        {
+            return line.ScoreGapMm;
+        }
+
+        double depth = MeasureWallDepthFt(line.Span, obstacles, crossWalls: true, limitMm: DimLineScore.BestGapMm, neighbours: spans);
+        return UnitManager.FootToMm(depth);
+    }
+
+    private static double MeasureWallDepthFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls,
+        IEnumerable<Axis>? extraObstacles = null, double limitMm = MeanGapCapMm, IReadOnlyList<MeanDepthProfile.Span>? neighbours = null)
     {
         if (line.Length <= 0)
         {
@@ -673,7 +699,7 @@ internal static class PlanWallAxes
 
         double limit = UnitManager.MmToFoot(limitMm);
         double probeStep = UnitManager.MmToFoot(DimensionThresholds.AlongProbeStepMm);
-        return MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep).Depth;
+        return MeanDepthProfile.MeasureMeanDepth(boundary, line.AlongMin, line.AlongMax, limit, probeStep, neighbours).Depth;
     }
 
     // The gap to a visible wall or column is the depth to its outline: the four edges in front of the line.

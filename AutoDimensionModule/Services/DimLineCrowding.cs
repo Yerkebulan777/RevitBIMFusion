@@ -55,9 +55,9 @@ internal static class DimLineCrowding
                 && SegmentMergePredicate.AreParallel(line.Direction, other.Direction)
                 && IsObstacle(line, other))
             .Select(PlanWallAxes.ToAxis)];
-        int gapMm = gapLines.Length == 0
+        double gapMm = gapLines.Length == 0
             ? line.ScoreGapMm
-            : PlanWallAxes.MeasureScoreGapMm(line.Span, prepared.GapObstacles, gapLines, DimLineScore.BestGapMm);
+            : PlanWallAxes.MeasureGapWithNeighboursMm(line, prepared.GapObstacles, gapLines);
         double gap = DimLineScore.GapShare(gapMm);
         double crowding = Measure(prepared, crowdingNeighbours ?? lines);
         int crossings = CountCrossings(line, lines);

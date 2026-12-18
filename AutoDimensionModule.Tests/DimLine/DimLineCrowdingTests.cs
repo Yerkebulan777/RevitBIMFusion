@@ -14,6 +14,34 @@ public sealed class DimLineCrowdingTests
     private const long OwnHost = 1;
     private const long OtherHost = 2;
 
+    [Theory]
+    [InlineData(800, 1200, 2800)]
+    [InlineData(480, 529, 3000)]
+    [InlineData(4951, 6000, 3000)]
+    [InlineData(4950, 6000, 2975)]
+    [InlineData(975, 1025, 2975)]
+    [InlineData(750, 1250, 2750)]
+    [InlineData(650, 1350, 2650)]
+    public void GapWeightsOnlyOverlapsOfAtLeast50Mm(double start, double end, double expectedMm)
+    {
+        DimLine line = Line(1, 0, 5000);
+        DimLine ahead = Line(2, start, end, perpMm: 500);
+
+        Assert.Equal(DimLineScore.GapShare(expectedMm), Rescore(line, [line, ahead]).Score!.Value.Gap, 9);
+    }
+
+    [Fact]
+    public void GapCountsOverlappingNeighboursOnceAtTheNearestDepth()
+    {
+        DimLine line = Line(1, 0, 5000);
+        DimLine far = Line(2, 750, 1750, perpMm: 1000);
+        DimLine near = Line(3, 1250, 2250, perpMm: 500);
+
+        // 3500 mm open, 500 mm at 1000, 1000 mm at 500.
+        Assert.Equal(DimLineScore.GapShare(2300), Rescore(line, [line, far, near]).Score!.Value.Gap, 9);
+        Assert.Equal(DimLineScore.GapShare(2300), Rescore(line, [line, near, far]).Score!.Value.Gap, 9);
+    }
+
     [Fact]
     public void LoneLineHasNoCrowding()
     {
