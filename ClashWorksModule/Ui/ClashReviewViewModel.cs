@@ -33,6 +33,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private readonly RelayCommand _openingCommand;
     private ClashOpeningSettings _openingSettings;
     private ClashOpeningPanelState? _openingPreview;
+    private readonly List<ClashOpeningPanelState> _selectionPreviews = [];
+    private ClashIssue? _pendingSelectionPreview;
     private bool _updatingSettingsUi;
     private bool _selectionBusy;
 
@@ -331,9 +333,25 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             ApplyMissingLinks(missingLinks, update.ReplaceMissingLinks);
         }
-        if (update.UpdateOpeningPreview)
+        if (update.UpdateOpeningPreview || (_pendingSelectionPreview is not null && update.Severity == ClashMessageSeverity.Error))
         {
-            _openingPreview = update.OpeningPreview;
+            ClashOpeningPanelState? result = update.OpeningPreview;
+            if (result is null && _pendingSelectionPreview is { } pending)
+            {
+                result = new ClashOpeningPanelState(pending, false, "Не удалось проверить возможность размещения.",
+                    ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode),
+                    false, [], ClashMessageSeverity.Warning);
+            }
+            _pendingSelectionPreview = null;
+            if (result is { } state && _selected.Any(issue => ReferenceEquals(issue, state.Issue)))
+            {
+                _selectionPreviews.RemoveAll(item => ReferenceEquals(item.Issue, state.Issue));
+                _selectionPreviews.Add(state);
+            }
+            else if (result is null)
+            {
+                _selectionPreviews.Clear();
+            }
         }
         if (update.ResolveIssue is { } resolveIssue)
         {
@@ -554,6 +572,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _projectIssues = report.ProjectIssues;
         _hasListPlacement = report.HasListPlacement;
         _openingPreview = null;
+        _pendingSelectionPreview = null;
+        _selectionPreviews.Clear();
         _selected = [];
         _current = null;
         string reportName = Path.GetFileName(report.Path);
@@ -599,6 +619,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _hasListPlacement = false;
         _projectKey = null;
         _openingPreview = null;
+        _pendingSelectionPreview = null;
+        _selectionPreviews.Clear();
         _selected = [];
         _current = null;
         ReportHeading = "";
@@ -807,6 +829,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private void UpdateOpeningPanel(ClashIssue? singleIssue, bool editableDocument)
     {
         ClashIssue[] selected = _selected;
+        _selectionPreviews.RemoveAll(state => !selected.Any(issue => ReferenceEquals(issue, state.Issue)));
+        _openingPreview = _selectionPreviews.FirstOrDefault(state => ReferenceEquals(state.Issue, singleIssue));
         OpeningToolTip = DefaultOpeningToolTip;
         OpeningSummarySeverity = ClashMessageSeverity.Info;
 
@@ -817,8 +841,21 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             OpeningButtonText = _openingSettings.LocalHostMode == ClashOpeningMode.Task
                 ? $"Общее задание ({selected.Length})"
                 : $"Общее задание / отверстие ({selected.Length})";
-            _openingEnabled = editableDocument && selected.All(item => item is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
-                && item.Status != ClashStatus.Resolved);
+            _openingEnabled = false;
+            if (_selectionPreviews.FirstOrDefault(state => !state.CanExecute && !state.ResolveOnly) is { } blocked)
+            {
+                OpeningSummaryText = $"{blocked.Issue.Name} · {blocked.SummaryText}";
+                OpeningSummarySeverity = blocked.Severity;
+            }
+            else if (editableDocument && selected.All(CanPreview))
+            {
+                ClashIssue? next = selected.FirstOrDefault(issue => !_selectionPreviews.Any(state => ReferenceEquals(state.Issue, issue)));
+                _openingEnabled = next is null;
+                if (next is not null)
+                {
+                    RequestSelectionPreview(next);
+                }
+            }
             RefreshSymbolChoices(null);
             return;
         }
@@ -844,10 +881,39 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         OpeningSummaryVisible = false;
         OpeningSummaryText = "";
         OpeningButtonText = ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode);
-        _openingEnabled = editableDocument
-            && singleIssue is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
-            && singleIssue.Status != ClashStatus.Resolved;
+        _openingEnabled = false;
+        if (editableDocument && singleIssue is not null && CanPreview(singleIssue))
+        {
+            RequestSelectionPreview(singleIssue);
+        }
         RefreshSymbolChoices(null);
+    }
+
+    private static bool CanPreview(ClashIssue issue) =>
+        issue is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
+        && issue.Status != ClashStatus.Resolved;
+
+    private void RequestSelectionPreview(ClashIssue issue)
+    {
+        if (_closed || _reportPath is null || _linkSearch is not null || _host.IsRequestQueued)
+        {
+            return;
+        }
+        // ApplyUpdate can run inside the same ExternalEvent that will check the next row.
+        ClashIssue[] selection = _selected;
+        _host.Post(() =>
+        {
+            if (_closed || !ReferenceEquals(selection, _selected) || !_host.IsReportDocumentEditable
+                || _linkSearch is not null || _host.IsRequestQueued
+                || _selectionPreviews.Any(state => ReferenceEquals(state.Issue, issue)))
+            {
+                return;
+            }
+            if (_host.TryRaise(new ClashPanePreview(issue, _openingSettings), allowSupersedePreview: false))
+            {
+                _pendingSelectionPreview = issue;
+            }
+        });
     }
 
     private void RefreshSymbolChoices(ClashOpeningPanelState? preview)
@@ -944,6 +1010,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private void SaveAndRefreshOpeningPreview(bool refreshPreview = true)
     {
         _host.SaveSettings(_openingSettings);
+        if (refreshPreview && _selected.Length > 1)
+        {
+            _selectionPreviews.Clear();
+        }
         if (refreshPreview
             && _openingPreview is { } preview
             && _host.IsReportDocumentActive
@@ -967,7 +1037,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void FocusIssue()
     {
-        if (_reportPath is null || _current is not { IsLinkMissing: false } issue || ReportBusy())
+        if (_reportPath is null || _current is not { IsLinkMissing: false } issue || ReportBusy(allowSupersedePreview: true))
         {
             return;
         }
@@ -976,7 +1046,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             ResolvedNeighbourIds = issue.ResolvedNeighbourIds(ProjectIssues, IsLinked),
         };
-        RaiseView(request, "Revit занят. Повторите попытку.", busySeverity: ClashMessageSeverity.Warning);
+        _pendingSelectionPreview = null;
+        RaiseView(request, "Revit занят. Повторите попытку.", allowSupersedePreview: true, busySeverity: ClashMessageSeverity.Warning);
     }
 
     // Without a project key nothing is known to be linked, so no neighbours are painted.
@@ -1041,6 +1112,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         string resolvedText = $"{names}: отмечено решённым.";
         SetStatus(string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}");
         _openingPreview = null;
+        _selectionPreviews.Clear();
         RestoreViewIfPending();
 
         // The next clash is picked from the grid's order, before the refresh changes it.
@@ -1218,6 +1290,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             ClashPaneLoadLinks { LinkFiles: null } links => $"Обновление связей: {links.Links.Length}…",
             ClashPaneLoadLinks => "Подключение связей…",
             ClashPaneFocus => "Показ коллизии в 3D…",
+            // A selection check must leave the grid available for double-click and multi-select.
+            ClashPanePreview when _pendingSelectionPreview is not null => null,
             ClashPanePreview => "Подготовка предпросмотра…",
             ClashPaneExecute { ResolveOnly: true } => "Запись статуса коллизии…",
             ClashPaneExecute => "Размещение задания или отверстия…",

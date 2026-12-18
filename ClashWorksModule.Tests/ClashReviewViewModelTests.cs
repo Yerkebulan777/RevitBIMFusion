@@ -160,6 +160,39 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task PlacementWaitsForEverySelectedClashAndRejectsOversizedPreview()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "first.html", "Файл &gt; AR.rvt &gt; Стены");
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
+        await vm.ReadReportsAsync([report]);
+        host.RaisedRequests.Clear();
+
+        var large = new ClashIssue("A", "", ClashStatus.New, "", new ClashElement(1, "Model"), new ClashElement(2, "AR"), null);
+        var small = large with { Name = "B" };
+        vm.SetSelection([large], large);
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        Assert.Same(large, Assert.IsType<ClashPanePreview>(Assert.Single(host.RaisedRequests).Request).Issue);
+        const string reason = "Диагональ коллизии превышает 1500 мм.";
+        vm.ApplyUpdate(new ClashPaneUpdate(null, new ClashOpeningPanelState(large, true, reason, "Задание", false, [], ClashMessageSeverity.Error), true));
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        vm.SetSelection([large, small], small);
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        Assert.Contains(reason, vm.OpeningSummaryText);
+
+        vm.SetSelection([small], small);
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        var valid = new ClashOpeningPanelState(small, true, "200 × 200", "Задание", true, []);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, valid, true));
+        Assert.True(vm.OpeningCommand.CanExecute(null));
+        vm.SetSelection([small, large], small);
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        vm.ApplyUpdate(new ClashPaneUpdate(null, valid with { Issue = large }, true));
+        Assert.True(vm.OpeningCommand.CanExecute(null));
+    }
+
+    [Fact]
     public void OpeningPreviewTracksInfoWarningAndErrorSeverities()
     {
         var (vm, host) = Create();
