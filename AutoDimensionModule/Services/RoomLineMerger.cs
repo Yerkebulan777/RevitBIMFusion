@@ -43,23 +43,40 @@ internal static class RoomLineMerger
             + "stay reasons: offset, gap, wall, pair-score, line-score, upper-bound; a line row shows count per reason and the nearest miss; factor detail of rejected pairs is in the stay rows");
         bool log = DimLineJournal.IsStageLogEnabled(DimLineStyles.CrossMerge);
         var counts = new MergeCounts(exhaustive);
-        while (FindBestMerge(lines, context, counts) is JoinOption best)
+
+        DimLine ApplyStep(JoinOption step)
         {
-            DimLine left = lines[best.Head];
-            DimLine right = lines[best.Partner];
-            DimLine merged = best.Line with { TraceId = context.TraceIds.Allocate(left.TraceId, right.TraceId) };
+            DimLine left = lines[step.Head];
+            DimLine right = lines[step.Partner];
+            DimLine merged = step.Line with { TraceId = context.TraceIds.Allocate(left.TraceId, right.TraceId) };
             if (log)
             {
                 DimLineJournal.LogStageMessage(DimLineStyles.CrossMerge,
-                    "#" + left.TraceId + "+#" + right.TraceId + "→#" + merged.TraceId + " " + best.Kind
-                    + " score " + DimLineScore.FormatValue(best.Total) + " (line " + DimLineScore.FormatValue(best.Score.Total) + " + pair " + DimLineScore.FormatValue(best.Pair.Total) + ")"
-                    + DescribeSideChoice(left, right, best.Line, context)
-                    + DescribeAxisChoice(left, right, best.Line, best.Rung)
-                    + (best.Misses?.Invoke() is { Length: > 0 } misses ? " rejected: " + misses : string.Empty));
+                    "#" + left.TraceId + "+#" + right.TraceId + "→#" + merged.TraceId + " " + step.Kind
+                    + " score " + DimLineScore.FormatValue(step.Total) + " (line " + DimLineScore.FormatValue(step.Score.Total) + " + pair " + DimLineScore.FormatValue(step.Pair.Total) + ")"
+                    + DescribeSideChoice(left, right, step.Line, context)
+                    + DescribeAxisChoice(left, right, step.Line, step.Rung)
+                    + (step.Misses?.Invoke() is { Length: > 0 } misses ? " rejected: " + misses : string.Empty));
             }
 
-            lines.RemoveAt(best.Partner);
-            lines.RemoveAt(best.Head);
+            lines.RemoveAt(step.Partner);
+            lines.RemoveAt(step.Head);
+            return merged;
+        }
+
+        while (FindBestMerge(lines, context, counts) is JoinOption best)
+        {
+            DimLine merged = ApplyStep(best);
+            // The trial appended each intermediate result at the end. Replay only a complete group.
+            if (best.FollowUps is { } steps)
+            {
+                foreach (JoinOption step in steps)
+                {
+                    lines.Add(merged);
+                    merged = ApplyStep(step);
+                }
+            }
+
             InsertSorted(lines, merged);
             // Common and crossings can change globally. Reopen even previously pruned pairs.
         }
@@ -100,7 +117,7 @@ internal static class RoomLineMerger
         internal List<PlanWallAxes.Axis> OpposingObstacles { get; } = [];
     }
 
-    private static JoinOption? FindBestMerge(List<DimLine> lines, DimLineContext context, MergeCounts counts)
+    private static MergePassState CreatePass(List<DimLine> lines, DimLineContext context, MergeCounts counts)
     {
         var state = new MergePassState(lines, context, counts);
         for (int i = 0; i < lines.Count; i++)
@@ -109,6 +126,12 @@ internal static class RoomLineMerger
             state.Supports.Add(lines[i]);
         }
 
+        return state;
+    }
+
+    private static JoinOption? FindBestMerge(List<DimLine> lines, DimLineContext context, MergeCounts counts)
+    {
+        MergePassState state = CreatePass(lines, context, counts);
         List<MergeCandidate> candidates = BuildMergeCandidates(state, collectStays: false);
         if (!counts.Exhaustive)
         {
@@ -428,6 +451,101 @@ internal static class RoomLineMerger
     }
 
     private static AxisAttempt EvaluateAxis(MergePassState state, MergeCandidate candidate, DimLine bestParent, AxisSpec spec)
+    {
+        AxisAttempt attempt = EvaluateSingleAxis(state, candidate, bestParent, spec);
+        if (attempt.Option is not { } first || !HasOccupant(first.Line.Span, state.Neighbours))
+        {
+            return attempt;
+        }
+
+        // Keep the pair's ranking. An occupied axis is eligible only with a complete, validated
+        // sequence on that axis. Extending the span can bring more lines into the group.
+        var lines = new List<DimLine>(state.Lines);
+        var steps = new List<JoinOption>();
+        JoinOption current = first;
+        while (true)
+        {
+            lines.RemoveAt(current.Partner);
+            lines.RemoveAt(current.Head);
+            DimLine joined = current.Line;
+            if (steps.Count > 0 && !HasOccupant(joined.Span, lines))
+            {
+                return attempt with { Option = first with { FollowUps = steps } };
+            }
+
+            lines.Add(joined);
+            MergePassState trial = CreatePass(lines, state.Context, new MergeCounts(state.Counts.Exhaustive));
+            JoinOption? next = null;
+            int blocked = 0;
+            for (int i = 0; i < lines.Count - 1; i++)
+            {
+                DimLine other = lines[i];
+                if (!OverlapsAxis(joined.Span, other))
+                {
+                    continue;
+                }
+
+                blocked = other.TraceId;
+                CachedPair cached = GetOrCreatePair(other, joined, trial.Context, trial.Counts);
+                if (cached.Reject is not null)
+                {
+                    continue;
+                }
+
+                MergeFrame pair = cached.Pair;
+                DimPairScore score = CompletePairScore(cached.BasePair, cached.FacesShare, pair, other, joined, trial.Supports, includeDetails: false);
+                var extra = new MergeCandidate(i, lines.Count - 1, cached, score, 0);
+                var fixedAxis = new AxisSpec(pair.Frame.PerpOffset, cached.Kind, false,
+                    Reverse: pair.Frame.ShiftNormal.DotProduct(joined.ShiftNormal) < 0);
+                if (EvaluateSingleAxis(trial, extra, joined, fixedAxis).Option is { } valid && OverlapsAxis(first.Line.Span, valid.Line))
+                {
+                    next = valid;
+                    break;
+                }
+            }
+
+            if (next is not { } accepted)
+            {
+                StayReason? why = spec.CollectStays
+                    ? StayReason.Axis(DimLineLogText.FormatFeetAsWholeMm(first.FrameOffset), "occupied by #" + blocked)
+                    : null;
+                return new(null, attempt.Axis, why);
+            }
+
+            steps.Add(accepted);
+            current = accepted;
+        }
+    }
+
+    private static bool HasOccupant(RoomLineCornerJoin.AxisSpan axis, List<DimLine> lines)
+    {
+        foreach (DimLine line in lines)
+        {
+            if (OverlapsAxis(axis, line))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool OverlapsAxis(RoomLineCornerJoin.AxisSpan axis, DimLine other)
+    {
+        if (!VectorHelper.IsParallel(axis.Direction, other.Direction))
+        {
+            return false;
+        }
+
+        (double overlap, double ahead) = AheadAndOverlap(axis, other);
+        // IsParallel allows small angles. A line touching the axis at one end can diverge at the other.
+        return Math.Abs(ahead) <= SegmentMergePredicate.AlmostEqualTolerance
+            && overlap > SegmentMergePredicate.AlmostEqualTolerance
+            && Math.Abs(RoomLineCornerJoin.GetPointAt(other.Span, other.AlongMax).DotProduct(axis.ShiftNormal) - axis.PerpOffset)
+                <= SegmentMergePredicate.AlmostEqualTolerance;
+    }
+
+    private static AxisAttempt EvaluateSingleAxis(MergePassState state, MergeCandidate candidate, DimLine bestParent, AxisSpec spec)
     {
         CachedPair cached = candidate.Cached;
         MergeFrame pair = cached.Pair;
@@ -885,6 +1003,8 @@ internal static class RoomLineMerger
         double FrameOffset = 0,
         WallRange? Range = null)
     {
+        internal List<JoinOption>? FollowUps { get; init; }
+
         public DimLineScore Score => Line.Score!.Value;
 
         public double Total => Score.Total + Pair.Total;
