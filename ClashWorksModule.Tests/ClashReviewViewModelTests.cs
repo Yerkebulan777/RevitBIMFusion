@@ -632,7 +632,16 @@ public sealed class ClashReviewViewModelTests
             vm.SetSelection([issue], issue);
 
             Assert.True(vm.ResolveCommand.CanExecute(null));
+            host.RaisedRequests.Clear();
             vm.ResolveCommand.Execute(null);
+
+            Assert.Same(issue, Assert.IsType<ClashPaneResolve>(Assert.Single(host.RaisedRequests).Request).Issue);
+            Assert.DoesNotContain("<td>Resolved</td>", File.ReadAllText(second));
+            vm.ApplyUpdate(new ClashPaneUpdate("Пересечение осталось.", null, false) { Severity = ClashMessageSeverity.Error });
+            Assert.DoesNotContain("<td>Resolved</td>", File.ReadAllText(second));
+
+            vm.ResolveCommand.Execute(null);
+            vm.ApplyUpdate(new ClashPaneUpdate(null, null, false, issue) { SelectNextUnresolved = false });
 
             Assert.Contains("<td>Resolved</td>", File.ReadAllText(second));
             Assert.DoesNotContain("<td>Resolved</td>", File.ReadAllText(first));

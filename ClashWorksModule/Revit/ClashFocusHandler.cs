@@ -22,6 +22,7 @@ internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue, st
 }
 
 internal sealed record ClashRestoreViewRequest(Document Document) : ClashViewRequest(Document);
+internal sealed record ClashResolveRequest(Document Document, ClashIssue Issue) : ClashViewRequest(Document);
 
 internal sealed record ClashOpeningPreviewRequest(Document Document, ClashIssue Issue, ClashOpeningSettings OpeningSettings) : ClashViewRequest(Document);
 
@@ -34,6 +35,7 @@ internal sealed record ClashOpeningExecuteRequest(Document Document, IReadOnlyLi
 
 internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPreview? OpeningPreview, bool UpdateOpeningPreview, ClashIssue? ResolveIssue = null)
 {
+    public bool SelectNextUnresolved { get; init; } = true;
     /// <summary>Links were loaded, so the list must be grouped and merged again.</summary>
     public bool RegroupList { get; init; }
 
@@ -170,7 +172,7 @@ internal sealed class ClashFocusHandler(
                 {
                     _logger.LogWarning("Clash {Clash}: the active document is not the one the report was loaded for", focus.Issue.Name);
                 }
-                if (request is ClashFocusRequest or ClashOpeningExecuteRequest)
+                if (request is ClashFocusRequest or ClashOpeningExecuteRequest or ClashResolveRequest)
                 {
                     pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, false) { Severity = ClashMessageSeverity.Warning };
                 }
@@ -191,6 +193,10 @@ internal sealed class ClashFocusHandler(
                 else if (request is ClashOpeningExecuteRequest executeRequest)
                 {
                     pendingUpdate = HandleOpeningExecute(uiDocument, executeRequest);
+                }
+                else if (request is ClashResolveRequest resolveRequest)
+                {
+                    pendingUpdate = CheckResolution(resolveRequest);
                 }
                 else if (request is ClashLoadLinksRequest links)
                 {
@@ -213,7 +219,9 @@ internal sealed class ClashFocusHandler(
                 ? "Отмечено решённым. Не удалось вернуть вид. См. журнал."
                 : request is ClashOpeningExecuteRequest
                     ? "Ошибка создания задания/отверстия. См. журнал."
-                    : "Не удалось показать коллизию. См. журнал.";
+                    : request is ClashResolveRequest
+                        ? "Не удалось проверить пересечение элементов. См. журнал."
+                        : "Не удалось показать коллизию. См. журнал.";
             pendingUpdate = new ClashHandlerUpdate(message, null, false) { Severity = ClashMessageSeverity.Error };
         }
         finally
@@ -508,6 +516,18 @@ internal sealed class ClashFocusHandler(
             {
                 // Looked up by name every time: a remembered id outlives an undo and follows a view the user renamed.
                 (View3D target, string? viewOrigin) = ClashReviewView.GetOrCreate(document);
+                // Start the review from the top/front/right corner; keep manual rotations while reviewing the open view.
+                if (uiDocument.ActiveView.Id != target.Id || !document.Equals(_lastFocusedDocument) || _lastFocusedViewId != target.Id)
+                {
+                    if (target.IsLocked)
+                    {
+                        target.Unlock();
+                    }
+
+                    using ViewOrientation3D current = target.GetOrientation();
+                    using var orientation = new ViewOrientation3D(current.EyePosition, new XYZ(-1, 1, 2), new XYZ(-1, 1, -1));
+                    target.SetOrientation(orientation);
+                }
                 // The opening preview is computed before the review view is activated.
                 var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings);
                 var geometryInput = new FocusGeometryInput(
@@ -747,6 +767,73 @@ internal sealed class ClashFocusHandler(
         }
         ClashMessageSeverity severity = result.Succeeded ? ClashMessageSeverity.Info : ClashMessageSeverity.Warning;
         return new ClashHandlerUpdate(result.Message, result.UpdatedPreview, singleIssue is not null, resolve) { Severity = severity };
+    }
+
+    private ClashHandlerUpdate CheckResolution(ClashResolveRequest request)
+    {
+        if (!CanResolve(request.Document, request.Issue))
+        {
+            throw new ClashOpeningException("Сначала покажите коллизию в 3D.");
+        }
+
+        foreach (ClashIssue row in new[] { request.Issue }.Concat(request.Issue.Inner))
+        {
+            CheckNoIntersection(request.Document, row);
+        }
+
+        return new ClashHandlerUpdate(null, null, false, request.Issue) { SelectNextUnresolved = false };
+    }
+
+    private static void CheckNoIntersection(Document document, ClashIssue issue)
+    {
+        var project = GetProjectKey(document);
+        foreach (ClashElement? item in new[] { issue.FirstElement, issue.SecondElement })
+        {
+            if (item is not null && item.MatchesProject(project.ModelName, project.ModelPath, project.CentralPath)
+                && ElementIdHelper.TryCreate(item.Id, out ElementId id) && document.GetElement(id) is null)
+            {
+                _logger.LogInformation("Clash {Clash}: local element {ElementId} deleted", issue.Name, item.Id);
+                return;
+            }
+        }
+        using var collected = new CollectedClashElements();
+        CollectElements(document, issue, project, collected);
+        var elements = collected.LocalElements.Select(element => new ClashOpeningElement(element))
+            .Concat(collected.LinkedGroups.SelectMany(group => group.Select(linked =>
+                new ClashOpeningElement(linked.Element, linked.Instance, linked.Transform)))).ToArray();
+        if (collected.MissingLinks.Count != 0 || elements.Length != 2 || collected.LinkedGroups.Any(group => group.Count != 1))
+        {
+            throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось однозначно найти оба элемента для проверки.");
+        }
+
+        using var first = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(elements[0].Element, elements[0].ToProject);
+        using var second = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(elements[1].Element, elements[1].ToProject);
+        if (first.Solids.Count == 0 || second.Solids.Count == 0 || first.Meshes.Count != 0 || second.Meshes.Count != 0)
+        {
+            throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить объёмную геометрию элементов.");
+        }
+
+        foreach (Solid a in first.Solids)
+        {
+            foreach (Solid b in second.Solids)
+            {
+                if (ClashGeometryBounds.FromSolid(a) is not { } boxA || ClashGeometryBounds.FromSolid(b) is not { } boxB)
+                {
+                    throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось определить габариты элементов.");
+                }
+                if (!boxA.Intersects(boxB, 0))
+                {
+                    continue;
+                }
+                using Solid intersection = BooleanOperationsUtils.ExecuteBooleanOperation(a, b, BooleanOperationsType.Intersect);
+                if (Math.Abs(intersection.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume)
+                {
+                    throw new ClashOpeningException($"Коллизия {issue.Name}: элемент 1 всё ещё пересекается с элементом 2.");
+                }
+            }
+        }
+
+        _logger.LogInformation("Clash {Clash}: resolution checked, no solid intersection", issue.Name);
     }
 
     private static (ClashOpeningElement First, ClashOpeningElement Second)? TryResolveIssuePair(Document document, ClashIssue issue, CollectedClashElements collected, out string error)

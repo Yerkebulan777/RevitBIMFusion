@@ -355,7 +355,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (update.ResolveIssue is { } resolveIssue)
         {
-            ResolveIssueCore(resolveIssue, selectNextUnresolved: true, update.StatusMessage);
+            ResolveIssueCore(resolveIssue, update.SelectNextUnresolved, update.StatusMessage);
         }
         if (update.RegroupList && _host.IsReportDocumentValid && _projectKey is { } projectKey)
         {
@@ -1079,12 +1079,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void ResolveIssue()
     {
-        if (_current is not { IsLinkMissing: false } issue || ReportBusy())
+        if (_selected.Length != 1 || _selected[0] is not { IsLinkMissing: false } issue
+            || !_host.CanResolve(issue) || ReportBusy(allowSupersedePreview: true))
         {
             return;
         }
 
-        ResolveIssueCore(issue, selectNextUnresolved: false, prefixMessage: null);
+        _pendingSelectionPreview = null;
+        RaiseView(new ClashPaneResolve(issue), "Revit занят. Повторите попытку.", allowSupersedePreview: true);
     }
 
     private void ResolveIssueCore(ClashIssue issue, bool selectNextUnresolved, string? prefixMessage)
@@ -1296,6 +1298,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             ClashPaneExecute { ResolveOnly: true } => "Запись статуса коллизии…",
             ClashPaneExecute => "Размещение задания или отверстия…",
             ClashPaneRestore => "Возврат к исходному виду…",
+            ClashPaneResolve => "Проверка коллизии…",
             _ when _host.IsRequestQueued => "Выполнение операции Revit…",
             _ when _currentReport is not null && _host.IsGroupingPending => "Группировка коллизий…",
             _ => null,

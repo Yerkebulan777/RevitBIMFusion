@@ -218,6 +218,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     private ClashViewRequest? ToRevitRequest(ClashPaneRequest request) => request switch
     {
         ClashPaneRestore when _activeDocument is { } active => new ClashRestoreViewRequest(active),
+        ClashPaneResolve resolve when _reportDocument is { } report => new ClashResolveRequest(report, resolve.Issue),
         ClashPaneFocus focus when _reportDocument is { } report =>
             new ClashFocusRequest(report, focus.Issue, focus.ReportPath, focus.Settings) { LinkFiles = focus.LinkFiles, ResolvedNeighbourIds = focus.ResolvedNeighbourIds },
         ClashPanePreview preview when _reportDocument is { } report => new ClashOpeningPreviewRequest(report, preview.Issue, preview.Settings),
@@ -231,6 +232,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     private static ClashPaneRequest? ToPaneRequest(ClashViewRequest? request) => request switch
     {
         ClashRestoreViewRequest => new ClashPaneRestore(),
+        ClashResolveRequest resolve => new ClashPaneResolve(resolve.Issue),
         ClashFocusRequest focus => new ClashPaneFocus(focus.Issue, focus.ReportPath, focus.OpeningSettings) { LinkFiles = focus.LinkFiles, ResolvedNeighbourIds = focus.ResolvedNeighbourIds },
         ClashOpeningPreviewRequest preview => new ClashPanePreview(preview.Issue, preview.OpeningSettings),
         ClashOpeningExecuteRequest execute => new ClashPaneExecute(execute.Issues, execute.OpeningSettings) { ResolveOnly = execute.ResolveOnly },
@@ -245,6 +247,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
             MissingLinks = update.MissingLinks,
             ReplaceMissingLinks = update.ReplaceMissingLinks,
             Severity = update.Severity,
+            SelectNextUnresolved = update.SelectNextUnresolved,
         };
 
     private static ClashOpeningPanelState? ToPanelState(ClashOpeningPreview? preview) => preview is null

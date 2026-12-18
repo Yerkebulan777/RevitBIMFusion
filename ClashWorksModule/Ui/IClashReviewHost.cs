@@ -22,6 +22,7 @@ internal abstract record ClashPaneRequest
 
 /// <summary>Restores the view that a resolved clash was taken from.</summary>
 internal sealed record ClashPaneRestore : ClashPaneRequest;
+internal sealed record ClashPaneResolve(ClashIssue Issue) : ClashPaneRequest;
 
 /// <summary>Zooms the 3D view to one clash.</summary>
 internal sealed record ClashPaneFocus(ClashIssue Issue, string ReportPath, ClashOpeningSettings Settings) : ClashPaneRequest
@@ -49,6 +50,7 @@ internal sealed record ClashPaneUpdate(
     bool UpdateOpeningPreview,
     ClashIssue? ResolveIssue = null)
 {
+    public bool SelectNextUnresolved { get; init; } = true;
     public bool RegroupList { get; init; }
     public ClashElement[]? MissingLinks { get; init; }
     public bool ReplaceMissingLinks { get; init; }
