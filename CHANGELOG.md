@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ClashWorks** rolls back a new family placement if the host volume does not decrease and tries a native opening in a separate transaction. Openings use the host workset and preserve the host’s assembly membership. [ClashWorks](Docs/ClashWorks.md).
+
 - **ClashWorks** highlights the whole chain of local neighbours that penetrate the same linked element, including branches. A neighbour joins the chain when it is connected to an element already in it, or comes within 10 mm of it (pipe sides are compared by axis and diameter). Neighbours whose clashes with that linked element are all resolved are skipped, and the chain does not continue through them. Distant pipes crossing the same wall stay uncoloured.
 - **Worker** headless runs no longer leave a `RevitBIMFusion pid-{PID}.log` after every task. The handler no longer calls `LogManager.Shutdown` before the kill, so the document-close warning lands in the task log (`Logs/{COMMAND}/…`), whose logger stays alive until the process dies, instead of recreating a startup-named log that nothing discards. [Contract](Docs/BimPluginContract.md#политика-завершения-процесса-kill-semantics).
 - **PDF** merge no longer fails with `BadImageFormatException` (`CefSharp.Core.Runtime.dll`) when another add-in, such as FamilyManager, has a faulty `AssemblyResolve` handler. iTextSharp is pinned to 5.5.13.4: 5.5.13.5 references `itext.commons`, which its package does not ship.

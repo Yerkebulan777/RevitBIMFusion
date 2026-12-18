@@ -45,8 +45,18 @@ internal static class ClashOpeningHostedFamily
     public static HostedOpeningFamily? Describe(Element element) =>
         element is FamilyInstance instance ? Families.FirstOrDefault(family => family.FamilyName == instance.Symbol.FamilyName) : null;
 
-    public static bool IsOnHost(Element element, ElementId hostId) =>
-        element is FamilyInstance { Host: { } host } && host.Id == hostId && Describe(element) is not null;
+    public static bool IsOnHost(Element element, ElementId hostId)
+    {
+        if (element is not FamilyInstance { Host: HostObject host } || host.Id != hostId || Describe(element) is null)
+        {
+            return false;
+        }
+
+        // Older versions tagged even non-cutting instances. Their calculated box is not a hole.
+        return host.FindInserts(true, true, true, true).Contains(element.Id)
+            || (InstanceVoidCutUtils.IsVoidInstanceCuttingElement(element)
+                && InstanceVoidCutUtils.InstanceVoidCutExists(host, element));
+    }
 
     /// <summary>
     /// Places a new instance, or resizes and moves <paramref name="existing"/> in place, keeping its mark, tags and dimensions
@@ -127,14 +137,11 @@ internal static class ClashOpeningHostedFamily
     }
 
     /// <summary>Logs where the placed opening or family sits, whether it cut the host, and its workset and parameters.</summary>
-    public static void LogState(Element created, Element host, ClashOpeningActionKind action, double hostVolumeBefore, double hostVolumeAfter)
+    public static void LogState(Element created, Element host, bool noVolumeCut, double hostVolumeBefore, double hostVolumeAfter)
     {
         double beforeM3 = hostVolumeBefore * CubicFeetToCubicMeters;
         double afterM3 = hostVolumeAfter * CubicFeetToCubicMeters;
         double deltaDm3 = (hostVolumeBefore - hostVolumeAfter) * CubicFeetToCubicDecimeters;
-        bool noVolumeCut = action == ClashOpeningActionKind.Create
-            && hostVolumeBefore > 0
-            && hostVolumeBefore - hostVolumeAfter <= ClashOpeningGeometry.MinimumIntersectionVolume;
 
         FamilyInstance? family = created as FamilyInstance;
         string kind = family is not null ? family.Symbol.FamilyName : created.GetType().Name;

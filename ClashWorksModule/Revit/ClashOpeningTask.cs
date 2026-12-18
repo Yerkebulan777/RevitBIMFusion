@@ -559,7 +559,7 @@ internal static class ClashOpeningTask
                 throw new ClashOpeningException("Изменение задания отменено.");
             }
             return task.Id;
-        });
+        }) ?? throw new ClashOpeningException("Изменение задания отменено.");
 
         Element? placedTask = id.ToElementOrDefault(document);
         string workset = placedTask is null ? "-" : ClashOpeningHostedFamily.DescribeWorkset(document, placedTask);
@@ -603,28 +603,54 @@ internal static class ClashOpeningTask
             _ => "Вырезать отверстие",
         };
 
-        ElementId id = RunTransaction(document, transactionName, "Проверьте геометрию конструкции.", () =>
+        Element host = plan.Host.Element;
+        ElementId assemblyId = host.AssemblyInstanceId;
+        string assembly = assemblyId == ElementId.InvalidElementId ? "none" : ElementIdHelper.GetRaw(assemblyId).ToString(CultureInfo.InvariantCulture);
+        _logger.LogInformation("Opening host={Host}, assembly={Assembly}, workset={Workset}",
+            ElementIdHelper.GetRaw(host.Id), assembly, ClashOpeningHostedFamily.DescribeWorkset(document, host));
+
+        HostedOpeningFamily? family = plan.OpeningFamily;
+        ElementId? id = Attempt(family);
+        if (id is null)
         {
-            double hostVolumeBefore = MeasureElementSolidVolume(plan.Host.Element);
-            Element created;
-            if (plan.OpeningFamily is { } family)
+            _logger.LogWarning("Clash {Clash}: family cut not verified, transaction rolled back. Trying native opening, assembly={Assembly}",
+                plan.Clash, assembly);
+            family = null;
+            id = Attempt(null) ?? throw new ClashOpeningException("Системный проём отменён.");
+        }
+
+        _logger.LogInformation("Clash {Clash}: opening cut {Action} succeeded: id={Id}, family={Family}, pairs={PairCount}",
+            plan.Clash, plan.Action, ElementIdHelper.GetRaw(id), family?.FamilyName ?? "Opening", plan.PairKeys.Length);
+        string message = Outcome(plan, id);
+        return (id, family is null ? $"{message} Системный проём." : message);
+
+        ElementId? Attempt(HostedOpeningFamily? selected) => RunTransaction(document, transactionName, "Проверьте геометрию конструкции.", () =>
+        {
+            // Measure the intact host when replacing a native opening, even if the new hole is smaller.
+            if (plan.ExistingElement is Opening old)
             {
-                // The plan drops the family when the existing element is a native opening, so here it is a hosted instance or nothing.
+                _ = document.Delete(old.Id);
+                document.Regenerate();
+            }
+            double hostVolumeBefore = ClashOpeningCut.MeasureElementSolidVolume(host);
+            Element created;
+            if (selected is not null)
+            {
                 created = ClashOpeningHostedFamily.Apply(
-                    document, plan.ExistingElement as FamilyInstance, plan.Host.Element, plan.Level, family, plan.Frame, plan.SizedBox, plan.Depth);
+                    document, plan.ExistingElement as FamilyInstance, host, plan.Level, selected, plan.Frame, plan.SizedBox, plan.Depth);
             }
             else
             {
-                // Native openings are recreated in place; this branch is also used when no hosted family is available.
-                if (plan.ExistingElement is { } old)
+                if (plan.ExistingElement is FamilyInstance)
                 {
-                    _ = document.Delete(old.Id);
+                    throw new ClashOpeningException("Невозможно заменить существующее семейство системным проёмом без потери связей.");
                 }
                 created = CreateOpeningElement(document, plan);
             }
-            document.Regenerate();
-            double hostVolumeAfter = MeasureElementSolidVolume(plan.Host.Element);
-            ClashOpeningHostedFamily.LogState(created, plan.Host.Element, plan.Action, hostVolumeBefore, hostVolumeAfter);
+            if (!ClashOpeningCut.Verify(host, assemblyId, created, hostVolumeBefore, plan.ExistingElement is FamilyInstance))
+            {
+                return null;
+            }
 
             using Transform toOpening = plan.Frame.Inverse;
             Box3D? actualBox = ClashOpeningSearch.ReadExistingOpeningBox(created, plan.Frame, toOpening, plan.Depth, plan.IsWall);
@@ -641,10 +667,6 @@ internal static class ClashOpeningTask
             created.SetEntity(entity);
             return created.Id;
         });
-
-        _logger.LogInformation("Clash {Clash}: opening cut {Action} succeeded: id={Id}, family={Family}, pairs={PairCount}",
-            plan.Clash, plan.Action, ElementIdHelper.GetRaw(id), plan.OpeningFamily?.FamilyName ?? "Opening", plan.PairKeys.Length);
-        return (id, Outcome(plan, id));
     }
 
     // The status line of a task or an opening that was placed, updated or merged: what happened, its ID and its size.
@@ -665,7 +687,8 @@ internal static class ClashOpeningTask
         return $"{verb} (ID {ElementIdHelper.GetRaw(id)}), {FormatDimensionsMm(width, height, thickness)}.";
     }
 
-    private static ElementId RunTransaction(Document document, string transactionName, string defaultFailureReason, Func<ElementId> body)
+    // A null result requests a rollback. The caller may retry only after Revit confirms it.
+    private static ElementId? RunTransaction(Document document, string transactionName, string defaultFailureReason, Func<ElementId?> body)
     {
         using var transaction = new Transaction(document, transactionName);
         if (transaction.Start() != TransactionStatus.Started)
@@ -680,7 +703,7 @@ internal static class ClashOpeningTask
             .SetForcedModalHandling(true);
         transaction.SetFailureHandlingOptions(handling);
 
-        ElementId id;
+        ElementId? id;
         try
         {
             id = body();
@@ -700,6 +723,14 @@ internal static class ClashOpeningTask
             throw;
         }
 
+        if (id is null)
+        {
+            if (transaction.RollBack() != TransactionStatus.RolledBack)
+            {
+                throw new ClashOpeningException("Не удалось отменить размещение семейства. Системный проём не создан.");
+            }
+            return null;
+        }
         if (transaction.Commit() != TransactionStatus.Committed)
         {
             string reason = failures.Reason is { } text ? text : defaultFailureReason;
@@ -936,19 +967,6 @@ internal static class ClashOpeningTask
         double heightMm = UnitManager.FootToMm(heightFeet, 1);
         double thicknessMm = UnitManager.FootToMm(thicknessFeet, 1);
         return string.Format(CultureInfo.InvariantCulture, "{0:0.#} × {1:0.#} × {2:0.#} мм", widthMm, heightMm, thicknessMm);
-    }
-
-    private static double MeasureElementSolidVolume(Element element)
-    {
-        try
-        {
-            using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element);
-            return geometry.Solids.Sum(solid => Math.Abs(solid.Volume));
-        }
-        catch (Autodesk.Revit.Exceptions.ApplicationException)
-        {
-            return 0;
-        }
     }
 
     private sealed class RollBackTaskFailures : IFailuresPreprocessor

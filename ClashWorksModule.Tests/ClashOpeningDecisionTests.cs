@@ -10,6 +10,23 @@ public sealed class ClashOpeningDecisionTests
     private static readonly Box3D Required = new(0, 0, -10, 45, 30, 10);
     private static readonly Box3D Sized = new(-2.5, -10, -10, 47.5, 40, 10);
 
+    [Theory]
+    [InlineData(10, 9, true, "Verified")]
+    [InlineData(10, 9, false, "Verified")]
+    [InlineData(10, 10, true, "RetryNative")]
+    [InlineData(10, 10, false, "Reject")]
+    [InlineData(10, 11, false, "Reject")]
+    [InlineData(10, 9.9999999999, true, "RetryNative")]
+    [InlineData(10, 0, true, "RetryNative")]
+    [InlineData(10, 0, false, "Reject")]
+    [InlineData(0, 0, false, "Reject")]
+    [InlineData(double.NaN, 1, false, "Reject")]
+    [InlineData(double.PositiveInfinity, 1, false, "Reject")]
+    public void NewCutRequiresMeasurableVolumeLoss(double before, double after, bool usingFamily, string expected)
+    {
+        Assert.Equal(expected, ClashOpeningDecision.CheckNewCut(before, after, 1e-9, usingFamily).ToString());
+    }
+
     [Fact]
     public void ClashWithoutTaskOrOpeningIsServedFromScratch()
     {

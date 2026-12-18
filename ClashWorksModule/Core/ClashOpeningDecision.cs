@@ -5,6 +5,18 @@ namespace ClashWorksModule.Core;
 /// </summary>
 internal static class ClashOpeningDecision
 {
+    public enum CutResult { Verified, RetryNative, Reject }
+
+    // An existing opening can move or shrink. Compare a new cut only with an intact host.
+    public static CutResult CheckNewCut(double before, double after, double tolerance, bool usingFamily)
+    {
+        if (before > 0 && before < double.PositiveInfinity && after > 0 && before - after > tolerance)
+        {
+            return CutResult.Verified;
+        }
+        return usingFamily ? CutResult.RetryNative : CutResult.Reject;
+    }
+
     /// <summary>The level and the rounding steps the opening of one plan is sized with.</summary>
     public readonly record struct Sizing(double LevelElevation, double SizeStep, double ElevationStep, bool IsWall);
 
