@@ -107,7 +107,7 @@ internal readonly record struct DimensionFacePick(
     private static bool HasHigherPriority(DimensionFacePick left, DimensionFacePick right)
     {
         double diff = PickScore(left) - PickScore(right);
-        return Math.Abs(diff) < DimensionThresholds.DimLineScoreTieShare ? left.FaceLength >= right.FaceLength : diff > 0;
+        return diff == 0 || Math.Abs(diff) < DimensionThresholds.DimLineScoreTieShare ? left.FaceLength >= right.FaceLength : diff > 0;
     }
 
     // Ранг по правилу этапа 12 (FaceKeepRules.RankOf), но без ранга End: из двух граней в пределах FacePickMm у края цепочки

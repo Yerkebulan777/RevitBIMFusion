@@ -45,6 +45,7 @@ internal static class RoomLineMerger
         bool log = DimLineJournal.IsStageLogEnabled(DimLineStyles.CrossMerge);
         var counts = new MergeCounts(exhaustive);
 
+        var removed = new List<DimLine>();
         DimLine ApplyStep(JoinOption step)
         {
             DimLine left = lines[step.Head];
@@ -60,6 +61,8 @@ internal static class RoomLineMerger
                     + (step.Misses?.Invoke() is { Length: > 0 } misses ? " rejected: " + misses : string.Empty));
             }
 
+            removed.Add(left);
+            removed.Add(right);
             lines.RemoveAt(step.Partner);
             lines.RemoveAt(step.Head);
             return merged;
@@ -78,7 +81,14 @@ internal static class RoomLineMerger
                 }
             }
 
-            InsertSorted(lines, merged);
+            lines.Add(merged);
+            List<DimLine> refreshed = exhaustive
+                ? context.RefreshCrowding(lines)
+                : DimLineCrowding.RefreshAfterMerge(lines, removed, merged, context.GapObstacles);
+            counts.TrackRefresh(lines, refreshed);
+            lines = refreshed;
+            lines.Sort(LineScoreComparer);
+            removed.Clear();
             // Common and crossings can change globally. Reopen even previously pruned pairs.
         }
 
@@ -89,6 +99,9 @@ internal static class RoomLineMerger
             LogFinalStays(lines, counts);
         }
 
+        // Stage 12 resolves duplicates in input order. Keep the order by score at insertion
+        // independent of the live parent ranking, then measure the final set afresh.
+        lines.Sort((left, right) => LineScoreComparer.Compare(counts.Original(left), counts.Original(right)));
         return
         [
             // Candidate scores were measured against intermediate line sets; final lines are rescored in full against the final set.
@@ -674,7 +687,7 @@ internal static class RoomLineMerger
             state.Counts.Full++;
         }
 
-        DimLine scored = state.Context.PrepareAndScoreLine(built);
+        DimLine scored = state.Context.PrepareAndScoreLine(built, includeTextRows: false);
         DimLineCrowding.PreparedLine prepared = DimLineCrowding.Prepare(scored, state.Context.GapObstacles);
         if (!state.Counts.Exhaustive)
         {
@@ -824,9 +837,13 @@ internal static class RoomLineMerger
 
     private static CachedPair GetOrCreatePair(DimLine left, DimLine right, DimLineContext context, MergeCounts counts)
     {
-        if (!counts.Exhaustive && counts.Pairs.TryGetValue((left, right), out CachedPair? existing))
+        var key = (counts.Original(left), counts.Original(right));
+        if (!counts.Exhaustive && counts.Pairs.TryGetValue(key, out CachedPair? existing))
         {
-            return existing;
+            // Geometry and prepared axes survive a score refresh. Parent identity must be current.
+            return ReferenceEquals(key.Item1, left) && ReferenceEquals(key.Item2, right)
+                ? existing
+                : existing with { Pair = MergeFrame.Create(left, right) };
         }
 
         MergeFrame pair = MergeFrame.Create(left, right);
@@ -854,7 +871,7 @@ internal static class RoomLineMerger
 
         if (!counts.Exhaustive)
         {
-            counts.Pairs.Add((left, right), created);
+            counts.Pairs.Add(key, created);
         }
 
         return created;
@@ -912,6 +929,22 @@ internal static class RoomLineMerger
 
     private sealed class MergeCounts(bool exhaustive)
     {
+        // A score-only copy has the same geometry and insertion rank as its original.
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DimLine, DimLine> _originals = new();
+
+        internal DimLine Original(DimLine line) => _originals.TryGetValue(line, out DimLine? original) ? original : line;
+
+        internal void TrackRefresh(List<DimLine> before, List<DimLine> after)
+        {
+            for (int i = 0; i < before.Count; i++)
+            {
+                if (!ReferenceEquals(before[i], after[i]))
+                {
+                    _originals.Add(after[i], Original(before[i]));
+                }
+            }
+        }
+
         internal bool Exhaustive { get; } = exhaustive;
         internal int Cheap { get; set; }
         internal int Full { get; set; }
@@ -1107,12 +1140,6 @@ internal static class RoomLineMerger
     }
 
     private static readonly IComparer<DimLine> LineScoreComparer = Comparer<DimLine>.Create(CompareLinesByScoreDescending);
-
-    private static void InsertSorted(List<DimLine> lines, DimLine merged)
-    {
-        int index = lines.BinarySearch(merged, LineScoreComparer);
-        lines.Insert(index < 0 ? ~index : index, merged);
-    }
 
     private static int CompareLinesByScoreDescending(DimLine left, DimLine right)
     {

@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.DB;
+using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
@@ -121,27 +121,35 @@ public class DimensionReferenceDensityTests
                 }
             }
 
-            // The step is the worst mean length over rows of consecutive dimensions up to 500 mm; dimensions under 30 mm are ignored.
+            // Independent oracle: enumerate every integer cutoff, including repeated transition lengths.
             double step = double.PositiveInfinity;
-            var row = new List<double>();
-            foreach (double segment in segments.Append(double.PositiveInfinity))
+            if (segments.Any(x => x is >= 30 and <= 500))
             {
-                if (segment < DimensionReferenceDensity.MinDimensionMm)
+                step = Enumerable.Range(500, 100).Average(limit =>
                 {
-                    continue;
-                }
+                    double worst = 500;
+                    var row = new List<double>();
+                    foreach (double segment in segments.Append(double.PositiveInfinity))
+                    {
+                        if (segment < 30)
+                        {
+                            continue;
+                        }
 
-                if (segment <= DimensionReferenceDensity.ShortDimensionMaxMm)
-                {
-                    row.Add(segment);
-                }
-                else if (row.Count > 0)
-                {
-                    step = Math.Min(step, row.Average());
-                    row.Clear();
-                }
+                        if (segment <= limit)
+                        {
+                            row.Add(Math.Min(segment, 500));
+                        }
+                        else if (row.Count > 0)
+                        {
+                            worst = Math.Min(worst, row.Average());
+                            row.Clear();
+                        }
+                    }
+
+                    return worst;
+                });
             }
-
             DimensionReferenceDensity.Profile forward = ProfileOf(segments);
             DimensionReferenceDensity.Profile mirror = ProfileOf([.. Enumerable.Reverse(segments)]);
             bool same = crowded.Count == forward.CrowdedCount && forward.CrowdedCount == mirror.CrowdedCount
@@ -167,7 +175,21 @@ public class DimensionReferenceDensityTests
     public void RunLongerThanSevenIsOneRow() => Assert.Equal(240, StepOf(240, 240, 240, 240, 240, 240, 240, 240), 9);
 
     [Fact]
-    public void DimensionAbove500BreaksTheRow() => Assert.Equal(100, StepOf(100, 100, 501, 400, 400), 9);
+    public void DimensionAt600BreaksTheRow() => Assert.Equal(100, StepOf(100, 100, 600, 400, 400), 9);
+
+    [Theory]
+    [InlineData(499, 299.5)]
+    [InlineData(500, 300)]
+    [InlineData(501, 298)]
+    [InlineData(550, 200)]
+    [InlineData(599, 102)]
+    [InlineData(600, 100)]
+    [InlineData(601, 100)]
+    public void TransitionIsSmoothInBothDirections(double size, double expected)
+    {
+        Assert.Equal(expected, StepOf(100, size), 9);
+        Assert.Equal(expected, StepOf(size, 100), 9);
+    }
 
     [Fact]
     public void DimensionsUnder30AreIgnoredAndDoNotBreakTheRow()

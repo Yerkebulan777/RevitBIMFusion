@@ -81,7 +81,11 @@ internal sealed class DimLineContext(
     }
 
     internal DimLine PrepareAndScoreLine(DimLine line)
-        => RecalculateScore(WithWallAxisGap(ResolveBoundarySources(line)));
+        => PrepareAndScoreLine(line, includeTextRows: true);
+
+    // Stage 11 logs compact scores without rows. Rescore packs the surviving chains.
+    internal DimLine PrepareAndScoreLine(DimLine line, bool includeTextRows)
+        => CompleteMeasuredScore(Measurer.MeasureAndScoreLine(WithWallAxisGap(ResolveBoundarySources(line))), includeTextRows);
 
     internal DimLineScore CalculateMergeScoreUpperBound(DimLine line)
     {
@@ -126,7 +130,7 @@ internal sealed class DimLineContext(
     internal List<DimLine> RefreshCrowding(IReadOnlyList<DimLine> lines)
         => DimLineCrowding.RecalculateCrowdingAndCrossings(lines, GapObstacles);
 
-    internal DimLine CompleteMeasuredScore(DimLine measured)
+    internal DimLine CompleteMeasuredScore(DimLine measured, bool includeTextRows = true)
     {
         double? ownWall = RoomMergePair.FindFarthestOwnWallGap(measured, Own);
         DimLineScore baseScore = measured.Score!.Value with
@@ -135,11 +139,11 @@ internal sealed class DimLineContext(
             Proportion = MeasureProportion(measured.Span),
             Mass = DimLineScore.MassShare(UnitManager.FootToWholeMm(measured.Length), measured.Weight),
         };
-        PairTextPacking.Result text = Measurer.EvaluateTextPacking(measured);
+        double rows = includeTextRows ? Measurer.EvaluateTextPacking(measured).DensityRows : 0;
         return measured with
         {
             OwnWall = ownWall,
-            Score = baseScore with { DensityRows = text.DensityRows },
+            Score = baseScore with { DensityRows = rows },
             BuildingCenter = BuildingCenter ?? measured.BuildingCenter,
         };
     }

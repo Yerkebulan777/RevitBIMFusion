@@ -120,6 +120,26 @@ public class DimLineContextTests
     }
 
     [Fact]
+    public void MergeRefreshMatchesFullRefreshForRemovedAndAddedObstacles()
+    {
+        DimLineContext context = Context(wallAxes: [], gapWalls: []);
+        DimLine horizontal = PlainLine(1, new XYZ(1, 0, 0), new XYZ(0, 1, 0), 0, 4000, 0);
+        DimLine crossing = PlainLine(2, new XYZ(0, 1, 0), new XYZ(-1, 0, 0), -1000, 1000, -2000);
+        DimLine parallel = horizontal with { TraceId = 3, PerpOffset = UnitManager.MmToFoot(500) };
+        DimLine far = PlainLine(4, new XYZ(1, 0, 0), new XYZ(0, 1, 0), 8000, 9000, 0);
+        foreach (DimLine obstacle in new[] { crossing, parallel })
+        {
+            List<DimLine> before = context.Score([horizontal, obstacle, far]);
+            DimLine moved = context.PrepareAndScoreLine(far with { TraceId = 5, PerpOffset = 1 });
+            List<DimLine> after = DimLineCrowding.RefreshAfterMerge([before[0], moved], [before[1], before[2]], moved, []);
+            Assert.NotEqual(before[0].Score, after[0].Score);
+            Assert.Equal(context.RefreshCrowding([before[0], moved])[0].Score, after[0].Score);
+            List<DimLine> restored = DimLineCrowding.RefreshAfterMerge([after[0], before[1]], [moved], before[1], []);
+            Assert.Equal(before[0].Score, restored[0].Score);
+        }
+    }
+
+    [Fact]
     public void RescoreAfterSetChangeMatchesScoreFromScratch()
     {
         DimLineContext context = Context(wallAxes: [], gapWalls: []);

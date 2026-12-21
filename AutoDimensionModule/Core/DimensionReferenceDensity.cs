@@ -24,42 +24,14 @@ internal static class DimensionReferenceDensity
         Array.Sort(sorted);
         int segments = sorted.Length - 1;
         var sizes = new double[segments];
-        for (int i = 0; i < segments; i++)
-        {
-            sizes[i] = Math.Round(sorted[i + 1] - sorted[i], MidpointRounding.AwayFromZero);
-        }
-
-        // Step = total length of a row of short dimensions / n; a row is consecutive dimensions up to ShortDimensionMaxMm, the worst row wins.
-        // Dimensions under MinDimensionMm are never placed, so they are skipped: neither counted nor breaking the row.
-        double step = double.PositiveInfinity;
-        double rowTotal = 0;
-        int rowCount = 0;
         int placed = 0;
         for (int i = 0; i < segments; i++)
         {
-            double size = sizes[i];
-            placed += size >= MinDimensionMm ? 1 : 0;
-            if (size > ShortDimensionMaxMm)
-            {
-                if (rowCount > 0)
-                {
-                    step = Math.Min(step, rowTotal / rowCount);
-                    rowTotal = 0;
-                    rowCount = 0;
-                }
-            }
-            else if (size >= MinDimensionMm)
-            {
-                rowTotal += size;
-                rowCount++;
-            }
+            sizes[i] = Math.Round(sorted[i + 1] - sorted[i], MidpointRounding.AwayFromZero);
+            placed += sizes[i] >= MinDimensionMm ? 1 : 0;
         }
 
-        if (rowCount > 0)
-        {
-            step = Math.Min(step, rowTotal / rowCount);
-        }
-
+        double step = SmoothedStep(sizes);
         var crowded = new bool[segments];
         int crowdedCount = 0;
         for (int start = 0; start < segments; start++)
@@ -91,6 +63,60 @@ internal static class DimensionReferenceDensity
 
         double meanSegment = placed == 0 ? double.PositiveInfinity : (sorted[^1] - sorted[0]) / placed;
         return new Profile(step, crowdedCount, meanSegment);
+    }
+
+    // Average the worst row over cutoffs 500..599 mm. Only a distinct segment length
+    // can change the rows, so ordinary chains need a single pass.
+    private static double SmoothedStep(double[] sizes)
+    {
+        const int transitionMm = 100;
+        const double end = ShortDimensionMaxMm + transitionMm;
+        double weighted = 0;
+        double limit = ShortDimensionMaxMm;
+        while (limit < end)
+        {
+            double next = end;
+            double worst = double.PositiveInfinity;
+            double sum = 0;
+            int count = 0;
+            foreach (double size in sizes)
+            {
+                if (size < MinDimensionMm)
+                {
+                    continue;
+                }
+
+                if (size <= limit)
+                {
+                    sum += Math.Min(size, ShortDimensionMaxMm);
+                    count++;
+                    continue;
+                }
+
+                next = Math.Min(next, size);
+                if (count > 0)
+                {
+                    worst = Math.Min(worst, sum / count);
+                    sum = 0;
+                    count = 0;
+                }
+            }
+
+            if (count > 0)
+            {
+                worst = Math.Min(worst, sum / count);
+            }
+
+            if (double.IsPositiveInfinity(worst) || next == end && limit == ShortDimensionMaxMm)
+            {
+                return worst;
+            }
+
+            weighted += worst * (next - limit);
+            limit = next;
+        }
+
+        return weighted / transitionMm;
     }
 
     internal static Profile MeasureSpacing(IReadOnlyList<double> alongMm) => MeasureSpacing(alongMm, DimensionThresholds.CriticalDensityStepMm);

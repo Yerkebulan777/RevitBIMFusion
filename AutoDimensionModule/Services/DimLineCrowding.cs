@@ -66,6 +66,33 @@ internal static class DimLineCrowding
             : line with { Score = score with { Gap = gap, Crowding = crowding, LineCrossings = crossings } };
     }
 
+    // A changed axis can affect Gap, and its outline can affect Crowding or LineCrossings.
+    // Only reject disjoint along-spans: free depth can extend far beyond the text outline.
+    internal static List<DimLine> RefreshAfterMerge(
+        IReadOnlyList<DimLine> lines, List<DimLine> removed, DimLine merged, IReadOnlyList<PlanWallAxes.Axis> walls)
+    {
+        var result = new List<DimLine>(lines.Count);
+        foreach (DimLine line in lines)
+        {
+            bool affected = ReferenceEquals(line, merged) || MayAffect(line, merged) || removed.Exists(other => MayAffect(line, other));
+            result.Add(affected ? RecalculateCrowdingAndCrossings(line, lines, walls) : line);
+        }
+
+        return result;
+    }
+
+    private static bool MayAffect(DimLine line, DimLine other)
+    {
+        if (SegmentMergePredicate.AreParallel(line.Direction, other.Direction) && IsObstacle(line, other))
+        {
+            return true;
+        }
+
+        LabelQuad outline = LineOutline(other, PointAt(other, other.AlongMin), PointAt(other, other.AlongMax));
+        XyBox bounds = InLineFrame(line, outline, line.PerpOffset).Bounds;
+        return bounds.MaxX >= line.AlongMin - PlanWallAxes.ParallelEpsilon && bounds.MinX <= line.AlongMax + PlanWallAxes.ParallelEpsilon;
+    }
+
     internal static PreparedLine Prepare(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         double ownAxis = OwnAxisFt(line, walls);

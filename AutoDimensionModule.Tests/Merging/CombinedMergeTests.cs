@@ -212,6 +212,77 @@ public sealed class CombinedMergeTests
         Assert.Single(exhaustive);
     }
 
+    [Fact]
+    public void ZeroToleranceUsesLengthForAnExactFaceTie()
+    {
+        double saved = DimensionThresholds.DimLineScoreTieShare;
+        try
+        {
+            DimensionThresholds.DimLineScoreTieShare = 0;
+            DimensionFacePick longer = new(100, 1000, 0, 1);
+            DimensionFacePick shorter = new(100, 800, 10, 2);
+            Assert.Equal([0], DimensionFacePick.SelectUsableFaces([longer, shorter], 30));
+            Assert.Equal([1], DimensionFacePick.SelectUsableFaces([shorter, longer], 30));
+            Assert.Equal([0], DimensionFacePick.SelectUsableFaces([longer, shorter with { FaceLength = 1000 }], 30));
+        }
+        finally
+        {
+            DimensionThresholds.DimLineScoreTieShare = saved;
+        }
+    }
+
+    [Fact]
+    public void NewCrossingUpdatesScoreWithoutReorderingSurvivorsForDuplicateRemoval()
+    {
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        DimLine vertical = Line(30, -5500, 5500) with
+        {
+            Direction = new XYZ(0, 1, 0),
+            ShiftNormal = new XYZ(-1, 0, 0),
+            PerpOffset = UnitManager.MmToFoot(-1500),
+        };
+        DimLine distant = vertical with
+        {
+            TraceId = 40,
+            PerpOffset = UnitManager.MmToFoot(-9000),
+            AlongMax = UnitManager.MmToFoot(3500),
+            OwnBoundaryElementIds = [new ElementId(40)],
+        };
+        DimLine[] lines = [Line(10, 0, 1000), Line(20, 2000, 3000), vertical, distant];
+        List<DimLine> initial = Context().Score(lines);
+        Assert.True(initial[2].Score!.Value.Total > initial[3].Score!.Value.Total);
+        Assert.Equal(0, initial[2].Score!.Value.LineCrossings);
+
+        List<DimLine> result = RoomLineMerger.MergeAcrossRooms(lines, Context());
+        DimLine[] survivors = [.. result.Where(line => line.TraceId is 30 or 40)];
+        Assert.Equal([30, 40], survivors.Select(line => line.TraceId));
+        Assert.Equal(1, survivors[0].Score!.Value.LineCrossings);
+        Assert.True(survivors[0].Score!.Value.Total < survivors[1].Score!.Value.Total);
+    }
+
+    [Fact]
+    public void OnlyFinalMergedGeometryNeedsTextRows()
+    {
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: -100);
+        int packed = 0;
+        var counter = new DimensionReferenceCounter
+        {
+            PackingResult = line =>
+            {
+                if (line.OwnBoundaryElementIds.Count > 1)
+                {
+                    packed++;
+                }
+
+                return new(1, 1);
+            },
+        };
+        DimLine result = Assert.Single(RoomLineMerger.MergeAcrossRooms(
+            [Line(1, 0, 1000), Line(2, 1000, 2000, 500)], Context(counter)));
+        Assert.Equal(1, packed);
+        Assert.Equal(1, result.Score!.Value.DensityRows);
+    }
+
     private static DimLineContext Context(DimensionReferenceCounter? references = null) => new(new View(), references ?? new(), [], [], new TraceIds());
 
     private static DimLine Line(int id, double from, double to, double offsetMm = 0) => new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), UnitManager.MmToFoot(from), UnitManager.MmToFoot(to), UnitManager.MmToFoot(offsetMm), [])
