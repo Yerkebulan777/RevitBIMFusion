@@ -6,6 +6,15 @@ namespace OtherModules.Tests;
 public class LinkRulesTests
 {
     [Fact]
+    public void SelectRepeatsKeepsTheFirstOfEachSet()
+    {
+        IReadOnlyList<string> repeats = LinkRules.SelectRepeats(["a", "b", "A", "c", "a", "B"],
+            (kept, next) => string.Equals(kept, next, StringComparison.OrdinalIgnoreCase));
+
+        Assert.Equal(["A", "a", "B"], repeats);
+    }
+
+    [Fact]
     public void SelectKeepersEmptyDoesNotReadOrDelete()
     {
         IReadOnlyList<int> keepers = LinkRules.SelectKeepers(0,

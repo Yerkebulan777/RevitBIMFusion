@@ -47,6 +47,20 @@ internal static class LinkRules
     }
 
 
+    /// <summary>Items that repeat an earlier one. The first of each set stays, so put what must stay first.</summary>
+    internal static IReadOnlyList<T> SelectRepeats<T>(IEnumerable<T> items, Func<T, T, bool> isSame)
+    {
+        List<T> kept = [];
+        List<T> repeats = [];
+        foreach (T item in items)
+        {
+            (kept.Exists(first => isSame(first, item)) ? repeats : kept).Add(item);
+        }
+
+        return repeats;
+    }
+
+
     internal static LinkRuleResult ApplyLinkRule(string activeSection, LinkState link, Func<LinkRemovalReason, string, LinkDeleteResult> tryDelete)
     {
         LinkRemovalReason removalReason;

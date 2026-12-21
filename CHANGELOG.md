@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Revit links** whose name ends in «отсоединено» are no longer added, and are deleted together with same-name duplicate links: during export tasks and when ClashWorks imports or switches a report. [ClashWorks](Docs/ClashWorks.md).
+- **Revit links** whose name ends in «отсоединено» are no longer added, and are deleted together with same-name duplicate links and repeated placements of a link at the same point: during export tasks and when ClashWorks imports or switches a report. [ClashWorks](Docs/ClashWorks.md).
 - **AutoDIM log**: the `dimension=` row now carries the line's final `score=` breakdown (`g o a sd md cl p m cr`), so a line that was never compared with another candidate (a single surviving axis) still shows its StepDensity and MeanDensity.
 - AutoDIM: the **Own elements** rule (renamed from «Свои стены») now covers columns. The axis of a merge or pair stays within `OwnWallMaxMm` of a column's location point, and the own-element score uses the same distance. [Merging](Docs/AutoDimension-Merging.md#от-своих-элементов).
 - **NWC, IFC and VRPACK export** deletes imported DWG files (and imported JPG, JPEG and BMP images) before exporting, as RESAVE does; linked files stay. The imports are removed from the open model for good. If a DWG import cannot be deleted, the export is cancelled. Linked CAD (Link CAD) and elements with `#` or `временные` in the name are hidden on the shared 3D service view `3DNavisView` for all three formats and stay hidden (VRPACK now hides by name like NWC and IFC). If a linked CAD stays visible, the export is cancelled. [Export](Docs/Export.md#не-листовые-форматы-nwc-ifc-data).

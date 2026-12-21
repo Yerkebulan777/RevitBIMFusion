@@ -9,6 +9,7 @@ namespace RevitUtils.Helpers;
 public static class LinkHelper
 {
     private const string Unknown = "?";
+    private const double SamePointFeet = 0.003; // about 1 mm
 
     public static IReadOnlyList<Document> GetLoadedLinkDocuments(Document document) =>
         EnumerateLoadedLinks(document).Select(link => link.LinkedDocument).Distinct().ToList();
@@ -262,8 +263,9 @@ public static class LinkHelper
     }
 
     /// <summary>
-    /// Deletes detached copies and same-name duplicates among top-level links; other links stay, loaded or not.
-    /// Must run outside a transaction. Returns how many link types are gone, nested ones included.
+    /// Deletes detached copies and same-name duplicates among top-level links, and repeated placements of one link.
+    /// Other links stay, loaded or not. Must run outside a transaction.
+    /// Returns how many link types (nested ones included) and repeated placements are gone.
     /// </summary>
     public static int RemoveDetachedAndDuplicateLinks(Document document, ILogger? logger = null)
     {
@@ -277,7 +279,7 @@ public static class LinkHelper
         {
             int before = CountLinks(document);
             _ = DeleteDetachedAndDuplicates(document, logger);
-            removed = before - CountLinks(document);
+            removed = before - CountLinks(document) + DeleteRepeatedPlacements(document, logger);
         }, logger, rollbackOnError: true);
         return committed ? removed : 0;
     }
@@ -468,6 +470,7 @@ public static class LinkHelper
                 }
             }
 
+            _ = DeleteRepeatedPlacements(doc, logger);
             after = CountLinks(doc);
         }, logger);
 
@@ -674,6 +677,58 @@ public static class LinkHelper
         IReadOnlyList<int> keeperIndices = LinkRules.SelectKeepers(allIds.Count, ReadValidName,
             index => RevitLinkType.IsLoaded(doc, allIds[index]), TryDelete);
         return [.. keeperIndices.Select(index => allIds[index]), .. links[true].Where(id => doc.GetElement(id) is not null)];
+    }
+
+
+    // One link placed twice at one point. Grouped, then pinned placements are kept first.
+    // Unloaded links are skipped: their placement cannot be trusted to tell copies apart.
+    private static int DeleteRepeatedPlacements(Document doc, ILogger? logger)
+    {
+        var placements = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance))
+            .Cast<RevitLinkInstance>()
+            .Where(instance => doc.GetElement(instance.GetTypeId()) is RevitLinkType { IsNestedLink: false } type
+                && RevitLinkType.IsLoaded(doc, type.Id))
+            .OrderByDescending(instance => instance.GroupId != ElementId.InvalidElementId)
+            .ThenByDescending(instance => instance.Pinned)
+            .Select(instance => (
+                instance.Id,
+                instance.Name,
+                TypeId: instance.GetTypeId(),
+                OptionId: instance.DesignOption?.Id,
+                IsGrouped: instance.GroupId != ElementId.InvalidElementId,
+                Transform: instance.GetTotalTransform()))
+            .ToList();
+
+        var repeats = LinkRules.SelectRepeats(placements, (kept, next) => kept.TypeId == next.TypeId
+            && Equals(kept.OptionId, next.OptionId)
+            && kept.Transform.Origin.DistanceTo(next.Transform.Origin) < SamePointFeet
+            && kept.Transform.BasisX.IsAlmostEqualTo(next.Transform.BasisX)
+            && kept.Transform.BasisY.IsAlmostEqualTo(next.Transform.BasisY)
+            && kept.Transform.BasisZ.IsAlmostEqualTo(next.Transform.BasisZ));
+
+        int removed = 0;
+        foreach (var repeat in repeats)
+        {
+            // Deleting a group member would change the group.
+            if (repeat.IsGrouped)
+            {
+                logger?.LogWarning("Link placement NOT removed: {LinkName} | Id={ElementId} | repeated, but in a group", repeat.Name, repeat.Id);
+                continue;
+            }
+
+            try
+            {
+                _ = doc.Delete(repeat.Id);
+                removed++;
+                logger?.LogInformation("Link placement removed: {LinkName} | Id={ElementId} | same point as another", repeat.Name, repeat.Id);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+            {
+                logger?.LogError(ex, "Link placement NOT removed: {LinkName} | Id={ElementId}", repeat.Name, repeat.Id);
+            }
+        }
+
+        return removed;
     }
 
 
