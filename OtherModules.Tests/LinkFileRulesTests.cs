@@ -166,6 +166,15 @@ public sealed class LinkFileRulesTests
     public void ModelNameDropsFolderAndRvtExtensionOnly(string input, string expected) =>
         Assert.Equal(expected, GetModelName(input));
 
+    [Theory]
+    [InlineData(@"Z:\proj\AR_отсоединено.rvt", true)]
+    [InlineData("AR_ОТСОЕДИНЕНО", true)]
+    [InlineData("AR отсоединено.rvt", true)]
+    [InlineData(@"Z:\отсоединено\AR.rvt", false)]
+    [InlineData("AR_отсоединено_v2.rvt", false)]
+    public void DetachedCopyIsRecognizedByModelNameEnding(string input, bool expected) =>
+        Assert.Equal(expected, IsDetachedCopy(input));
+
     [Fact]
     public void SelectLinksToUnloadKeepsRequiredAndUnloadedLinksAndUnloadsRest()
     {

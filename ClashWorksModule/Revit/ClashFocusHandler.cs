@@ -273,6 +273,7 @@ internal sealed class ClashFocusHandler(
         }
 
         int unloaded = 0;
+        int removed = 0;
         string?[] preUnloadAnchors = [];
         if (request.LinkFiles is null)
         {
@@ -287,6 +288,7 @@ internal sealed class ClashFocusHandler(
             preUnloadAnchors = LinkHelper.EnumerateLoadedLinks(document)
                 .SelectMany(link => new[] { FilePathHelper.TryGetCentralModelPath(link.LinkedDocument, _logger), link.LinkedDocument.PathName })
                 .ToArray();
+            removed = LinkHelper.RemoveDetachedAndDuplicateLinks(document, _logger);
             (string? ReportPath, string? ReportName)[] requiredLinks = request.Links
                 .Select(group => (group[0].RevitPath, group[0].SourceModel))
                 .ToArray();
@@ -298,6 +300,7 @@ internal sealed class ClashFocusHandler(
             .ToArray();
         int loaded = checks.Count(pair => pair.Check.Status == LinkFileStatus.LoadedNow);
         string summary = request.Summary
+            + (removed > 0 ? $"\nУдалено связей: {removed}" : "")
             + (unloaded > 0 ? $"\nВыгружено связей: {unloaded}" : "")
             + (loaded > 0 ? $"\nСвязей загружено: {loaded}" : "");
         var notInProject = checks.Where(pair => pair.Check.Status == LinkFileStatus.NotInProject).ToArray();
@@ -393,7 +396,7 @@ internal sealed class ClashFocusHandler(
         // Always: a link loaded by the first pass shows as already loaded here, yet the list was grouped before it.
         return (new ClashHandlerUpdate(status, null, false)
         {
-            RegroupList = unloaded > 0 || request.Links.Length > 0,
+            RegroupList = removed > 0 || unloaded > 0 || request.Links.Length > 0,
             MissingLinks = missing,
             ReplaceMissingLinks = true,
             Severity = names.Length > 0 ? ClashMessageSeverity.Warning : ClashMessageSeverity.Info,

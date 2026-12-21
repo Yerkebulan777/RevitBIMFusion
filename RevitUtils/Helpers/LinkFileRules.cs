@@ -222,6 +222,10 @@ public static class LinkFileRules
         return name.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
     }
 
+    /// <summary>A copy saved from a detached open ("..._отсоединено"): never linked, removed when already linked.</summary>
+    public static bool IsDetachedCopy(string pathOrName) =>
+        GetModelName(pathOrName).EndsWith("отсоединено", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>True for "C:\..." and "\\server\..." paths, the only ones File.Exists can answer for.</summary>
     public static bool IsDiskPath(string path) =>
         path.StartsWith(@"\\", StringComparison.Ordinal) || (path.Length > 2 && path[1] == ':' && char.IsLetter(path[0]));

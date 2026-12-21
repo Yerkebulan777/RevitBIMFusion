@@ -225,11 +225,16 @@ public static class LinkHelper
 
     /// <summary>
     /// Adds an RVT link at shared coordinates and validates its loaded document before committing.
-    /// Rejects adding if a matching link already exists in Manage Links.
+    /// Rejects a detached copy, and a link that already has a match in Manage Links.
     /// Call outside a transaction. Validation must throw to reject the link and roll back the transaction.
     /// </summary>
     public static bool AddLink(Document document, string path, string transactionName, Action<Document> validate)
     {
+        if (LinkFileRules.IsDetachedCopy(path))
+        {
+            throw new InvalidOperationException($"Revit link '{LinkFileRules.GetModelName(path)}' is a detached copy.");
+        }
+
         List<LinkEntry> existing = CollectManageLinks(document, logger: null).Select(item => item.Entry).ToList();
         if (LinkFileRules.HasMatchingLink(existing, path))
         {
@@ -254,6 +259,27 @@ public static class LinkHelper
 
             validate(linkedDocument);
         }, rollbackOnError: true);
+    }
+
+    /// <summary>
+    /// Deletes detached copies and same-name duplicates among top-level links; other links stay, loaded or not.
+    /// Must run outside a transaction. Returns how many link types are gone, nested ones included.
+    /// </summary>
+    public static int RemoveDetachedAndDuplicateLinks(Document document, ILogger? logger = null)
+    {
+        if (document.IsReadOnly || document.IsFamilyDocument)
+        {
+            return 0;
+        }
+
+        int removed = 0;
+        bool committed = TransactionHelper.CreateTransaction(document, "Удалить лишние связи", () =>
+        {
+            int before = CountLinks(document);
+            _ = DeleteDetachedAndDuplicates(document, logger);
+            removed = before - CountLinks(document);
+        }, logger, rollbackOnError: true);
+        return committed ? removed : 0;
     }
 
     private static List<(RevitLinkType? LinkType, LinkEntry Entry)> CollectManageLinks(Document document, ILogger? logger)
@@ -422,7 +448,7 @@ public static class LinkHelper
         bool committed = TransactionHelper.CreateTransaction(doc, "CheckLinks", () =>
         {
             before = CountLinks(doc);
-            IReadOnlyList<ElementId> uniqueLinkIds = DeduplicateLinksByName(doc, logger);
+            IReadOnlyList<ElementId> uniqueLinkIds = DeleteDetachedAndDuplicates(doc, logger);
 
             foreach (ElementId linkId in uniqueLinkIds)
             {
@@ -606,9 +632,18 @@ public static class LinkHelper
     }
 
 
-    private static IReadOnlyList<ElementId> DeduplicateLinksByName(Document doc, ILogger? logger)
+    private static IReadOnlyList<ElementId> DeleteDetachedAndDuplicates(Document doc, ILogger? logger)
     {
-        List<ElementId> allIds = [.. new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).ToElementIds()];
+        // Ids only: deleting a link also removes its nested types, so a held element can turn invalid.
+        // Nested links belong to their parent: they are not candidates and must not displace a top-level link.
+        ILookup<bool, ElementId> links = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType))
+            .Cast<RevitLinkType>()
+            .ToLookup(type => type.IsNestedLink, type => type.Id);
+
+        List<ElementId> allIds = [.. links[false]];
+        _ = allIds.RemoveAll(id => doc.GetElement(id) is RevitLinkType link
+            && LinkFileRules.IsDetachedCopy(link.Name)
+            && TryDeleteLink(doc, link, "detached copy", logger));
 
         string? ReadValidName(int index)
         {
@@ -638,7 +673,7 @@ public static class LinkHelper
 
         IReadOnlyList<int> keeperIndices = LinkRules.SelectKeepers(allIds.Count, ReadValidName,
             index => RevitLinkType.IsLoaded(doc, allIds[index]), TryDelete);
-        return [.. keeperIndices.Select(index => allIds[index])];
+        return [.. keeperIndices.Select(index => allIds[index]), .. links[true].Where(id => doc.GetElement(id) is not null)];
     }
 
 
