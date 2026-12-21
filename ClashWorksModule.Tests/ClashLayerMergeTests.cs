@@ -103,6 +103,7 @@ public sealed class ClashLayerMergeTests
         Merge(duct, insulation);
 
         Assert.Equal(blocks, insulation.BlocksPlacement);
+        Assert.Equal((ClashStatus)hidden is ClashStatus.Reviewed or ClashStatus.Approved, insulation.HasReviewDecision);
     }
 
     [Fact]

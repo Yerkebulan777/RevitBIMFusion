@@ -272,6 +272,52 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
+    public void WriteStatusSetsActiveAndNewInSeveralRussianRowsAtOnce()
+    {
+        string path = Path.Combine(_directory, "russian.html");
+        File.WriteAllText(path, """
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td>Статус</td><td>Item ID</td></tr>
+             <tr><td>Clash 1</td><td>Создать</td><td>Element ID: 1</td></tr>
+             <tr><td>Clash 2</td><td>Создать</td><td>Element ID: 2</td></tr>
+             <tr><td>Clash 3</td><td>Создать</td><td>Element ID: 3</td></tr>
+            </table>
+            """, Encoding.UTF8);
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+        (ClashTest, ClashIssue)[] rows = [(test, test.Issues[2]), (test, test.Issues[0])];
+        ClashStatus[] Reread() => Assert.Single(ClashReportReader.Read(path)).Issues.Select(issue => issue.Status).ToArray();
+
+        ClashReportReader.WriteStatus(path, rows, ClashStatus.Active);
+        Assert.Equal([ClashStatus.Active, ClashStatus.New, ClashStatus.Active], Reread());
+
+        ClashReportReader.WriteStatus(path, rows, ClashStatus.New);
+        Assert.Equal([ClashStatus.New, ClashStatus.New, ClashStatus.New], Reread());
+    }
+
+    [Theory]
+    [InlineData("Проверено")]
+    [InlineData("Утверждено")]
+    [InlineData("Исправлено")]
+    public void WriteStatusLeavesAReportDecidedSinceImportUntouched(string decision)
+    {
+        string path = Path.Combine(_directory, "decided.html");
+        string Report(string second) => $"""
+            <table class="mainTable"><tr class="headerRow"><td>Clash Name</td><td>Статус</td><td>Item ID</td></tr>
+            <tr><td>Clash 1</td><td>Создать</td><td>Element ID: 1</td></tr>
+            <tr><td>Clash 2</td><td>{second}</td><td>Element ID: 2</td></tr></table>
+            """;
+        File.WriteAllText(path, Report("Создать"), Encoding.UTF8);
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+        File.WriteAllText(path, Report(decision), Encoding.UTF8);
+        byte[] before = File.ReadAllBytes(path);
+
+        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.WriteStatus(
+            path, [(test, test.Issues[0]), (test, test.Issues[1])], ClashStatus.Active));
+
+        Assert.Equal(before, File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public void MarkResolvedRefusesARowThatMovedSinceImport()
     {
         string path = Path.Combine(_directory, "moved.html");

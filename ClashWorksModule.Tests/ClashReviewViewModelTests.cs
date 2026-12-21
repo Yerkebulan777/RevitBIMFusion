@@ -710,9 +710,8 @@ public sealed class ClashReviewViewModelTests
 
         if (status != "Active")
         {
-            vm.ActiveCommand.Execute(null);
-            await vm.PendingResolution;
-            Assert.Contains("<td>Active</td>", File.ReadAllText(report));
+            Assert.False(vm.ActiveCommand.CanExecute(null));
+            return;
         }
 
         vm.ActiveCommand.Execute(null);

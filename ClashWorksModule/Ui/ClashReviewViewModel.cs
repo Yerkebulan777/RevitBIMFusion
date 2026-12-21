@@ -845,7 +845,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         bool editableDocument = _host.IsReportDocumentEditable;
         _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue) && !_resolving;
-        _activeEnabled = _reportPath is not null && !_resolving && selected.Length > 0 && selected.All(issue => issue.HasStatusCell);
+        _activeEnabled = _reportPath is not null && !_resolving && selected.Length > 0 && selected.All(issue =>
+            issue.HasStatusCell && !issue.HasReviewDecision && issue.Status != ClashStatus.Resolved);
         ActiveButtonText = AllActive(selected) ? UnmarkActiveText : MarkActiveText;
         UpdateOpeningPanel(singleIssue, editableDocument);
         _activeCommand.RaiseCanExecuteChanged();
@@ -961,7 +962,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private async Task SaveActiveAsync(string reportPath, (ClashTest Test, ClashIssue Row)[] rows, ClashStatus status)
     {
-        (int written, Exception? error) = await Task.Run(() => SaveRows(reportPath, rows, status)).ConfigureAwait(false);
+        Exception? error = await Task.Run(() => SaveRows(reportPath, rows, status)).ConfigureAwait(false);
         var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _host.Post(() =>
         {
@@ -973,16 +974,16 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                     return;
                 }
 
-                foreach ((_, ClashIssue row) in rows.Take(written))
-                {
-                    row.MarkedStatus = status;
-                }
                 if (error is not null)
                 {
-                    ReportSaveError(error, rows[written].Row, reportPath);
+                    ReportSaveError(error, rows.Select(item => item.Row), reportPath);
                 }
                 else
                 {
+                    foreach ((_, ClashIssue row) in rows)
+                    {
+                        row.MarkedStatus = status;
+                    }
                     string names = string.Join(", ", rows.Select(item => item.Row.Name));
                     _logger.LogInformation("Clash {Clash} marked {Status} in {Path}", names, status, reportPath);
                     SetStatus($"{names}: {(status == ClashStatus.Active ? "отмечено активным." : "активность снята.")}");
@@ -998,7 +999,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         await completed.Task.ConfigureAwait(false);
     }
 
-    private void ReportSaveError(Exception error, ClashIssue failed, string reportPath)
+    private void ReportSaveError(Exception error, IEnumerable<ClashIssue> rows, string reportPath)
     {
         if (error is InvalidDataException)
         {
@@ -1007,7 +1008,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         else
         {
-            _logger.LogError(error, "Could not save status for clash {Clash} to {Path}", failed.Name, reportPath);
+            string names = string.Join(", ", rows.Select(row => row.Name));
+            _logger.LogError(error, "Could not save status for clash {Clash} to {Path}", names, reportPath);
             SetStatus("Не удалось сохранить статус. Проверьте доступ к файлу.", ClashMessageSeverity.Error);
         }
     }
@@ -1222,38 +1224,33 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private async Task SaveResolutionAsync(string reportPath, ClashTest test, ClashIssue issue, bool selectNextUnresolved, string? prefixMessage)
     {
-        // Hidden rows of a merged clash are written first; a failure leaves this row unresolved.
+        // Hidden rows of a merged clash are written together with it: all of them or none.
         ClashIssue[] rows = issue.Inner
             .Where(row => !row.MarkedResolved && (row.MarkedStatus is not null || row.ReportStatus != ClashStatus.Resolved))
             .Concat(new[] { issue })
             .ToArray();
         (ClashTest, ClashIssue)[] writes = rows.Select(row => (test, row)).ToArray();
-        (int Written, Exception? Error) = await Task.Run(() => SaveRows(reportPath, writes, ClashStatus.Resolved)).ConfigureAwait(false);
+        Exception? error = await Task.Run(() => SaveRows(reportPath, writes, ClashStatus.Resolved)).ConfigureAwait(false);
         var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _host.Post(() => CompleteResolution(completed, issue, rows, Written, Error, reportPath, selectNextUnresolved, prefixMessage));
+        _host.Post(() => CompleteResolution(completed, issue, rows, error, reportPath, selectNextUnresolved, prefixMessage));
         await completed.Task.ConfigureAwait(false);
     }
 
-    // shortcut: each row re-reads and rewrites the report; batch the write if marking dozens of rows gets slow.
-    private static (int Written, Exception? Error) SaveRows(string reportPath, (ClashTest Test, ClashIssue Row)[] rows, ClashStatus status)
+    private static Exception? SaveRows(string reportPath, (ClashTest Test, ClashIssue Row)[] rows, ClashStatus status)
     {
-        for (int index = 0; index < rows.Length; index++)
+        try
         {
-            try
-            {
-                ClashReportReader.WriteStatus(reportPath, rows[index].Test, rows[index].Row, status);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
-            {
-                return (index, ex);
-            }
+            ClashReportReader.WriteStatus(reportPath, rows, status);
+            return null;
         }
-
-        return (rows.Length, null);
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            return ex;
+        }
     }
 
     private void CompleteResolution(TaskCompletionSource<bool> completed, ClashIssue issue, ClashIssue[] rows,
-        int written, Exception? error, string reportPath, bool selectNextUnresolved, string? prefixMessage)
+        Exception? error, string reportPath, bool selectNextUnresolved, string? prefixMessage)
     {
         try
         {
@@ -1263,19 +1260,16 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 return;
             }
 
-            for (int index = 0; index < written; index++)
-            {
-                if (!ReferenceEquals(rows[index], issue))
-                {
-                    rows[index].MarkedResolved = true;
-                }
-            }
-
             if (error is not null)
             {
-                ReportSaveError(error, rows[written], reportPath);
+                ReportSaveError(error, rows, reportPath);
                 UpdateActions();
                 return;
+            }
+
+            foreach (ClashIssue row in rows.Where(row => !ReferenceEquals(row, issue)))
+            {
+                row.MarkedResolved = true;
             }
 
             if (!_host.TryResolve(issue, () => true))

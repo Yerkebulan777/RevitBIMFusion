@@ -87,19 +87,33 @@ internal static class ClashReportReader
     }
 
     public static void MarkResolved(string path, ClashTest test, ClashIssue issue) =>
-        WriteStatus(path, test, issue, ClashStatus.Resolved);
+        WriteStatus(path, [(test, issue)], ClashStatus.Resolved);
 
     /// <summary>
-    /// Writes the Navisworks New, Active or Resolved status into the issue's row of the report file. The row is found again
-    /// by clash identity under the current headers, so a re-exported or reordered report is never mis-written.
+    /// Writes the Navisworks New, Active or Resolved status into the issues' rows of the report file, all of them or
+    /// none. Each row is found again by clash identity under the current headers, so a re-exported or reordered report
+    /// is never mis-written. New and Active never replace a reviewed, approved or resolved status found in the file.
     /// </summary>
-    /// <exception cref="InvalidDataException">The clash is missing, ambiguous or has no status cell in the current file.</exception>
+    /// <exception cref="InvalidDataException">A clash is missing, ambiguous, has no status cell or has been decided in the current file.</exception>
     /// <exception cref="IOException">The report or its lock cannot be written.</exception>
-    public static void WriteStatus(string path, ClashTest test, ClashIssue issue, ClashStatus value)
+    public static void WriteStatus(string path, IReadOnlyList<(ClashTest Test, ClashIssue Issue)> rows, ClashStatus value)
     {
-        if (issue.RowFingerprint is null)
+        (string russian, string english) = value switch
         {
-            throw new InvalidDataException($"Clash {issue.Name} has no writable status cell.");
+            ClashStatus.New => ("Создать", "New"),
+            ClashStatus.Active => ("Активн.", "Active"),
+            ClashStatus.Resolved => ("Исправлено", "Resolved"),
+            _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
+        };
+
+        var matches = new Dictionary<(string Test, string Group, string? Fingerprint), (string Name, List<HtmlNode?> Cells)>();
+        foreach ((ClashTest test, ClashIssue issue) in rows)
+        {
+            if (issue.RowFingerprint is null)
+            {
+                throw new InvalidDataException($"Clash {issue.Name} has no writable status cell.");
+            }
+            matches[(test.Name, issue.Group, issue.RowFingerprint)] = (issue.Name, []);
         }
 
         // Held from read to replace so two reviewers on a shared report cannot drop each other's marks.
@@ -111,29 +125,34 @@ internal static class ClashReportReader
         {
             html = LoadDocument(stream, diagnostics);
         }
-        var statusCells = new List<HtmlNode?>();
         _ = ReadTests(html, path, diagnostics, (testName, candidate, statusCell) =>
         {
-            if (testName == test.Name && candidate.Group == issue.Group && candidate.RowFingerprint == issue.RowFingerprint)
+            if (matches.TryGetValue((testName, candidate.Group, candidate.RowFingerprint), out var match))
             {
-                statusCells.Add(statusCell);
+                match.Cells.Add(statusCell);
             }
         });
-        if (statusCells.Count != 1 || statusCells[0] is not { } cell)
+
+        var changes = new List<(HtmlNode Cell, string Content)>();
+        foreach ((string name, List<HtmlNode?> cells) in matches.Values)
         {
-            throw new InvalidDataException($"Clash {issue.Name} matches {statusCells.Count} rows with a status cell in {path}.");
+            if (cells.Count != 1 || cells[0] is not { } cell)
+            {
+                throw new InvalidDataException($"Clash {name} matches {cells.Count} rows with a status cell in {path}.");
+            }
+
+            string current = ReadText(cell);
+            // Another reviewer may have decided the clash since the import.
+            if (value != ClashStatus.Resolved && ReadStatus(current) is ClashStatus.Reviewed or ClashStatus.Approved or ClashStatus.Resolved)
+            {
+                throw new InvalidDataException($"Clash {name} is already {current} in {path}.");
+            }
+
+            // shortcut: the language is taken from the current status text; an empty cell gets the English status.
+            changes.Add((cell, _cyrillic.IsMatch(current) ? russian : english));
         }
 
-        // shortcut: the language is taken from the current status text; an empty cell gets the English status.
-        (string russian, string english) = value switch
-        {
-            ClashStatus.New => ("Создать", "New"),
-            ClashStatus.Active => ("Активн.", "Active"),
-            ClashStatus.Resolved => ("Исправлено", "Resolved"),
-            _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
-        };
-        string status = _cyrillic.IsMatch(ReadText(cell)) ? russian : english;
-        byte[] updated = ReplaceCellContent(original, diagnostics.Encoding, cell, status);
+        byte[] updated = ReplaceCellContents(original, diagnostics.Encoding, changes);
 
         string tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
         try
@@ -155,8 +174,8 @@ internal static class ClashReportReader
         }
     }
 
-    /// <summary>Rewrites only the cell's own text in the original bytes, so the rest of the report stays byte-identical.</summary>
-    private static byte[] ReplaceCellContent(byte[] original, Encoding encoding, HtmlNode cell, string content)
+    /// <summary>Rewrites only the cells' own text in the original bytes, so the rest of the report stays byte-identical.</summary>
+    private static byte[] ReplaceCellContents(byte[] original, Encoding encoding, List<(HtmlNode Cell, string Content)> changes)
     {
         var strict = (Encoding)encoding.Clone();
         strict.EncoderFallback = EncoderFallback.ExceptionFallback;
@@ -173,16 +192,27 @@ internal static class ClashReportReader
             throw new InvalidDataException("The report encoding cannot be decoded without loss.", ex);
         }
 
-        if (cell.InnerStartIndex < 0 || cell.InnerStartIndex + cell.InnerLength > text.Length
-            || text.Substring(cell.InnerStartIndex, cell.InnerLength) != cell.InnerHtml)
+        var result = new StringBuilder(text.Length);
+        int copied = 0;
+        foreach ((HtmlNode cell, string content) in changes.OrderBy(change => change.Cell.InnerStartIndex))
         {
-            throw new InvalidDataException("The status cell position could not be verified in the file.");
-        }
+            if (cell.InnerStartIndex < copied || cell.InnerStartIndex + cell.InnerLength > text.Length
+                || text.Substring(cell.InnerStartIndex, cell.InnerLength) != cell.InnerHtml)
+            {
+                throw new InvalidDataException("The status cell position could not be verified in the file.");
+            }
 
-        // Characters the file's encoding cannot hold are written as numeric HTML entities.
-        string encoded = string.Concat(content.Select(character => CanEncode(strict, character) ? character.ToString() : $"&#{(int)character};"));
-        string result = text[..cell.InnerStartIndex] + encoded + text[(cell.InnerStartIndex + cell.InnerLength)..];
-        byte[] body = strict.GetBytes(result);
+            _ = result.Append(text, copied, cell.InnerStartIndex - copied);
+            // Characters the file's encoding cannot hold are written as numeric HTML entities.
+            foreach (char character in content)
+            {
+                _ = result.Append(CanEncode(strict, character) ? character.ToString() : $"&#{(int)character};");
+            }
+            copied = cell.InnerStartIndex + cell.InnerLength;
+        }
+        _ = result.Append(text, copied, text.Length - copied);
+
+        byte[] body = strict.GetBytes(result.ToString());
         byte[] output = new byte[skip + body.Length];
         Array.Copy(original, output, skip);
         Array.Copy(body, 0, output, skip, body.Length);

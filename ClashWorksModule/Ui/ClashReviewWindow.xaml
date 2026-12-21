@@ -230,7 +230,8 @@
                             ToolTip="{Binding OpeningToolTip}" />
                     <Button Tag="&#xE769;" Margin="4,0,0,0" Padding="4,0"
                             Command="{Binding ActiveCommand}" Content="{Binding ActiveButtonText}"
-                            ToolTip="Активная, проверенная и утверждённая коллизии не получают отверстие и задание. Статус записывается в отчёт" />
+                            ToolTipService.ShowOnDisabled="True"
+                            ToolTip="Активная коллизия не получает отверстие и задание. Статус записывается в отчёт; проверенные, утверждённые и решённые не меняются" />
                     <Button Tag="&#xE73E;" Margin="4,0,0,0" Padding="4,0"
                             Command="{Binding ResolveCommand}" Content="Пометить решённым"
                             ToolTipService.ShowOnDisabled="True" ToolTip="Доступно после показа коллизии в 3D" />

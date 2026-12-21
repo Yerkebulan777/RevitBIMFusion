@@ -114,6 +114,10 @@ internal sealed record ClashIssue(
     public bool BlocksPlacement => Status is ClashStatus.Active or ClashStatus.Reviewed or ClashStatus.Approved
         || Inner.Any(row => row.BlocksPlacement);
 
+    /// <summary>A review decision on this row or a hidden layer, which an active mark would erase.</summary>
+    public bool HasReviewDecision => Status is ClashStatus.Reviewed or ClashStatus.Approved
+        || Inner.Any(row => row.HasReviewDecision);
+
     // A merged row is resolved only when every row behind it is, so a half-written pair stays in work.
     public ClashStatus Status => OwnStatus == ClashStatus.Resolved
         ? Inner.FirstOrDefault(row => row.OwnStatus != ClashStatus.Resolved)?.OwnStatus ?? ClashStatus.Resolved
