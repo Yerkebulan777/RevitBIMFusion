@@ -25,12 +25,16 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private const string ResolvedInPlaceToolTip = "Уже на месте — нажатие пометит коллизию решённой";
     private const string ImportFailedStatus = "Не удалось загрузить отчёт. См. журнал.";
     private const string SettingsRangeMessage = "Зазоры, отметка, объединение: 0..10000 мм; размер: 1..10000 мм.";
+    private const string MarkActiveText = "Сделать активной";
+    private const string UnmarkActiveText = "Снять активность";
+    private const string BlockedText = "Активная, проверенная или утверждённая коллизия — вставка отверстия и задания заблокирована.";
     private const string IdleStatus = "Откройте модель и загрузите HTML-отчёт.";
 
     private readonly IClashReviewHost _host;
     private readonly ILogger _logger;
     private readonly RelayCommand _resolveCommand;
     private readonly RelayCommand _openingCommand;
+    private readonly RelayCommand _activeCommand;
     private ClashOpeningSettings _openingSettings;
     private ClashOpeningPanelState? _openingPreview;
     private readonly List<ClashOpeningPanelState> _selectionPreviews = [];
@@ -51,6 +55,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool _hasListPlacement;
     private bool _resolveEnabled;
     private bool _openingEnabled;
+    private bool _activeEnabled;
+    private string _activeButtonText = MarkActiveText;
     private string? _reportPath;
     private IReadOnlyList<ClashTest> _reportTests = [];
     private (string ModelName, string ModelPath, string? CentralPath)? _projectKey;
@@ -113,6 +119,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         FocusCommand = new RelayCommand(FocusIssue);
         ResolveCommand = _resolveCommand;
         OpeningCommand = _openingCommand;
+        _activeCommand = new RelayCommand(ToggleActive, () => _activeEnabled);
+        ActiveCommand = _activeCommand;
         CommitSettingsCommand = new RelayCommand(() => TryCommitSettings());
         ApplySettingsToUi();
         host.FocusUpdated += ApplyUpdate;
@@ -146,6 +154,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     public ICommand FocusCommand { get; }
     public ICommand ResolveCommand { get; }
     public ICommand OpeningCommand { get; }
+    public ICommand ActiveCommand { get; }
+    public string ActiveButtonText { get => _activeButtonText; private set => Set(ref _activeButtonText, value); }
     public ICommand CommitSettingsCommand { get; }
 
     public ClashIssue[] ProjectIssues => _projectIssues ?? [];
@@ -835,7 +845,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         bool editableDocument = _host.IsReportDocumentEditable;
         _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue) && !_resolving;
+        _activeEnabled = _reportPath is not null && !_resolving && selected.Length > 0 && selected.All(issue => issue.HasStatusCell);
+        ActiveButtonText = AllActive(selected) ? UnmarkActiveText : MarkActiveText;
         UpdateOpeningPanel(singleIssue, editableDocument);
+        _activeCommand.RaiseCanExecuteChanged();
         _resolveCommand.RaiseCanExecuteChanged();
         _openingCommand.RaiseCanExecuteChanged();
     }
@@ -847,6 +860,17 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _openingPreview = _selectionPreviews.FirstOrDefault(state => ReferenceEquals(state.Issue, singleIssue));
         OpeningToolTip = DefaultOpeningToolTip;
         OpeningSummarySeverity = ClashMessageSeverity.Info;
+
+        if (selected.FirstOrDefault(issue => issue.BlocksPlacement) is { } held)
+        {
+            OpeningSummaryText = selected.Length > 1 ? $"{held.Name} · {BlockedText}" : BlockedText;
+            OpeningSummarySeverity = ClashMessageSeverity.Warning;
+            OpeningSummaryVisible = true;
+            OpeningButtonText = ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode);
+            _openingEnabled = false;
+            RefreshSymbolChoices(null);
+            return;
+        }
 
         if (selected.Length > 1)
         {
@@ -905,7 +929,88 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private static bool CanPreview(ClashIssue issue) =>
         issue is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
-        && issue.Status != ClashStatus.Resolved;
+        && issue.Status != ClashStatus.Resolved && !issue.BlocksPlacement;
+
+    private static bool AllActive(ClashIssue[] issues) =>
+        issues.Length > 0 && issues.All(issue => issue.Status == ClashStatus.Active);
+
+    private void ToggleActive()
+    {
+        ClashIssue[] selected = _selected;
+        if (_reportPath is not { } reportPath || !_activeEnabled || ReportBusy(allowSupersedePreview: true))
+        {
+            return;
+        }
+
+        ClashStatus status = AllActive(selected) ? ClashStatus.New : ClashStatus.Active;
+        (ClashTest Test, ClashIssue Row)[] rows = selected
+            // Unmarking touches only active layers, marking leaves resolved layers resolved.
+            .SelectMany(issue => issue.Inner
+                .Where(row => status == ClashStatus.New ? row.Status == ClashStatus.Active : row.Status != ClashStatus.Resolved)
+                .Concat(new[] { issue }))
+            .SelectMany(row => _reportTests
+                .Where(test => test.Issues.Any(candidate => ReferenceEquals(candidate, row)))
+                .Take(1)
+                .Select(test => (test, row)))
+            .ToArray();
+        _host.OpenLog(ClashDocumentRole.Report);
+        _resolving = true;
+        UpdateActions();
+        _resolution = SaveActiveAsync(reportPath, rows, status);
+    }
+
+    private async Task SaveActiveAsync(string reportPath, (ClashTest Test, ClashIssue Row)[] rows, ClashStatus status)
+    {
+        (int written, Exception? error) = await Task.Run(() => SaveRows(reportPath, rows, status)).ConfigureAwait(false);
+        var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _host.Post(() =>
+        {
+            try
+            {
+                _resolving = false;
+                if (_closed)
+                {
+                    return;
+                }
+
+                foreach ((_, ClashIssue row) in rows.Take(written))
+                {
+                    row.MarkedStatus = status;
+                }
+                if (error is not null)
+                {
+                    ReportSaveError(error, rows[written].Row, reportPath);
+                }
+                else
+                {
+                    string names = string.Join(", ", rows.Select(item => item.Row.Name));
+                    _logger.LogInformation("Clash {Clash} marked {Status} in {Path}", names, status, reportPath);
+                    SetStatus($"{names}: {(status == ClashStatus.Active ? "отмечено активным." : "активность снята.")}");
+                }
+                RefreshIssues();
+                UpdateActions();
+            }
+            finally
+            {
+                _ = completed.TrySetResult(true);
+            }
+        });
+        await completed.Task.ConfigureAwait(false);
+    }
+
+    private void ReportSaveError(Exception error, ClashIssue failed, string reportPath)
+    {
+        if (error is InvalidDataException)
+        {
+            _logger.LogWarning(error, "Clash report {Path} changed since import", reportPath);
+            SetStatus("Отчёт изменился. Загрузите его снова.", ClashMessageSeverity.Warning);
+        }
+        else
+        {
+            _logger.LogError(error, "Could not save status for clash {Clash} to {Path}", failed.Name, reportPath);
+            SetStatus("Не удалось сохранить статус. Проверьте доступ к файлу.", ClashMessageSeverity.Error);
+        }
+    }
 
     private void RequestSelectionPreview(ClashIssue issue)
     {
@@ -1119,26 +1224,24 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     {
         // Hidden rows of a merged clash are written first; a failure leaves this row unresolved.
         ClashIssue[] rows = issue.Inner
-            .Where(row => !row.MarkedResolved && row.ReportStatus != ClashStatus.Resolved)
+            .Where(row => !row.MarkedResolved && (row.MarkedStatus is not null || row.ReportStatus != ClashStatus.Resolved))
             .Concat(new[] { issue })
             .ToArray();
-        (int Written, Exception? Error) = await Task.Run(() => SaveRows(reportPath, test, rows)).ConfigureAwait(false);
+        (ClashTest, ClashIssue)[] writes = rows.Select(row => (test, row)).ToArray();
+        (int Written, Exception? Error) = await Task.Run(() => SaveRows(reportPath, writes, ClashStatus.Resolved)).ConfigureAwait(false);
         var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _host.Post(() => CompleteResolution(completed, issue, rows, Written, Error, reportPath, selectNextUnresolved, prefixMessage));
         await completed.Task.ConfigureAwait(false);
     }
 
-    private static (int Written, Exception? Error) SaveRows(string reportPath, ClashTest test, ClashIssue[] rows)
+    // shortcut: each row re-reads and rewrites the report; batch the write if marking dozens of rows gets slow.
+    private static (int Written, Exception? Error) SaveRows(string reportPath, (ClashTest Test, ClashIssue Row)[] rows, ClashStatus status)
     {
         for (int index = 0; index < rows.Length; index++)
         {
             try
             {
-                ClashReportReader.MarkResolved(reportPath, test, rows[index]);
-            }
-            catch (InvalidDataException ex)
-            {
-                return (index, ex);
+                ClashReportReader.WriteStatus(reportPath, rows[index].Test, rows[index].Row, status);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
             {
@@ -1170,17 +1273,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
             if (error is not null)
             {
-                ClashIssue failed = rows[written];
-                if (error is InvalidDataException)
-                {
-                    _logger.LogWarning(error, "Clash report {Path} changed since import", reportPath);
-                    SetStatus("Отчёт изменился. Загрузите его снова.", ClashMessageSeverity.Warning);
-                }
-                else
-                {
-                    _logger.LogError(error, "Could not save resolution for clash {Clash} to {Path}", failed.Name, reportPath);
-                    SetStatus("Не удалось сохранить статус. Проверьте доступ к файлу.", ClashMessageSeverity.Error);
-                }
+                ReportSaveError(error, rows[written], reportPath);
                 UpdateActions();
                 return;
             }

@@ -90,6 +90,21 @@ public sealed class ClashLayerMergeTests
         Assert.Equal(ClashStatus.Resolved, insulation.Status);
     }
 
+    [Theory]
+    [InlineData((int)ClashStatus.Active, true)]
+    [InlineData((int)ClashStatus.Reviewed, true)]
+    [InlineData((int)ClashStatus.Approved, true)]
+    [InlineData((int)ClashStatus.Resolved, false)]
+    [InlineData((int)ClashStatus.New, false)]
+    public void HiddenLayerStatusBlocksTheVisibleRow(int hidden, bool blocks)
+    {
+        ClashIssue duct = Row("duct", Wall, Duct, (ClashStatus)hidden);
+        ClashIssue insulation = Row("insulation", Wall, Insulation);
+        Merge(duct, insulation);
+
+        Assert.Equal(blocks, insulation.BlocksPlacement);
+    }
+
     [Fact]
     public void ResolutionWritesTheHiddenRowFirstAndFinishesAfterAFailure()
     {

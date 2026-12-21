@@ -86,13 +86,16 @@ internal static class ClashReportReader
         return tests;
     }
 
+    public static void MarkResolved(string path, ClashTest test, ClashIssue issue) =>
+        WriteStatus(path, test, issue, ClashStatus.Resolved);
+
     /// <summary>
-    /// Writes the Navisworks "Resolved" status into the issue's row of the report file. The row is found again
+    /// Writes the Navisworks New, Active or Resolved status into the issue's row of the report file. The row is found again
     /// by clash identity under the current headers, so a re-exported or reordered report is never mis-written.
     /// </summary>
     /// <exception cref="InvalidDataException">The clash is missing, ambiguous or has no status cell in the current file.</exception>
     /// <exception cref="IOException">The report or its lock cannot be written.</exception>
-    public static void MarkResolved(string path, ClashTest test, ClashIssue issue)
+    public static void WriteStatus(string path, ClashTest test, ClashIssue issue, ClashStatus value)
     {
         if (issue.RowFingerprint is null)
         {
@@ -122,7 +125,14 @@ internal static class ClashReportReader
         }
 
         // shortcut: the language is taken from the current status text; an empty cell gets the English status.
-        string status = _cyrillic.IsMatch(ReadText(cell)) ? "Исправлено" : "Resolved";
+        (string russian, string english) = value switch
+        {
+            ClashStatus.New => ("Создать", "New"),
+            ClashStatus.Active => ("Активн.", "Active"),
+            ClashStatus.Resolved => ("Исправлено", "Resolved"),
+            _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
+        };
+        string status = _cyrillic.IsMatch(ReadText(cell)) ? russian : english;
         byte[] updated = ReplaceCellContent(original, diagnostics.Encoding, cell, status);
 
         string tempPath = $"{path}.{Guid.NewGuid():N}.tmp";

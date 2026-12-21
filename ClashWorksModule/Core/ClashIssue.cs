@@ -99,10 +99,20 @@ internal sealed record ClashIssue(
     /// <summary>True when the row has exactly the header's cells, so its status cell can be written without guessing.</summary>
     public bool HasStatusCell => RowFingerprint is not null;
 
-    /// <summary>Set after this session wrote "Resolved" into the report file.</summary>
-    public bool MarkedResolved { get; set; }
+    /// <summary>The status this session wrote into the report file; null when the report's own status still holds.</summary>
+    public ClashStatus? MarkedStatus { get; set; }
 
-    private ClashStatus OwnStatus => MarkedResolved ? ClashStatus.Resolved : ReportStatus;
+    public bool MarkedResolved
+    {
+        get => MarkedStatus == ClashStatus.Resolved;
+        set => MarkedStatus = value ? ClashStatus.Resolved : null;
+    }
+
+    private ClashStatus OwnStatus => MarkedStatus ?? ReportStatus;
+
+    /// <summary>An active, reviewed or approved clash, hidden layers included, gets neither an opening nor a task.</summary>
+    public bool BlocksPlacement => Status is ClashStatus.Active or ClashStatus.Reviewed or ClashStatus.Approved
+        || Inner.Any(row => row.BlocksPlacement);
 
     // A merged row is resolved only when every row behind it is, so a half-written pair stays in work.
     public ClashStatus Status => OwnStatus == ClashStatus.Resolved

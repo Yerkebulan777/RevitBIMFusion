@@ -689,6 +689,41 @@ public sealed class ClashReviewViewModelTests
         }
     }
 
+    [Theory]
+    [InlineData("Active")]
+    [InlineData("Reviewed")]
+    [InlineData("Approved")]
+    public async Task HeldStatusBlocksPlacementUntilActivityIsRemoved(string status)
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "report.html", @"C:\Model.rvt");
+        File.WriteAllText(report, File.ReadAllText(report).Replace("<td>Active</td>", $"<td>{status}</td>"));
+        var (vm, host) = await ImportReportsAsync(report);
+        host.IsReportDocumentEditable = true;
+        ClashIssue issue = Assert.Single(vm.ProjectIssues);
+        host.RaisedRequests.Clear();
+        vm.SetSelection([issue], issue);
+
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        Assert.Contains("заблокирована", vm.OpeningSummaryText);
+        Assert.DoesNotContain(host.RaisedRequests, raised => raised.Request is ClashPanePreview);
+
+        if (status != "Active")
+        {
+            vm.ActiveCommand.Execute(null);
+            await vm.PendingResolution;
+            Assert.Contains("<td>Active</td>", File.ReadAllText(report));
+        }
+
+        vm.ActiveCommand.Execute(null);
+        await vm.PendingResolution;
+
+        Assert.Contains("<td>New</td>", File.ReadAllText(report));
+        Assert.Equal(ClashStatus.New, issue.Status);
+        Assert.Equal("Сделать активной", vm.ActiveButtonText);
+        Assert.Contains(host.RaisedRequests, raised => raised.Request is ClashPanePreview);
+    }
+
     [Fact]
     public async Task GroupingResultIsCachedPerReportFile()
     {
