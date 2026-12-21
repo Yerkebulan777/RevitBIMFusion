@@ -40,6 +40,28 @@ public sealed class DimLineCrowdingPerformanceTests(ITestOutputHelper output)
         Assert.Equal(87.111111111, sum, 3);
     }
 
+    [Fact]
+    public void FullRefreshOnSeparatedGroupsMatchesAllPairs()
+    {
+        DimLine[] lines = [.. Enumerable.Range(0, 300).Select(i =>
+            Line(i + 1, i / 10 * 20000, i / 10 * 20000 + 10000, i % 10 * 700, i + 1) with { ScoreGapMm = 3000 })];
+
+        List<DimLine> Scan() => [.. lines.Select(line => DimLineCrowding.RecalculateCrowdingAndCrossings(line, lines, []))];
+        List<DimLine> Indexed() => DimLineCrowding.RecalculateCrowdingAndCrossings(lines, []);
+        Assert.Equal(Scan().Select(line => line.Score), Indexed().Select(line => line.Score));
+
+        foreach (Func<List<DimLine>> refresh in new Func<List<DimLine>>[] { Scan, Indexed })
+        {
+            var watch = Stopwatch.StartNew();
+            for (int i = 0; i < 5; i++)
+            {
+                refresh();
+            }
+
+            output.WriteLine($"300 lines, five refreshes, {refresh.Method.Name}: {watch.Elapsed.TotalMilliseconds:F1} ms");
+        }
+    }
+
     private static DimLine Line(int trace, double along0Mm, double along1Mm, double perpMm, long host)
         => new(XYZ.BasisX, XYZ.BasisY, UnitManager.MmToFoot(along0Mm), UnitManager.MmToFoot(along1Mm), UnitManager.MmToFoot(perpMm), [])
         {

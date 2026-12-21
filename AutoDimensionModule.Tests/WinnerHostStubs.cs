@@ -44,6 +44,12 @@ namespace AutoDimensionModule.Services
     {
         internal Func<DimLine, IReadOnlyList<DimLineMeasurement.Face>>? Faces { get; init; }
 
+        internal static DimLineMeasurement.Face[] MergedEndFaces(DimLine line) => line.OwnBoundaryElementIds.Count == 1 ? [] :
+        [
+            new([RoomLineCornerJoin.GetPointAt(line.Span, line.AlongMin)], 901, WitnessHost.Crossing),
+            new([RoomLineCornerJoin.GetPointAt(line.Span, line.AlongMax)], 902, WitnessHost.Crossing),
+        ];
+
         internal int CollisionCount { get; init; }
 
         /// <summary>Face lists the caller supplied, one entry per call that did not leave collection to the measurer.</summary>
@@ -68,7 +74,7 @@ namespace AutoDimensionModule.Services
                 return DimLineMeasurement.MeasureAndScoreLine(line, geometry, collect(line), CollisionCount);
             }
 
-            return line.WithScore([], CollisionCount) with
+            return line.WithScore([0, RevitUtils.Helpers.UnitManager.FootToMm(line.Length)], CollisionCount) with
             {
                 ReferenceFaces = [.. line.ReferenceFaces.Distinct()],
                 ReferenceAlongFt = [line.AlongMin, line.AlongMax],

@@ -100,12 +100,12 @@ public sealed class CoefficientContractTests
 
         Assert.Equal(expectedGap, score.Gap, 9);
         Assert.Equal(0, score.Area, 9);
-        Assert.Equal(1, score.MeanDensity, 9);
-        Assert.Equal(1, score.StepDensity);
+        Assert.Equal(0, score.MeanDensity, 9);
+        Assert.Equal(0, score.StepDensity);
         Assert.Equal(0, score.Collision);
         Assert.Equal(-2452d / 9000, score.Mass, 9);
         Assert.Equal(0, score.Proportion, 9);
-        Assert.Equal(expectedGap + 2 - 2452d / 9000, score.Total, 9);
+        Assert.Equal(expectedGap - 2452d / 9000, score.Total, 9);
     }
 
     [Theory]

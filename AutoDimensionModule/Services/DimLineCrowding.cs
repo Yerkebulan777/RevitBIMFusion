@@ -36,7 +36,7 @@ internal static class DimLineCrowding
     internal static double ObstaclePadFt(double lineLengthFt) => Math.Max(lineLengthFt, UnitManager.MmToFoot(MaxDepthMm));
 
     internal static List<DimLine> RecalculateCrowdingAndCrossings(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
-        => [.. lines.Select(line => RecalculateCrowdingAndCrossings(line, lines, walls))];
+        => Refresh(lines, walls, null);
 
     internal static DimLine RecalculateCrowdingAndCrossings(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
         => line.Score is null ? line : RecalculateCrowdingAndCrossings(Prepare(line, walls), lines);
@@ -70,17 +70,50 @@ internal static class DimLineCrowding
     // Only reject disjoint along-spans: free depth can extend far beyond the text outline.
     internal static List<DimLine> RefreshAfterMerge(
         IReadOnlyList<DimLine> lines, List<DimLine> removed, DimLine merged, IReadOnlyList<PlanWallAxes.Axis> walls)
+        => Refresh(lines, walls, line => ReferenceEquals(line, merged) || MayAffect(line, merged) || removed.Exists(other => MayAffect(line, other)));
+
+    private static List<DimLine> Refresh(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls, Func<DimLine, bool>? affected)
     {
+        // Small sets cost less to scan. Index both the full axis (Gap) and its shortened,
+        // one-sided text outline (Crowding and crossings), including unscored obstacles.
+        if (lines.Count < 16)
+        {
+            return [.. lines.Select(line => affected?.Invoke(line) == false ? line : RecalculateCrowdingAndCrossings(line, lines, walls))];
+        }
+
+        double gapDepth = UnitManager.MmToFoot(DimLineScore.BestGapMm);
+        var index = new PlanXyIndex(gapDepth);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            DimLine line = lines[i];
+            LabelPoint start = PointAt(line, line.AlongMin);
+            LabelPoint end = PointAt(line, line.AlongMax);
+            XyBox axis = XyBox.FromCorners(start.X, start.Y, end.X, end.Y);
+            index.Add(i, axis.Union(LineOutline(line, start, end).Bounds));
+        }
+
         var result = new List<DimLine>(lines.Count);
+        var neighbours = new List<DimLine>();
+        void Collect(int i) => neighbours.Add(lines[i]);
+        Action<int> visit = Collect;
         foreach (DimLine line in lines)
         {
-            bool affected = ReferenceEquals(line, merged) || MayAffect(line, merged) || removed.Exists(other => MayAffect(line, other));
-            result.Add(affected ? RecalculateCrowdingAndCrossings(line, lines, walls) : line);
+            if (line.Score is not DimLineScore score || affected?.Invoke(line) == false)
+            {
+                result.Add(line);
+                continue;
+            }
+
+            PreparedLine prepared = Prepare(line, walls);
+            double depth = prepared.WallDepthFt + Math.Abs(prepared.OwnAxisFt - line.PerpOffset);
+            double pad = Math.Max(depth, Math.Max(gapDepth, score.OutlineHeightFt)) + PlanWallAxes.ParallelEpsilon;
+            neighbours.Clear();
+            index.Visit(RoomLineCornerJoin.CreatePaddedBounds(line.Span, pad), visit);
+            result.Add(RecalculateCrowdingAndCrossings(prepared, neighbours));
         }
 
         return result;
     }
-
     private static bool MayAffect(DimLine line, DimLine other)
     {
         if (SegmentMergePredicate.AreParallel(line.Direction, other.Direction) && IsObstacle(line, other))

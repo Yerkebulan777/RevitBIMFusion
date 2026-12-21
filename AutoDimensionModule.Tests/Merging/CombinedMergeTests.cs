@@ -183,7 +183,7 @@ public sealed class CombinedMergeTests
         ];
         var context = new DimLineContext(new View(), new DimensionReferenceCounter
         {
-            Faces = line => line.OwnBoundaryElementIds.Count == 1 && Math.Abs(UnitManager.FootToWholeMm(line.PerpOffset)) < 10 ? denseFaces : [],
+            Faces = line => line.OwnBoundaryElementIds.Count == 1 && Math.Abs(UnitManager.FootToWholeMm(line.PerpOffset)) < 10 ? denseFaces : DimensionReferenceCounter.MergedEndFaces(line),
         }, [], [], new TraceIds());
         DimLine lower = Line(1, 0, 1000, offsetMm: 0);
         DimLine higher = Line(2, 1000, 2000, offsetMm: 500);

@@ -156,7 +156,7 @@ public sealed class StayJournalTests
         ],
         ["exhaustive"] =
         [
-            @"11 DIM CrossMerge #1+#2 stay line-score 6<100 line=4.03 (g=1 o=0 a=0.53 sd=1 md=1 cl=0 p=0 m=-0.5 cr=1) pair=8.82 x2",
+            @"11 DIM CrossMerge #1+#2 stay line-score 6<100 line=3.81 (g=1 o=0 a=0.53 sd=1 md=0.78 cl=0 p=0 m=-0.5 cr=1) pair=8.82 x2",
             @"11 DIM CrossMerge #1 stay 1: line-score 1 (6<100) H n=+Y 0..900/0",
             @"11 DIM CrossMerge #2 stay 1: line-score 1 (6<100) H n=+Y 0..900/100",
         ],

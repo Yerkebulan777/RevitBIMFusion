@@ -66,8 +66,8 @@ public class DimLineScoreTests
     }
 
     [Theory]
-    [InlineData(new double[0], 1)]
-    [InlineData(new double[] { 0 }, 1)]
+    [InlineData(new double[0], 0)]
+    [InlineData(new double[] { 0 }, 0)]
     [InlineData(new double[] { 0, 550, 1100 }, 0)] // mean 550 mm, the midpoint
     [InlineData(new double[] { 0, 40, 1100 }, 0)] // uneven 40 + 1060, mean still 550 mm
     [InlineData(new double[] { 0, 100, 200 }, -1)] // mean 100 mm
@@ -78,9 +78,24 @@ public class DimLineScoreTests
     [InlineData(new double[] { 1550, 0, 775 }, 0.5)] // mean 775 mm; order does not matter
     [InlineData(new double[] { 0, 0, 1000 }, 1)] // coincident faces place no dimension: one 1000 mm segment
     [InlineData(new double[] { 0, 10, 1000 }, 1)] // a segment under MinDimensionMm is not placed either
-    [InlineData(new double[] { 0, 10 }, 1)] // nothing placed
+    [InlineData(new double[] { 0, 10 }, 0)] // nothing placed
     public void MeanDensityRampsWithMeanSegmentLength(double[] alongMm, double expected)
         => Assert.Equal(expected, DimLineScore.MeanSegmentShare(DimensionReferenceDensity.MeasureSpacing(alongMm).MeanSegmentMm), 9);
+
+    [Fact]
+    public void MissingSegmentsAreNeutralButLongSegmentsKeepTheirBonus()
+    {
+        foreach (double[] faces in new double[][] { [], [15], [0, 0], [0, 29, 58], [0, 29.49] })
+        {
+            DimLineScore score = OfFaces(faces);
+            Assert.Equal(0, score.StepDensity);
+            Assert.Equal(0, score.MeanDensity);
+        }
+
+        Assert.Equal(-1, OfFaces([0, 29.5]).StepDensity);
+        Assert.Equal(1, OfFaces([0, 601]).StepDensity);
+        Assert.Equal(1, OfFaces([0, 1000]).MeanDensity);
+    }
 
     [Fact]
     public void CalculateTakesMeanDensityFromTheMeasuredFaces()

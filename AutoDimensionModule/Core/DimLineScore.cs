@@ -26,13 +26,24 @@ internal readonly record struct DimLineScore(
     private static readonly double GoldenPosition = 1 / GoldenRatio;
     private static readonly double GoldenPositionDelta = GoldenPosition - 0.5;
 
-    public double StepDensity => 2 * NormalizeRange(DensityStepMm, WorstStepMm, BestStepMm) - 1;
+    // An infinite step can also mean all placed segments are long.
+    internal bool NoSegments { get; init; }
+
+    public double StepDensity => NoSegments ? 0 : 2 * NormalizeRange(DensityStepMm, WorstStepMm, BestStepMm) - 1;
 
     public bool IsCritical => CrowdedCount > 0;
 
-    // -1 at >= WorstCollisions blocking hits (other lines' outlines, columns, texts, walls not perpendicular to the line),
-    // +1 at >= WorstCollisions perpendicular walls crossed, 0 with none of either; the two sides offset each other.
-    public double Collision => NormalizeRange(CrossingWalls, 0, WorstCollisions) - NormalizeRange(CollisionCount + LineCrossings, 0, WorstCollisions);
+    public double Collision
+    {
+        get
+        {
+            double hits = (double)CollisionCount + LineCrossings;
+            // At saturation keep at least one hit uncompensated. The maximum credit then falls as 1 / hits.
+            double creditLimit = hits < WorstCollisions ? WorstCollisions : WorstCollisions * (WorstCollisions - 1) / hits;
+            return NormalizeRange(Math.Min(CrossingWalls, creditLimit), 0, WorstCollisions)
+                - NormalizeRange(hits, 0, WorstCollisions);
+        }
+    }
 
     internal int LineCrossings { get; init; }
 
@@ -94,9 +105,14 @@ internal readonly record struct DimLineScore(
             Mass = mass,
         };
 
-    // MeanDensity from Profile.MeanSegmentMm: −1 at ≤ MeanSegmentWorstMm, +1 at ≥ MeanSegmentBestMm (∞, fewer than 2 faces, too), linear between.
+    // MeanDensity from Profile.MeanSegmentMm: −1 at ≤ MeanSegmentWorstMm, +1 at ≥ MeanSegmentBestMm, neutral without placed segments.
     internal static double MeanSegmentShare(double meanMm)
     {
+        if (double.IsPositiveInfinity(meanMm))
+        {
+            return 0;
+        }
+
         double worst = DimensionThresholds.MeanSegmentWorstMm;
         double best = Math.Max(DimensionThresholds.MeanSegmentBestMm, worst + 1);
         return 2 * NormalizeRange(meanMm, worst, best) - 1;
@@ -118,16 +134,20 @@ internal readonly record struct DimLineScore(
     }
 
     internal static DimLineScore Calculate(int wallGapMm, IReadOnlyCollection<double>? roomIsoFtSq, DimensionReferenceDensity.Profile density, bool includeRoomlessPart = false)
-        => new(
+        => new DimLineScore(
             GapShare(wallGapMm),
             roomIsoFtSq is { Count: > 0 }
                 ? (roomIsoFtSq.Sum(CalculateAreaShare) + (includeRoomlessPart ? 1 : 0)) / (roomIsoFtSq.Count + (includeRoomlessPart ? 1 : 0))
                 : 1,
-            density.StepMm,
-            CrowdedCount: density.CrowdedCount)
-        {
-            MeanDensity = MeanSegmentShare(density.MeanSegmentMm),
-        };
+            density.StepMm).WithDensity(density);
+
+    internal DimLineScore WithDensity(DimensionReferenceDensity.Profile density) => this with
+    {
+        DensityStepMm = density.StepMm,
+        CrowdedCount = density.CrowdedCount,
+        NoSegments = double.IsPositiveInfinity(density.MeanSegmentMm) && double.IsPositiveInfinity(density.StepMm),
+        MeanDensity = MeanSegmentShare(density.MeanSegmentMm),
+    };
 
     private static double CalculateAreaShare(double isoFtSq)
         => 2 * NormalizeRange(UnitManager.FootSqToMeterSq(isoFtSq), Math.PI / 4 * MinSquareM2, Math.PI / 4 * MaxSquareM2) - 1;

@@ -121,7 +121,7 @@ public sealed class MergeAxisStepRuleTests
             DimLine worse = Line(2, 1400, length: 1000) with { AlongMin = Mm(1000), AlongMax = Mm(2000), ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };
             var context = Context(new DimensionReferenceCounter
             {
-                Faces = line => line.OwnBoundaryElementIds.Count == 1 && Position(line) == 1400 ? denseFaces : [],
+                Faces = line => line.OwnBoundaryElementIds.Count == 1 && Position(line) == 1400 ? denseFaces : DimensionReferenceCounter.MergedEndFaces(line),
             }, [], [ownWall]);
 
             DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([worse, better], context));
@@ -327,7 +327,7 @@ public sealed class MergeAxisStepRuleTests
             };
             var references = new DimensionReferenceCounter
             {
-                Faces = line => line.OwnBoundaryElementIds.Count == 1 && Position(line) == 40 ? denseFaces : [],
+                Faces = line => line.OwnBoundaryElementIds.Count == 1 && Position(line) == 40 ? denseFaces : DimensionReferenceCounter.MergedEndFaces(line),
             };
 
             DimLine midWins = Assert.Single(RoomLineMerger.MergeAcrossRooms([bestParent, worseParent], Context(references, [frontWall, behind], [ownWallAt320])));

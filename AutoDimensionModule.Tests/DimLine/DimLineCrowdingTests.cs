@@ -247,6 +247,13 @@ public sealed class DimLineCrowdingTests
     [InlineData(9, 0, 0, -1)]
     [InlineData(0, 0, 3, 0.6)]
     [InlineData(0, 0, 9, 1)]
+    [InlineData(4, 0, 5, 0.2)]
+    [InlineData(5, 0, 5, -0.2)]
+    [InlineData(2, 3, 20, -0.2)]
+    [InlineData(5, 1, 5, -1d / 3)]
+    [InlineData(8, 0, 20, -0.5)]
+    [InlineData(9, 0, 20, -5d / 9)]
+    [InlineData(100, 0, 20, -0.96)]
     [InlineData(2, 0, 3, 0.2)]
     public void CollisionBalancesPerpendicularWallsAgainstBlockingHits(int hosts, int crossings, int perpendicular, double expected)
     {
@@ -433,6 +440,70 @@ public sealed class DimLineCrowdingTests
 
     private static double SquareMetresInSquareFeet(double squareMetres)
         => squareMetres / UnitManager.FootSqToMeterSq(1);
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(120)]
+    public void IndexedRefreshMatchesFullScanForRotatedAndUnscoredNeighbours(int count)
+    {
+        var random = new Random(1703);
+        var lines = new List<DimLine>();
+        for (int i = 0; i < count; i++)
+        {
+            double angle = (i % 8) * Math.PI / 4;
+            var direction = new XYZ(Math.Cos(angle), Math.Sin(angle), 0);
+            var normal = new XYZ(-direction.Y, direction.X, 0);
+            DimLine line = Line(i + 1, -random.Next(100, 12000), random.Next(100, 12000),
+                direction, normal, random.Next(-25000, 25000));
+            lines.Add(line with { Score = i % 9 == 0 ? null : line.Score!.Value with { OutlineHeightFt = Mm(random.Next(0, 2500)) } });
+        }
+
+        AssertMatchesScan(lines);
+        lines.Reverse();
+        AssertMatchesScan(lines);
+    }
+
+    [Fact]
+    public void IndexedRefreshIncludesDistantRoomObstaclesAndTextBeyondTheAxis()
+    {
+        DimLine shortLine = Line(1, 0, 500) with { Rooms = [new RoomRef(new ElementId(100), 200)] };
+        DimLine far = Line(2, 0, 500, perpMm: 9000) with { Score = null };
+        DimLine longLine = Line(3, 15000, 20000);
+        DimLine tall = Line(4, 15000, 20000, normal: new XYZ(0, -1, 0), perpMm: -4000);
+        tall = tall with { Score = tall.Score!.Value with { OutlineHeightFt = Mm(4500) } };
+        DimLine[] lines = [shortLine, far, longLine, tall, .. Enumerable.Range(5, 20).Select(i => Line(i, 30000, 32000, perpMm: i * 1000))];
+        AssertMatchesScan(lines);
+        Assert.True(Rescore(shortLine, lines).Score!.Value.Crowding < 1);
+        Assert.Equal(1, Rescore(longLine, lines).Score!.Value.LineCrossings);
+    }
+
+    [Fact]
+    public void ExtraObstaclesNeverImproveCollisionAndHeavyClutterCannotBeCancelled()
+    {
+        for (int walls = 0; walls <= 10; walls++)
+        {
+            double previous = 1;
+            for (int hits = 0; hits <= 100; hits++)
+            {
+                var score = new DimLineScore(0, 0, 0, CollisionCount: hits) { CrossingWalls = walls };
+                Assert.InRange(score.Collision, -1, previous);
+                if (hits >= DimLineScore.WorstCollisions)
+                {
+                    Assert.True(score.Collision < 0);
+                }
+
+                previous = score.Collision;
+            }
+        }
+    }
+
+    private static void AssertMatchesScan(IReadOnlyList<DimLine> lines)
+    {
+        List<DimLine> indexed = DimLineCrowding.RecalculateCrowdingAndCrossings(lines, []);
+        Assert.Equal(lines.Select(line => line.TraceId), indexed.Select(line => line.TraceId));
+        Assert.Equal(lines.Select(line => Rescore(line, lines).Score), indexed.Select(line => line.Score));
+    }
 
     private static DimLine Line(
         int trace,

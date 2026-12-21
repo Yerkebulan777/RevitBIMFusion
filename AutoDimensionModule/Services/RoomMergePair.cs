@@ -185,7 +185,15 @@ internal static class RoomMergePair
 
     internal static int CompareSmallRoomPriority(DimLine line, DimLine sibling)
     {
-        double difference = sibling.Score!.Value.Total - line.Score!.Value.Total;
+        DimLineScore left = line.Score!.Value;
+        DimLineScore right = sibling.Score!.Value;
+        double difference = right.Total - left.Total;
+        // Before hand-off a missing segment can still gain or lose up to two density points.
+        // Defer an ambiguous axis choice instead of discarding either parent.
+        if (left.NoSegments != right.NoSegments && Math.Abs(difference) <= 2)
+        {
+            return 0;
+        }
         int byScore = Math.Abs(difference) < DimensionThresholds.DimLineScoreTieShare ? 0 : Math.Sign(difference);
         if (byScore != 0)
         {

@@ -139,6 +139,23 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Fact]
+    public void SelectionRefreshClearsAndRestoresBothDensityFactors()
+    {
+        DimLine line = MergeAxisScoreTests.Line(11, 0, length: 2000) with
+        {
+            Score = new DimLineScore(1, 0, 1000) { MeanDensity = 1 },
+        };
+        var single = new DimensionReferenceSelection.Input(line, [1], [Candidate("a", 1, 0)]);
+        DimLine empty = Assert.Single(DimensionReferenceSelection.EvaluateLineCandidates([single])).Line;
+        Assert.Equal(0, empty.Score!.Value.StepDensity);
+        Assert.Equal(0, empty.Score.Value.MeanDensity);
+        var pair = new DimensionReferenceSelection.Input(empty, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000)]);
+        DimLine restored = Assert.Single(DimensionReferenceSelection.EvaluateLineCandidates([pair])).Line;
+        Assert.Equal(1, restored.Score!.Value.StepDensity);
+        Assert.Equal(1, restored.Score.Value.MeanDensity);
+    }
+
+    [Fact]
     public void SelectedFacesRefreshDensityBeforeComparingIdenticalFaceSets()
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])

@@ -51,6 +51,21 @@ public sealed class RoomMergePairTests
     }
 
     [Fact]
+    public void ProvisionalAxisDefersOnlyWhenMissingDensityCanReversePriority()
+    {
+        DimLine first = Segment(1, 0, 3000).WithScore([], 0);
+        DimLine second = Segment(2, 0, 3000).WithScore([0, 1500], 0);
+        Assert.Equal(0, RoomMergePair.CompareSmallRoomPriority(first, second));
+        Assert.Equal(0, RoomMergePair.CompareSmallRoomPriority(second, first));
+        DimLine clear = second with { Score = second.Score!.Value with { Mass = 0.1 } };
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(first, clear) > 0);
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(clear, first) < 0);
+        DimLine dense = first.WithScore([0, 50], 0);
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(dense, second) > 0);
+        Assert.True(RoomMergePair.CompareSmallRoomPriority(second, dense) < 0);
+    }
+
+    [Fact]
     public void NormalTowardCenterOnlyDecidesWithinScoreTolerance()
     {
         DimLine inward = Segment(1, 0, 3000, normalY: -1) with { BuildingCenter = new XYZ(0, -2, 0) };

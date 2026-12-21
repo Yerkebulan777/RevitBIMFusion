@@ -295,7 +295,7 @@ public sealed class MergeAxisWallTests
         ];
         var references = new DimensionReferenceCounter
         {
-            Faces = line => line.OwnBoundaryElementIds.Count == 1 && UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y) == 0 ? denseFaces : [],
+            Faces = line => line.OwnBoundaryElementIds.Count == 1 && UnitManager.FootToWholeMm(line.PerpOffset * line.ShiftNormal.Y) == 0 ? denseFaces : DimensionReferenceCounter.MergedEndFaces(line),
         };
         DimLine first = Line(1, 0);
         DimLine second = Line(2, -1000, -1) with { AlongMin = Mm(1000), AlongMax = Mm(2000) };
