@@ -8,7 +8,9 @@ using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
 
-internal sealed class ClashListPlacementHandler(Action<IReadOnlyList<ClashTest>> onCompleted) : IExternalEventHandler
+internal sealed class ClashListPlacementHandler(
+    Action<IReadOnlyList<ClashTest>> onCompleted,
+    Action<ClashWallScanSnapshot>? onWallScanned = null) : IExternalEventHandler
 {
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashListPlacementHandler>();
 
@@ -27,15 +29,18 @@ internal sealed class ClashListPlacementHandler(Action<IReadOnlyList<ClashTest>>
         }
 
         var (document, tests, projectKey) = request;
+        ClashWallScanSnapshot wallScan;
         try
         {
             var (modelName, modelPath, centralPath) = projectKey;
             bool? bySystem = ClashListPlacement.GroupBySystem(modelName);
             var placements = new Dictionary<long, ClashListPlacement?>();
+            wallScan = ClashWallScanHandler.ScanActiveModel(document);
 
             foreach (ClashIssue issue in tests.SelectMany(test => test.Issues))
             {
                 issue.ListPlacement = FindLocalPlacement(issue.FirstElement) ?? FindLocalPlacement(issue.SecondElement) ?? ClashListPlacement.Missing;
+                issue.WallCommentPrefix = ClashWallScanSnapshot.FindWallPrefix(issue, projectKey, wallScan.WallPrefixById);
             }
 
             MergeLayers(document, tests, projectKey);
@@ -60,6 +65,7 @@ internal sealed class ClashListPlacementHandler(Action<IReadOnlyList<ClashTest>>
             return;
         }
 
+        onWallScanned?.Invoke(wallScan);
         onCompleted(tests);
     }
 

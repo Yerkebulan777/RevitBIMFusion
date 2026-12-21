@@ -24,6 +24,8 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     private readonly ExternalEvent _focusEvent;
     private readonly ClashListPlacementHandler _listPlacementHandler;
     private readonly ExternalEvent _listPlacementEvent;
+    private readonly ClashWallScanHandler _wallScanHandler;
+    private readonly ExternalEvent _wallScanEvent;
     private Document? _activeDocument;
     private Document? _importDocument;
     private Document? _reportDocument;
@@ -37,16 +39,35 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         _activeDocument = application.ActiveUIDocument?.Document is { IsValidObject: true, IsFamilyDocument: false } active ? active : null;
         _focusHandler = new ClashFocusHandler(OnFocusUpdate, OnLinkSearchRequested);
         _focusEvent = ExternalEvent.Create(_focusHandler);
-        _listPlacementHandler = new ClashListPlacementHandler(tests => ListPlacementCompleted?.Invoke(tests));
+        _listPlacementHandler = new ClashListPlacementHandler(
+            tests =>
+            {
+                if (!_closed)
+                {
+                    ListPlacementCompleted?.Invoke(tests);
+                }
+            },
+            OnWallScanCompleted);
         _listPlacementEvent = ExternalEvent.Create(_listPlacementHandler);
+        _wallScanHandler = new ClashWallScanHandler(OnWallScanCompleted);
+        _wallScanEvent = ExternalEvent.Create(_wallScanHandler);
         _application.ViewActivated += OnViewActivated;
         _application.Application.DocumentClosed += OnDocumentClosed;
         // Revit only permits event subscription changes inside an API callback.
         _application.Idling += DisposeFocusHandlerWhenIdle;
     }
 
+    private void OnWallScanCompleted(ClashWallScanSnapshot? snapshot)
+    {
+        if (!_closed)
+        {
+            WallScanCompleted?.Invoke(snapshot);
+        }
+    }
+
     public event Action<ClashPaneUpdate>? FocusUpdated;
     public event Action<IReadOnlyList<ClashTest>>? ListPlacementCompleted;
+    public event Action<ClashWallScanSnapshot?>? WallScanCompleted;
     public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested;
     public event Action? ActiveDocumentChanged;
 
@@ -58,6 +79,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     public bool IsRequestQueued => _focusHandler.Request is not null;
     public bool CanSupersedePending => _focusHandler.CanSupersedePendingRequest;
     public bool IsGroupingPending => _listPlacementHandler.Request is not null;
+    public bool IsWallScanPending => _wallScanHandler.Request is not null;
     public bool HasPendingRestore => _activeDocument is { IsValidObject: true } active && _focusHandler.Request is null && _focusHandler.HasPendingRestore(active);
     public ClashPaneRequest? QueuedRequest => ToPaneRequest(_focusHandler.Request);
 
@@ -153,6 +175,25 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         return false;
     }
 
+    public bool TryRaiseWallScan()
+    {
+        if (_activeDocument is not { IsValidObject: true } document)
+        {
+            return false;
+        }
+
+        _wallScanHandler.Request = document;
+        ExternalEventRequest status = _wallScanEvent.Raise();
+        if (status is ExternalEventRequest.Accepted or ExternalEventRequest.Pending)
+        {
+            return true;
+        }
+
+        _wallScanHandler.Request = null;
+        _logger.LogWarning("Clash wall scan request was not accepted ({Status})", status);
+        return false;
+    }
+
     public bool TryResolve(ClashIssue issue, Func<bool> save) =>
         _reportDocument is { } document && _focusHandler.TryResolve(document, issue, save);
 
@@ -170,6 +211,18 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         }
     }
 
+    public void SaveWallGroupSettings(ClashWallGroupSettings settings)
+    {
+        try
+        {
+            settings.Save();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not save ClashWallGroups settings");
+        }
+    }
+
     public void Post(Action action) => _ = _dispatcher.BeginInvoke(action);
 
     public void Dispose()
@@ -177,6 +230,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         // WPF closes the modeless window outside Revit's API context.
         _closed = true;
         _listPlacementHandler.Request = null;
+        _wallScanHandler.Request = null;
         _focusHandler.Request = null;
     }
 
@@ -190,6 +244,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         _application.Idling -= DisposeFocusHandlerWhenIdle;
         _application.ViewActivated -= OnViewActivated;
         _application.Application.DocumentClosed -= OnDocumentClosed;
+        _wallScanEvent.Dispose();
         _listPlacementEvent.Dispose();
         _focusEvent.Dispose();
         _focusHandler.Dispose();

@@ -10,6 +10,7 @@ internal sealed class FakeHost : IClashReviewHost
 {
     public event Action<ClashPaneUpdate>? FocusUpdated;
     public event Action<IReadOnlyList<ClashTest>>? ListPlacementCompleted;
+    public event Action<ClashWallScanSnapshot?>? WallScanCompleted;
     public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested;
     public event Action? ActiveDocumentChanged;
 
@@ -21,10 +22,14 @@ internal sealed class FakeHost : IClashReviewHost
     public bool IsRequestQueued { get; set; }
     public bool CanSupersedePending { get; set; }
     public bool IsGroupingPending { get; set; }
+    public bool IsWallScanPending { get; set; }
     public bool HasPendingRestore { get; set; }
     public ClashPaneRequest? QueuedRequest { get; set; }
     public bool CanResolveResult { get; set; }
     public List<ClashOpeningSettings> Saved { get; } = [];
+    public List<ClashWallGroupSettings> SavedWallGroups { get; } = [];
+    public int WallScanRequests { get; private set; }
+    public bool TryRaiseWallScanResult { get; set; } = true;
 
     public bool CanResolve(ClashIssue issue) => CanResolveResult;
     public bool WasZoomedResult { get; set; }
@@ -48,13 +53,20 @@ internal sealed class FakeHost : IClashReviewHost
         GroupedTests.Add(tests);
         return true;
     }
+    public bool TryRaiseWallScan()
+    {
+        WallScanRequests++;
+        return TryRaiseWallScanResult;
+    }
     public bool TryResolve(ClashIssue issue, Func<bool> save) => save();
     public void ForgetUnresolvedLinks() { }
     public void SaveSettings(ClashOpeningSettings settings) => Saved.Add(settings);
+    public void SaveWallGroupSettings(ClashWallGroupSettings settings) => SavedWallGroups.Add(settings);
     public Action<Action> Dispatch { get; set; } = action => action();
     public void Post(Action action) => Dispatch(action);
 
     public void RaiseListPlacementCompleted(IReadOnlyList<ClashTest> tests) => ListPlacementCompleted?.Invoke(tests);
+    public void RaiseWallScanCompleted(ClashWallScanSnapshot? snapshot) => WallScanCompleted?.Invoke(snapshot);
 }
 
 public sealed class ClashReviewViewModelTests
@@ -1081,5 +1093,186 @@ public sealed class ClashReviewViewModelTests
         {
             Directory.Delete(directory, true);
         }
+    }
+
+    [Fact]
+    public async Task WallScanClassifiesIssuesUpdatesSummaryAndAppliesSavedSettings()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string report = Path.Combine(directory, "walls.html");
+            File.WriteAllText(report,
+                """
+                <table class="mainTable">
+                    <tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
+                    <tr><td>WallCut</td><td>New</td><td>Element ID: 10</td></tr>
+                    <tr><td>WallSkip</td><td>New</td><td>Element ID: 11</td></tr>
+                    <tr><td>WallManual</td><td>New</td><td>Element ID: 12</td></tr>
+                    <tr><td>NotWall</td><td>New</td><td>Element ID: 99</td></tr>
+                </table>
+                """);
+            var (vm, host) = await ImportReportsAsync(report);
+            host.IsReportDocumentActive = true;
+
+            ClashWallScanSnapshot snapshot = ClashWallScanSnapshot.Build("Model",
+            [
+                (10, "СЖМ - 200"),
+                (11, "cwv-150"),
+                (12, "ГКЛ-75"),
+            ]);
+            vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ"], ["CWV"]));
+            host.RaiseWallScanCompleted(snapshot);
+
+            Assert.True(vm.HasWallClashes);
+            Assert.True(vm.HasUnassignedWallPrefixes);
+            Assert.Equal("Вырезать: 1 · Пропустить: 1 · Вручную: 1", vm.WallGroupsSummaryText);
+            Assert.Equal(ClashWallGroup.Cut, vm.ProjectIssues[0].WallGroup);
+            Assert.Equal(ClashWallGroup.Skip, vm.ProjectIssues[1].WallGroup);
+            Assert.Equal(ClashWallGroup.Manual, vm.ProjectIssues[2].WallGroup);
+            Assert.Equal(ClashWallGroup.None, vm.ProjectIssues[3].WallGroup);
+
+            vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ", "ГКЛ"], ["CWV"]));
+            Assert.Equal(2, host.SavedWallGroups.Count);
+            Assert.False(vm.HasUnassignedWallPrefixes);
+            Assert.Equal("Вырезать: 2 · Пропустить: 1 · Вручную: 0", vm.WallGroupsSummaryText);
+            Assert.Equal(ClashWallGroup.Cut, vm.ProjectIssues[2].WallGroup);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task WallGroupFiltersHideOnlyMatchingWallClashesAndUpdateCount()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string report = Path.Combine(directory, "wall-filter.html");
+            File.WriteAllText(report,
+                """
+                <table class="mainTable">
+                    <tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
+                    <tr><td>WallCut</td><td>New</td><td>Element ID: 10</td></tr>
+                    <tr><td>WallSkip</td><td>New</td><td>Element ID: 11</td></tr>
+                    <tr><td>WallManual</td><td>New</td><td>Element ID: 12</td></tr>
+                    <tr><td>NotWall</td><td>New</td><td>Element ID: 99</td></tr>
+                </table>
+                """);
+            var (vm, host) = await ImportReportsAsync(report);
+            host.IsReportDocumentActive = true;
+            vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ"], ["CWV"]));
+            host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model",
+            [
+                (10, "СЖМ - 200"),
+                (11, "CWV - 100"),
+                (12, "ГКЛ - 50"),
+            ]));
+
+            vm.ShowWallSkip = false;
+            Assert.True(vm.IsListed(vm.ProjectIssues[0]));
+            Assert.False(vm.IsListed(vm.ProjectIssues[1]));
+            Assert.True(vm.IsListed(vm.ProjectIssues[2]));
+            Assert.True(vm.IsListed(vm.ProjectIssues[3]));
+            Assert.Equal("Нерешённых: 4 из 4 · в списке: 3", vm.IssueCountText);
+
+            vm.ShowWallCut = false;
+            vm.ShowWallManual = false;
+            Assert.False(vm.IsListed(vm.ProjectIssues[0]));
+            Assert.False(vm.IsListed(vm.ProjectIssues[2]));
+            Assert.True(vm.IsListed(vm.ProjectIssues[3]));
+            Assert.Equal("Нерешённых: 4 из 4 · в списке: 1", vm.IssueCountText);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void OpenWallGroupsRequestsWindowAndShowsScanningProgress()
+    {
+        var (vm, host) = Create();
+        host.HasActiveDocument = true;
+        int opened = 0;
+        vm.WallGroupsWindowRequested += () => opened++;
+
+        vm.OpenWallGroupsCommand.Execute(null);
+        Assert.Equal(1, opened);
+        Assert.Equal(1, host.WallScanRequests);
+
+        host.IsWallScanPending = true;
+        vm.UpdateProgress();
+        Assert.True(vm.ProgressActive);
+        Assert.Equal("Сканирование базовых стен…", vm.ProgressText);
+    }
+
+    [Fact]
+    public async Task WallScanFromOtherActiveDocumentDoesNotMixReportClashesOrOverwriteReportSummary()
+    {
+        string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
+        try
+        {
+            string report = Path.Combine(directory, "model-a.html");
+            File.WriteAllText(report,
+                """
+                <table class="mainTable">
+                    <tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
+                    <tr><td>WallCut</td><td>New</td><td>Element ID: 10</td></tr>
+                </table>
+                """);
+            var (vm, host) = await ImportReportsAsync(report);
+            host.IsReportDocumentActive = true;
+            vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ"], ["CWV"]));
+            ClashWallScanSnapshot modelAScan = ClashWallScanSnapshot.Build("Model", [(10, "СЖМ - 200")]);
+            host.RaiseWallScanCompleted(modelAScan);
+
+            Assert.Equal("Вырезать: 1 · Пропустить: 0 · Вручную: 0", vm.WallGroupsSummaryText);
+            Assert.NotNull(vm.CountReportWallClashes());
+
+            // Switch to Model B while Model A's report remains loaded.
+            host.IsReportDocumentActive = false;
+            Assert.Null(vm.CountReportWallClashes());
+            Assert.Null(vm.InitialWallScanForWindow);
+
+            ClashWallScanSnapshot? updatedScan = null;
+            IReadOnlyDictionary<string, int>? updatedCounts = new Dictionary<string, int> { ["DUMMY"] = 99 };
+            vm.WallScanUpdated += (scan, counts, _) =>
+            {
+                updatedScan = scan;
+                updatedCounts = counts;
+            };
+
+            ClashWallScanSnapshot modelBScan = ClashWallScanSnapshot.Build("OtherModel", [(50, "ГКЛ - 75")]);
+            host.RaiseWallScanCompleted(modelBScan);
+
+            Assert.Same(modelBScan, updatedScan);
+            Assert.Null(updatedCounts);
+            Assert.Same(modelAScan, vm.LastWallScan);
+            Assert.Equal("Вырезать: 1 · Пропустить: 0 · Вручную: 0", vm.WallGroupsSummaryText);
+            Assert.Equal(ClashWallGroup.Cut, vm.ProjectIssues[0].WallGroup);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void ApplyWallScanAfterCloseDoesNotNotifyOrUpdateProgress()
+    {
+        var (vm, _) = Create();
+        int propertyChanges = 0;
+        int wallScanEvents = 0;
+        vm.PropertyChanged += (_, _) => propertyChanges++;
+        vm.WallScanUpdated += (_, _, _) => wallScanEvents++;
+
+        vm.Close();
+        vm.ApplyWallScan(null);
+
+        Assert.Equal(0, propertyChanges);
+        Assert.Equal(0, wallScanEvents);
     }
 }

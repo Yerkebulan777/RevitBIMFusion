@@ -75,6 +75,7 @@ internal interface IClashReviewHost
 {
     public event Action<ClashPaneUpdate>? FocusUpdated;
     public event Action<IReadOnlyList<ClashTest>>? ListPlacementCompleted;
+    public event Action<ClashWallScanSnapshot?>? WallScanCompleted;
     public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested;
     public event Action? ActiveDocumentChanged;
 
@@ -92,6 +93,7 @@ internal interface IClashReviewHost
     public bool IsRequestQueued { get; }
     public bool CanSupersedePending { get; }
     public bool IsGroupingPending { get; }
+    public bool IsWallScanPending { get; }
     public bool HasPendingRestore { get; }
 
     /// <summary>The queued view request, or null.</summary>
@@ -106,9 +108,11 @@ internal interface IClashReviewHost
     public void OpenLog(ClashDocumentRole role);
     public bool TryRaise(ClashPaneRequest request, bool allowSupersedePreview);
     public bool TryRaiseGrouping(IReadOnlyList<ClashTest> tests, (string ModelName, string ModelPath, string? CentralPath) projectKey);
+    public bool TryRaiseWallScan();
     public bool TryResolve(ClashIssue issue, Func<bool> save);
     public void ForgetUnresolvedLinks();
     public void SaveSettings(ClashOpeningSettings settings);
+    public void SaveWallGroupSettings(ClashWallGroupSettings settings);
 
     /// <summary>Runs an action on the UI thread, where Revit may be called from the panel's continuations.</summary>
     public void Post(Action action);

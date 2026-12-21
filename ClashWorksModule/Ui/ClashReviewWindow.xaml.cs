@@ -40,6 +40,7 @@ public sealed partial class ClashReviewWindow : Window
     private readonly ClashReviewHost _host;
     private readonly ClashReviewViewModel _viewModel;
     private readonly List<(string Property, ListSortDirection Direction)> _columnSorts = [];
+    private ClashWallGroupsWindow? _wallGroupsWindow;
 
     // Also retries selection checks that could not be queued while Revit was busy.
     private readonly DispatcherTimer _progressTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
@@ -48,12 +49,14 @@ public sealed partial class ClashReviewWindow : Window
     {
         InitializeComponent();
         _host = new ClashReviewHost(application, _logger);
-        _viewModel = new ClashReviewViewModel(_host, ClashOpeningSettings.Load(), _logger);
+        _viewModel = new ClashReviewViewModel(_host, ClashOpeningSettings.Load(), _logger, ClashWallGroupSettings.Load());
         _viewModel.IssuesRefreshRequested += RefreshIssueView;
         _viewModel.ProjectIssuesChanged += ShowProjectIssues;
         _viewModel.PreviewChanged += ShowPreview;
         _viewModel.DeselectRequested += DeselectIssues;
         _viewModel.SelectIssueRequested += SelectIssue;
+        _viewModel.WallGroupsWindowRequested += OpenWallGroupsWindow;
+        _viewModel.WallScanUpdated += OnWallScanUpdated;
         _viewModel.VisibleIssueSource = () => Issues.Items.OfType<ClashIssue>();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _progressTimer.Tick += (_, _) => _viewModel.UpdateProgress();
@@ -85,10 +88,45 @@ public sealed partial class ClashReviewWindow : Window
     {
         base.OnClosed(e);
         _open = null;
+        _wallGroupsWindow?.Close();
         _progressTimer.Stop();
         _viewModel.Close();
         _host.Dispose();
     }
+
+    private void OpenWallGroupsWindow()
+    {
+        if (_wallGroupsWindow is { } existing)
+        {
+            if (existing.WindowState == WindowState.Minimized)
+            {
+                existing.WindowState = WindowState.Normal;
+            }
+            existing.Activate();
+            return;
+        }
+
+        ClashWallGroupsWindow window = null!;
+        var viewModel = new ClashWallGroupsViewModel(
+            _viewModel.WallGroupSettings,
+            _viewModel.InitialWallScanForWindow,
+            _viewModel.CountReportWallClashes(),
+            onRefreshFromModel: () => _viewModel.RequestWallScan(),
+            onSave: settings =>
+            {
+                _viewModel.ApplyWallGroupSettings(settings);
+                window?.Close();
+            },
+            onCancel: () => window?.Close());
+
+        window = new ClashWallGroupsWindow(viewModel) { Owner = this };
+        window.Closed += (_, _) => _wallGroupsWindow = null;
+        _wallGroupsWindow = window;
+        window.Show();
+    }
+
+    private void OnWallScanUpdated(ClashWallScanSnapshot? snapshot, IReadOnlyDictionary<string, int>? clashCounts, bool isScanning) =>
+        (_wallGroupsWindow?.DataContext as ClashWallGroupsViewModel)?.UpdateFromScan(snapshot, clashCounts, isScanning);
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {

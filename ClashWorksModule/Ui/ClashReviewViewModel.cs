@@ -36,6 +36,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private readonly RelayCommand _openingCommand;
     private readonly RelayCommand _activeCommand;
     private ClashOpeningSettings _openingSettings;
+    private ClashWallGroupSettings _wallGroupSettings;
+    private ClashWallScanSnapshot? _lastWallScan;
     private ClashOpeningPanelState? _openingPreview;
     private readonly List<ClashOpeningPanelState> _selectionPreviews = [];
     private ClashPanePreview? _pendingSelectionPreview;
@@ -87,6 +89,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool _showApproved;
     private bool _showResolved;
     private bool _showUnknown = true;
+    private bool _showWallCut = true;
+    private bool _showWallSkip = true;
+    private bool _showWallManual = true;
+    private bool _hasWallClashes;
+    private string _wallGroupsSummaryText = "Не настроено";
+    private bool _hasUnassignedWallPrefixes;
     private string _progressText = "";
     private bool _progressActive;
     private string _openingSummaryText = "";
@@ -108,14 +116,20 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private string? _selectedSymbol = AutoSymbolLabel;
     private bool _symbolChoiceEnabled;
 
-    public ClashReviewViewModel(IClashReviewHost host, ClashOpeningSettings settings, ILogger logger)
+    public ClashReviewViewModel(
+        IClashReviewHost host,
+        ClashOpeningSettings settings,
+        ILogger logger,
+        ClashWallGroupSettings? wallGroupSettings = null)
     {
         _host = host;
         _logger = logger;
         _openingSettings = settings;
+        _wallGroupSettings = wallGroupSettings ?? new ClashWallGroupSettings();
         _resolveCommand = new RelayCommand(ResolveIssue, () => _resolveEnabled);
         _openingCommand = new RelayCommand(ExecuteOpening, () => _openingEnabled);
         OpenReportCommand = new RelayCommand(OpenReport);
+        OpenWallGroupsCommand = new RelayCommand(OpenWallGroups);
         FocusCommand = new RelayCommand(FocusIssue);
         ResolveCommand = _resolveCommand;
         OpeningCommand = _openingCommand;
@@ -123,8 +137,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ActiveCommand = _activeCommand;
         CommitSettingsCommand = new RelayCommand(() => TryCommitSettings());
         ApplySettingsToUi();
+        UpdateWallGroupSummary();
         host.FocusUpdated += ApplyUpdate;
         host.ListPlacementCompleted += ApplyListPlacement;
+        host.WallScanCompleted += ApplyWallScan;
         host.LinkSearchRequested += OnLinkSearchRequested;
         host.ActiveDocumentChanged += OnActiveDocumentChanged;
         UpdateActions();
@@ -147,10 +163,17 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     /// <summary>Moves the grid's selection to this clash.</summary>
     public event Action<ClashIssue>? SelectIssueRequested;
 
+    /// <summary>Asks the view to open or activate the non-modal wall groups window.</summary>
+    public event Action? WallGroupsWindowRequested;
+
+    /// <summary>Notifies the open wall groups window when scan results, clash counts, or scan state change.</summary>
+    public event Action<ClashWallScanSnapshot?, IReadOnlyDictionary<string, int>?, bool>? WallScanUpdated;
+
     /// <summary>The rows in the order the grid shows them, used to pick the next clash after a resolve.</summary>
     public Func<IEnumerable<ClashIssue>>? VisibleIssueSource { get; set; }
 
     public ICommand OpenReportCommand { get; }
+    public ICommand OpenWallGroupsCommand { get; }
     public ICommand FocusCommand { get; }
     public ICommand ResolveCommand { get; }
     public ICommand OpeningCommand { get; }
@@ -198,6 +221,16 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     public bool ShowApproved { get => _showApproved; set => SetFilter(ref _showApproved, value); }
     public bool ShowResolved { get => _showResolved; set => SetFilter(ref _showResolved, value); }
     public bool ShowUnknown { get => _showUnknown; set => SetFilter(ref _showUnknown, value); }
+    public bool ShowWallCut { get => _showWallCut; set => SetFilter(ref _showWallCut, value); }
+    public bool ShowWallSkip { get => _showWallSkip; set => SetFilter(ref _showWallSkip, value); }
+    public bool ShowWallManual { get => _showWallManual; set => SetFilter(ref _showWallManual, value); }
+    public bool HasWallClashes { get => _hasWallClashes; private set => Set(ref _hasWallClashes, value); }
+    public string WallGroupsSummaryText { get => _wallGroupsSummaryText; private set => Set(ref _wallGroupsSummaryText, value); }
+    public bool HasUnassignedWallPrefixes { get => _hasUnassignedWallPrefixes; private set => Set(ref _hasUnassignedWallPrefixes, value); }
+    internal ClashWallGroupSettings WallGroupSettings => _wallGroupSettings;
+    internal ClashWallScanSnapshot? LastWallScan => _lastWallScan;
+    internal ClashWallScanSnapshot? InitialWallScanForWindow =>
+        _projectKey is null || _host.IsReportDocumentActive ? _lastWallScan : null;
 
     public string ProgressText { get => _progressText; private set => Set(ref _progressText, value); }
     public bool ProgressActive { get => _progressActive; private set => Set(ref _progressActive, value); }
@@ -253,8 +286,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>True when the issue belongs in the list: not an inner row of a merged clash, and its status is shown.</summary>
-    public bool IsListed(ClashIssue issue) => issue is { IsInner: false } && IsStatusSelected(issue.Status);
+    /// <summary>True when the issue belongs in the list: not an inner row of a merged clash, and its status and wall group are shown.</summary>
+    public bool IsListed(ClashIssue issue) =>
+        issue is { IsInner: false } && IsStatusSelected(issue.Status) && IsWallGroupSelected(issue.WallGroup);
 
     /// <summary>Keeps the grid's selection as the window knows it; blocked rows are removed from it.</summary>
     public void SetSelection(IReadOnlyList<ClashIssue> selected, ClashIssue? current)
@@ -605,6 +639,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ReportHeadingVisible = !ReportChoiceVisible;
         ShowReportIssues(report.ProjectIssues);
         RaiseChanged(nameof(SelectedReportIndex));
+        UpdateWallGroupSummary();
+        WallScanUpdated?.Invoke(_lastWallScan, CountReportWallClashes(), _host.IsWallScanPending);
 
         string summary = $"{reportName} · проверок: {report.Tests.Count}"
             + $" · коллизий: {report.ProjectIssues.Length} из {report.ReportIssues.Length}";
@@ -651,6 +687,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ReportHeadingVisible = false;
         UpdateReportChoices();
         ProjectIssuesChanged?.Invoke();
+        UpdateWallGroupSummary();
+        WallScanUpdated?.Invoke(_lastWallScan, CountReportWallClashes(), _host.IsWallScanPending);
         UpdateIssueCount();
         UpdateActions();
     }
@@ -685,6 +723,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void ApplyListPlacement(IReadOnlyList<ClashTest> tests)
     {
+        foreach (ClashIssue issue in tests.SelectMany(test => test.Issues))
+        {
+            issue.WallGroup = _wallGroupSettings.ClassifyPrefix(issue.WallCommentPrefix);
+        }
+
         foreach (LoadedReport report in _reports)
         {
             if (!ReferenceEquals(report.Tests, tests))
@@ -697,9 +740,123 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             if (ReferenceEquals(_currentReport, report))
             {
                 _hasListPlacement = true;
+                UpdateWallGroupSummary();
+                WallScanUpdated?.Invoke(_lastWallScan, CountReportWallClashes(), _host.IsWallScanPending);
                 RefreshIssues();
             }
         }
+    }
+
+    internal void ApplyWallScan(ClashWallScanSnapshot? snapshot)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        if (snapshot is not null && (_projectKey is null || _host.IsReportDocumentActive))
+        {
+            _lastWallScan = snapshot;
+            if (_projectKey is { } key)
+            {
+                foreach (ClashIssue issue in _reports.SelectMany(report => report.Tests).SelectMany(test => test.Issues))
+                {
+                    issue.WallCommentPrefix = ClashWallScanSnapshot.FindWallPrefix(issue, key, snapshot.WallPrefixById);
+                    issue.WallGroup = _wallGroupSettings.ClassifyPrefix(issue.WallCommentPrefix);
+                }
+                RefreshIssues();
+            }
+            UpdateWallGroupSummary();
+        }
+        else if (snapshot is null)
+        {
+            UpdateWallGroupSummary();
+        }
+
+        WallScanUpdated?.Invoke(snapshot ?? InitialWallScanForWindow, CountReportWallClashes(), _host.IsWallScanPending);
+        UpdateProgress();
+    }
+
+    private void OpenWallGroups()
+    {
+        WallGroupsWindowRequested?.Invoke();
+        RequestWallScan();
+    }
+
+    internal void RequestWallScan()
+    {
+        if (!_host.HasActiveDocument)
+        {
+            SetStatus("Сначала откройте модель Revit.", ClashMessageSeverity.Warning);
+            WallScanUpdated?.Invoke(_lastWallScan, CountReportWallClashes(), false);
+            return;
+        }
+
+        bool accepted = _host.TryRaiseWallScan();
+        WallScanUpdated?.Invoke(_lastWallScan, CountReportWallClashes(), accepted);
+        UpdateProgress();
+    }
+
+    internal void ApplyWallGroupSettings(ClashWallGroupSettings updated)
+    {
+        _wallGroupSettings = updated;
+        _host.SaveWallGroupSettings(updated);
+
+        foreach (ClashIssue issue in _reports.SelectMany(report => report.Tests).SelectMany(test => test.Issues))
+        {
+            issue.WallGroup = updated.ClassifyPrefix(issue.WallCommentPrefix);
+        }
+
+        _logger.LogInformation("Wall group settings saved: cut={CutCount}, skip={SkipCount}, empty={EmptyGroup}",
+            updated.CutPrefixes.Count, updated.SkipPrefixes.Count, updated.EmptyPrefixGroup);
+        UpdateWallGroupSummary();
+        WallScanUpdated?.Invoke(_lastWallScan, CountReportWallClashes(), _host.IsWallScanPending);
+        RefreshIssues();
+    }
+
+    internal IReadOnlyDictionary<string, int>? CountReportWallClashes()
+    {
+        if (_projectIssues is null || !_host.IsReportDocumentActive)
+        {
+            return null;
+        }
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (ClashIssue issue in _projectIssues)
+        {
+            if (issue.IsInner || issue.WallCommentPrefix is not { } prefix)
+            {
+                continue;
+            }
+
+            counts[prefix] = counts.TryGetValue(prefix, out int count) ? count + 1 : 1;
+        }
+
+        return counts;
+    }
+
+    private void UpdateWallGroupSummary()
+    {
+        HasWallClashes = _projectIssues?.Any(issue => !issue.IsInner && issue.WallGroup != ClashWallGroup.None) == true;
+
+        if (_lastWallScan is { } scan)
+        {
+            ClashWallGroup[] groups = scan.Prefixes.Select(stats => _wallGroupSettings.ClassifyPrefix(stats.Prefix)).ToArray();
+            int cut = groups.Count(group => group == ClashWallGroup.Cut);
+            int skip = groups.Count(group => group == ClashWallGroup.Skip);
+            int manual = groups.Length - cut - skip;
+
+            HasUnassignedWallPrefixes = manual > 0;
+            WallGroupsSummaryText = $"Вырезать: {cut} · Пропустить: {skip} · Вручную: {manual}";
+            return;
+        }
+
+        HasUnassignedWallPrefixes = false;
+        int savedCut = _wallGroupSettings.CutPrefixes.Count;
+        int savedSkip = _wallGroupSettings.SkipPrefixes.Count;
+        WallGroupsSummaryText = savedCut == 0 && savedSkip == 0
+            ? "Не настроено"
+            : $"Вырезать: {savedCut} · Пропустить: {savedSkip}";
     }
 
     private void ShowReportIssues(ClashIssue[] projectIssues)
@@ -753,7 +910,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             {
                 open++;
             }
-            if (IsStatusSelected(status))
+            if (IsListed(issue))
             {
                 listed++;
             }
@@ -773,6 +930,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ClashStatus.Approved => ShowApproved,
         ClashStatus.Resolved => ShowResolved,
         _ => ShowUnknown,
+    };
+
+    private bool IsWallGroupSelected(ClashWallGroup group) => group switch
+    {
+        ClashWallGroup.Cut => ShowWallCut,
+        ClashWallGroup.Skip => ShowWallSkip,
+        ClashWallGroup.Manual => ShowWallManual,
+        _ => true,
     };
 
     private void ApplyMissingLinks(ClashElement[] missingLinks, bool replace)
@@ -1331,6 +1496,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             _selectionPreviews.Clear();
         }
         RestoreViewIfPending();
+        WallScanUpdated?.Invoke(InitialWallScanForWindow, CountReportWallClashes(), _host.IsWallScanPending);
         UpdateActions();
     }
 
@@ -1480,6 +1646,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             ClashPaneResolve => "Проверка коллизии…",
             _ when _host.IsRequestQueued => "Выполнение операции Revit…",
             _ when _currentReport is not null && _host.IsGroupingPending => "Группировка коллизий…",
+            _ when _host.IsWallScanPending => "Сканирование базовых стен…",
             _ => null,
         };
     }

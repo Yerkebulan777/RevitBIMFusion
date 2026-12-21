@@ -43,6 +43,7 @@
         <Compile Include="..\ClashWorksModule\Core\ClashReportReader.cs" Link="ClashWorksModule\Core\ClashReportReader.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashReviewSession.cs" Link="ClashWorksModule\Core\ClashReviewSession.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashSectionBoxMath.cs" Link="ClashWorksModule\Core\ClashSectionBoxMath.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashWallGroups.cs" Link="ClashWorksModule\Core\ClashWallGroups.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileSystem\FileCleaner.cs" />
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\Helpers\StringHelper.cs" />
         <Compile Include="..\CommonUtils\Logging\AppLogger.cs" Link="CommonUtils\Logging\AppLogger.cs" />
@@ -57,6 +58,7 @@
     <!-- The clash review panel's rules, tested through IClashReviewHost without Revit or WPF. -->
     <ItemGroup>
         <Compile Include="..\ClashWorksModule\Ui\ClashReviewViewModel.cs" Link="ClashWorksModule\Ui\ClashReviewViewModel.cs" />
+        <Compile Include="..\ClashWorksModule\Ui\ClashWallGroupsViewModel.cs" Link="ClashWorksModule\Ui\ClashWallGroupsViewModel.cs" />
         <Compile Include="..\ClashWorksModule\Ui\IClashReviewHost.cs" Link="ClashWorksModule\Ui\IClashReviewHost.cs" />
         <Compile Include="..\ClashWorksModule\Ui\RelayCommand.cs" Link="ClashWorksModule\Ui\RelayCommand.cs" />
     </ItemGroup>

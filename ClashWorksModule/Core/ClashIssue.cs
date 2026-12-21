@@ -78,7 +78,63 @@ internal sealed record ClashIssue(
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private static readonly PropertyChangedEventArgs _isLinkMissingChanged = new(nameof(IsLinkMissing));
+    private static readonly PropertyChangedEventArgs _wallCommentPrefixChanged = new(nameof(WallCommentPrefix));
+    private static readonly PropertyChangedEventArgs _wallGroupChanged = new(nameof(WallGroup));
+    private static readonly PropertyChangedEventArgs _wallGroupLabelChanged = new(nameof(WallGroupLabel));
+    private static readonly PropertyChangedEventArgs _wallGroupToolTipChanged = new(nameof(WallGroupToolTip));
     private bool _isLinkMissing;
+    private string? _wallCommentPrefix;
+    private ClashWallGroup _wallGroup;
+
+    /// <summary>Normalized leading-letter prefix of the local basic wall's instance comment; null when not a local basic wall.</summary>
+    public string? WallCommentPrefix
+    {
+        get => _wallCommentPrefix;
+        set
+        {
+            if (string.Equals(_wallCommentPrefix, value, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _wallCommentPrefix = value;
+            PropertyChanged?.Invoke(this, _wallCommentPrefixChanged);
+            PropertyChanged?.Invoke(this, _wallGroupToolTipChanged);
+        }
+    }
+
+    /// <summary>Assigned wall group for a clash against a local basic wall.</summary>
+    public ClashWallGroup WallGroup
+    {
+        get => _wallGroup;
+        set
+        {
+            if (_wallGroup == value)
+            {
+                return;
+            }
+
+            _wallGroup = value;
+            PropertyChanged?.Invoke(this, _wallGroupChanged);
+            PropertyChanged?.Invoke(this, _wallGroupLabelChanged);
+            PropertyChanged?.Invoke(this, _wallGroupToolTipChanged);
+        }
+    }
+
+    public string WallGroupLabel => _wallGroup switch
+    {
+        ClashWallGroup.Cut => "Вырезать",
+        ClashWallGroup.Skip => "Пропустить",
+        ClashWallGroup.Manual => "Вручную",
+        _ => "",
+    };
+
+    public string? WallGroupToolTip => _wallCommentPrefix switch
+    {
+        null => null,
+        "" => $"Базовая стена без префикса → {WallGroupLabel}",
+        var prefix => $"Префикс стены: {prefix} → {WallGroupLabel}",
+    };
 
     /// <summary>True after link resolution confirmed that a link model this clash needs could not be found or placed.</summary>
     public bool IsLinkMissing

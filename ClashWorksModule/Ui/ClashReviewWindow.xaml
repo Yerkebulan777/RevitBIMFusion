@@ -81,7 +81,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition MaxHeight="330">
+            <RowDefinition MaxHeight="360">
                 <RowDefinition.Style>
                     <Style TargetType="RowDefinition">
                         <Setter Property="Height" Value="0" />
@@ -114,14 +114,22 @@
         </Grid>
         <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="12,0,0,8" Tag="&#xE71C;" Content="Фильтр по статусу" />
 
-        <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
-            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новые" />
-            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активные" />
-            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проверенные" />
-            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Утверждённые" />
-            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Решённые" />
-            <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowUnknown}" Content="Без статуса" />
-        </WrapPanel>
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
+            <WrapPanel>
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новые" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активные" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проверенные" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Утверждённые" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Решённые" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowUnknown}" Content="Без статуса" />
+            </WrapPanel>
+            <WrapPanel Visibility="{Binding HasWallClashes, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,4" Text="Стены:" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallCut}" Content="Вырезать" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallSkip}" Content="Пропустить" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallManual}" Content="Вручную" />
+            </WrapPanel>
+        </StackPanel>
 
         <!-- Округление из PluginSurface скрывает разделители при дробной ширине столбцов. -->
         <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
@@ -190,6 +198,27 @@
                                     ElementStyle="{StaticResource NameCellText}" />
                 <DataGridTextColumn Header="Файл связи" Binding="{Binding LinkFile}" Width="5*" MinWidth="70"
                                     ElementStyle="{StaticResource NameCellText}" />
+                <DataGridTextColumn Header="Стена" Binding="{Binding WallGroupLabel}" SortMemberPath="WallGroupLabel"
+                                    Width="3*" MinWidth="68">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource CenteredCellText}">
+                            <Setter Property="ToolTip" Value="{Binding WallGroupToolTip}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Cut}">
+                                    <Setter Property="Foreground" Value="#1E6F3D" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Skip}">
+                                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Manual}">
+                                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
             </DataGrid.Columns>
         </DataGrid>
 
@@ -255,6 +284,7 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
                                        Text="Локальная конструкция" />
@@ -268,6 +298,24 @@
                                       ItemsSource="{Binding SymbolChoices}" SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
                                       IsEnabled="{Binding SymbolChoiceEnabled}"
                                       ToolTip="Тип задания («Авто» — по разделу модели)" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
+                                       Text="Группы стен" />
+                            <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,6">
+                                <Button DockPanel.Dock="Right" MinWidth="80" MinHeight="24" Height="26" Padding="8,0"
+                                        Command="{Binding OpenWallGroupsCommand}" Content="Настроить…" />
+                                <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"
+                                           Text="{Binding WallGroupsSummaryText}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasUnassignedWallPrefixes}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DockPanel>
                         </Grid>
 
                         <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Зазоры, мм" />
