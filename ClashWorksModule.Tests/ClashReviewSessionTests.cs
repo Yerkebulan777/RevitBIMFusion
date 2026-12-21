@@ -27,13 +27,13 @@ public sealed class ClashReviewSessionTests
         ClashIssue first = CreateIssue("Clash 1");
         ClashIssue second = CreateIssue("Clash 2");
         Focus(first, Original);
-        Assert.True(_session.CanResolve(Project, Preview, first));
+        Assert.True(_session.CanResolve(Project, first));
 
         Focus(second, Preview, zoomed: false);
 
-        Assert.False(_session.CanResolve(Project, Preview, first));
-        Assert.False(_session.CanResolve(Project, Preview, second));
-        Assert.False(_session.TryResolve(Project, Preview, first, () => throw new InvalidOperationException("Unexpected write")));
+        Assert.False(_session.CanResolve(Project, first));
+        Assert.False(_session.CanResolve(Project, second));
+        Assert.False(_session.TryResolve(Project, first, () => throw new InvalidOperationException("Unexpected write")));
     }
 
     [Fact]
@@ -42,13 +42,13 @@ public sealed class ClashReviewSessionTests
         ClashIssue issue = CreateIssue("Clash 1");
         Focus(issue, Original, selection: ["wall"]);
         Focus(issue, Preview);
-        Assert.True(_session.CanResolve(Project, Preview, issue));
+        Assert.True(_session.CanResolve(Project, issue));
 
         _session.InvalidateFocus(Project);
 
-        Assert.False(_session.CanResolve(Project, Preview, issue));
+        Assert.False(_session.CanResolve(Project, issue));
         Assert.Equal(ClashFocusMode.LocalElement, Focus(issue, Preview));
-        Assert.True(_session.TryResolve(Project, Preview, issue, () => true));
+        Assert.True(_session.TryResolve(Project, issue, () => true));
         Assert.True(_session.TryRestore(Project, Preview, (_, original) =>
         {
             Assert.NotNull(original);
@@ -58,35 +58,38 @@ public sealed class ClashReviewSessionTests
     }
 
     [Fact]
-    public void ResolutionRequiresTheActiveReviewViewAndAWritableRow()
+    public void ResolutionRequiresAZoomedWritableRowWhateverViewIsActive()
     {
         ClashIssue issue = CreateIssue("Clash 1");
+        Assert.False(_session.TryResolve(Project, issue, () => throw new InvalidOperationException("Unexpected write")));
+
+        // The session is not told which view is active: leaving the review view cannot revoke the zoom.
         Focus(issue, Original);
-        Assert.False(_session.TryResolve(Project, Original, issue, () => throw new InvalidOperationException("Unexpected write")));
-        Assert.False(_session.CanResolve("other project", Preview, issue));
+        Assert.True(_session.CanResolve(Project, issue));
+        Assert.True(_session.WasZoomed(Project, issue));
+        Assert.False(_session.CanResolve("other project", issue));
 
         ClashIssue readOnly = issue with { RowFingerprint = null };
         Focus(readOnly, Preview);
-        Assert.False(_session.TryResolve(Project, Preview, readOnly, () => throw new InvalidOperationException("Unexpected write")));
+        Assert.False(_session.TryResolve(Project, readOnly, () => throw new InvalidOperationException("Unexpected write")));
     }
 
     [Fact]
     public void WhyNotResolvableNamesTheFirstBlockedCondition()
     {
         ClashIssue issue = CreateIssue("Clash 1");
-        Assert.Equal("the clash was not zoomed to", _session.WhyNotResolvable(Project, Preview, issue));
+        Assert.Equal("the clash was not zoomed to", _session.WhyNotResolvable(Project, issue));
 
         Focus(issue, Original);
-        Assert.Equal("the review view is not active", _session.WhyNotResolvable(Project, Original, issue));
-        Assert.Null(_session.WhyNotResolvable(Project, Preview, issue));
-        Assert.Equal("already resolved", _session.WhyNotResolvable(Project, Preview, issue with { ReportStatus = ClashStatus.Resolved }));
-        Assert.Equal("the report row has no status cell of its own", _session.WhyNotResolvable(Project, Preview, issue with { RowFingerprint = null }));
+        Assert.Null(_session.WhyNotResolvable(Project, issue));
+        Assert.Equal("already resolved", _session.WhyNotResolvable(Project, issue with { ReportStatus = ClashStatus.Resolved }));
+        Assert.Equal("the report row has no status cell of its own", _session.WhyNotResolvable(Project, issue with { RowFingerprint = null }));
 
         // The failed zoom leaves no row shown: the earlier one is invalidated with it.
         ClashIssue failed = CreateIssue("Clash 2");
         Focus(failed, Preview, zoomed: false);
-        Assert.Equal("the zoom to the clash failed", _session.WhyNotResolvable(Project, Preview, issue));
-        Assert.Equal("the clash was not zoomed to", _session.WhyNotResolvable(Project, Preview, failed));
+        Assert.Equal("the zoom to the clash failed", _session.WhyNotResolvable(Project, issue));
+        Assert.Equal("the clash was not zoomed to", _session.WhyNotResolvable(Project, failed));
     }
 
     [Fact]
@@ -96,12 +99,12 @@ public sealed class ClashReviewSessionTests
         Focus(issue, Original, selection: ["wall", "duct"]);
         Focus(issue, Preview, selection: ["wall"]);
 
-        Assert.False(_session.TryResolve(Project, Preview, issue, () => false));
+        Assert.False(_session.TryResolve(Project, issue, () => false));
         Assert.Equal(ClashStatus.Active, issue.Status);
         Assert.False(_session.HasPendingRestore(Project));
-        Assert.True(_session.CanResolve(Project, Preview, issue));
+        Assert.True(_session.CanResolve(Project, issue));
 
-        Assert.True(_session.TryResolve(Project, Preview, issue, () =>
+        Assert.True(_session.TryResolve(Project, issue, () =>
         {
             Assert.Equal(ClashStatus.Active, issue.Status);
             Assert.False(_session.HasPendingRestore(Project));
@@ -125,15 +128,24 @@ public sealed class ClashReviewSessionTests
     }
 
     [Fact]
-    public void RestoreCanBeRetriedAndKeepsTheCurrentViewWhenReviewIsInactive()
+    public void AFailedRestoreIsNotRetried()
     {
         ClashIssue issue = CreateIssue("Clash 1");
         Focus(issue, Original);
-        Assert.True(_session.TryResolve(Project, Preview, issue, () => true));
+        Assert.True(_session.TryResolve(Project, issue, () => true));
 
         Assert.Throws<InvalidOperationException>(() =>
             _session.TryRestore(Project, Preview, (_, _) => throw new InvalidOperationException("View is busy")));
-        Assert.True(_session.HasPendingRestore(Project));
+        // A restore queued for ever would run before every later request and fail each of them.
+        Assert.False(_session.HasPendingRestore(Project));
+    }
+
+    [Fact]
+    public void RestoreKeepsTheCurrentViewWhenReviewIsInactive()
+    {
+        ClashIssue issue = CreateIssue("Clash 1");
+        Focus(issue, Original);
+        Assert.True(_session.TryResolve(Project, issue, () => true));
 
         Assert.True(_session.TryRestore(Project, "another view", (view, original) =>
         {

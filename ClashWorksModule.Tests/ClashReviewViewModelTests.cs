@@ -27,6 +27,8 @@ internal sealed class FakeHost : IClashReviewHost
     public List<ClashOpeningSettings> Saved { get; } = [];
 
     public bool CanResolve(ClashIssue issue) => CanResolveResult;
+    public bool WasZoomedResult { get; set; }
+    public bool WasZoomed(ClashIssue issue) => WasZoomedResult;
     public List<string>? PickFilesResult { get; set; }
     public IReadOnlyList<string>? PickReportFiles() => PickFilesResult;
     public void BeginImport() { }
@@ -721,6 +723,82 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal(ClashStatus.New, issue.Status);
         Assert.Equal("Сделать активной", vm.ActiveButtonText);
         Assert.Contains(host.RaisedRequests, raised => raised.Request is ClashPanePreview);
+    }
+
+    [Fact]
+    public async Task ZoomedResolvedClashCanBeMadeActiveAgain()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "report.html", @"C:\Model.rvt");
+        File.WriteAllText(report, File.ReadAllText(report).Replace("<td>Active</td>", "<td>Resolved</td>"));
+        var (vm, host) = await ImportReportsAsync(report);
+        ClashIssue issue = Assert.Single(vm.ProjectIssues);
+        vm.SetSelection([issue], issue);
+        Assert.False(vm.ActiveCommand.CanExecute(null));
+
+        host.WasZoomedResult = true;
+        vm.SetSelection([issue], issue);
+        Assert.Equal("Сделать активной", vm.ActiveButtonText);
+        vm.ActiveCommand.Execute(null);
+        await vm.PendingResolution;
+
+        Assert.Contains("<td>Active</td>", File.ReadAllText(report));
+        Assert.Equal(ClashStatus.Active, issue.Status);
+    }
+
+    [Fact]
+    public async Task ForgottenZoomDoesNotReopenAResolvedClash()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "report.html", @"C:\Model.rvt");
+        File.WriteAllText(report, File.ReadAllText(report).Replace("<td>Active</td>", "<td>Resolved</td>"));
+        var (vm, host) = await ImportReportsAsync(report);
+        ClashIssue issue = Assert.Single(vm.ProjectIssues);
+        host.WasZoomedResult = true;
+        vm.SetSelection([issue], issue);
+        Assert.True(vm.ActiveCommand.CanExecute(null));
+
+        // The session forgets the zoom without telling the window, so the button is still lit.
+        host.WasZoomedResult = false;
+        vm.ActiveCommand.Execute(null);
+        await vm.PendingResolution;
+
+        Assert.Contains("<td>Resolved</td>", File.ReadAllText(report));
+        Assert.False(vm.ActiveCommand.CanExecute(null));
+    }
+
+    // The insulation row is listed and hides the duct row. A row resolved on its own stays resolved;
+    // only a clash resolved as a whole is reopened, both rows together.
+    [Theory]
+    [InlineData("Resolved", "Resolved", "Active", "Active")]
+    [InlineData("Resolved", "New", "Resolved", "Active")]
+    [InlineData("Resolved", "Active", "Resolved", "New")]
+    public async Task ActiveButtonWritesMergedRows(string outer, string inner, string outerAfter, string innerAfter)
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = Path.Combine(temp.Create(), "merged.html");
+        static string Row(string name, string status, int service) =>
+            $"<tr><td>{name}</td><td>{status}</td>"
+            + @"<td class=""item1Content"">Element ID: 10</td><td class=""item1Content"">C:\Model.rvt</td>"
+            + $@"<td class=""item2Content"">Element ID: {service}</td><td class=""item2Content"">C:\Model.rvt</td></tr>";
+        File.WriteAllText(report,
+            "<table class=\"mainTable\"><tr class=\"headerRow\"><td>Clash Name</td><td>Status</td>"
+            + "<td class=\"item1Header\">Item ID</td><td class=\"item1Header\">Path</td>"
+            + "<td class=\"item2Header\">Item ID</td><td class=\"item2Header\">Path</td></tr>"
+            + Row("Duct", inner, 20) + Row("Insulation", outer, 21) + "</table>");
+        var (vm, host) = await ImportReportsAsync(report);
+        ClashIssue.MergeLayers(vm.ProjectIssues, item => item.Id == 21 ? (20L, ClashLayer.Insulation) : null);
+        ClashIssue listed = Assert.Single(vm.ProjectIssues, issue => !issue.IsInner);
+        host.WasZoomedResult = true;
+        vm.SetSelection([listed], listed);
+
+        vm.ActiveCommand.Execute(null);
+        await vm.PendingResolution;
+
+        Dictionary<string, ClashStatus> saved = Assert.Single(ClashReportReader.Read(report)).Issues
+            .ToDictionary(issue => issue.Name, issue => issue.Status);
+        Assert.Equal(Enum.Parse<ClashStatus>(outerAfter), saved["Insulation"]);
+        Assert.Equal(Enum.Parse<ClashStatus>(innerAfter), saved["Duct"]);
     }
 
     [Fact]

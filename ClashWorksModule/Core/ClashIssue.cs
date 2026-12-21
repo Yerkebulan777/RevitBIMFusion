@@ -108,7 +108,8 @@ internal sealed record ClashIssue(
         set => MarkedStatus = value ? ClashStatus.Resolved : null;
     }
 
-    private ClashStatus OwnStatus => MarkedStatus ?? ReportStatus;
+    /// <summary>The status of this row alone; <see cref="Status"/> also counts the hidden layers under it.</summary>
+    public ClashStatus OwnStatus => MarkedStatus ?? ReportStatus;
 
     /// <summary>An active, reviewed or approved clash, hidden layers included, gets neither an opening nor a task.</summary>
     public bool BlocksPlacement => Status is ClashStatus.Active or ClashStatus.Reviewed or ClashStatus.Approved

@@ -49,11 +49,13 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         }
     }
 
-    public bool CanResolve(TProject project, TViewId activeView, ClashIssue issue) =>
-        WhyNotResolvable(project, activeView, issue) is null;
+    public bool CanResolve(TProject project, ClashIssue issue) => WhyNotResolvable(project, issue) is null;
 
-    /// <summary>Why the clash cannot be marked resolved on this view now; null when it can. The reason goes to the log.</summary>
-    public string? WhyNotResolvable(TProject project, TViewId activeView, ClashIssue issue)
+    /// <summary>True while the clash is the last one successfully zoomed to; switching views afterwards keeps it true.</summary>
+    public bool WasZoomed(TProject project, ClashIssue issue) => WhyNotZoomed(project, issue) is null;
+
+    /// <summary>Why the clash cannot be marked resolved now; null when it can. The reason goes to the log.</summary>
+    public string? WhyNotResolvable(TProject project, ClashIssue issue)
     {
         if (!issue.HasStatusCell)
         {
@@ -63,20 +65,21 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         {
             return "already resolved";
         }
+        return WhyNotZoomed(project, issue);
+    }
+
+    private string? WhyNotZoomed(TProject project, ClashIssue issue)
+    {
         if (!_previews.TryGetValue(project, out Preview? preview) || !ReferenceEquals(preview.LastIssue, issue))
         {
             return "the clash was not zoomed to";
         }
-        if (!preview.ZoomSucceeded)
-        {
-            return "the zoom to the clash failed";
-        }
-        return IsActive(preview, activeView) ? null : "the review view is not active";
+        return preview.ZoomSucceeded ? null : "the zoom to the clash failed";
     }
 
-    public bool TryResolve(TProject project, TViewId activeView, ClashIssue issue, Func<bool> save)
+    public bool TryResolve(TProject project, ClashIssue issue, Func<bool> save)
     {
-        if (!CanResolve(project, activeView, issue) || !save())
+        if (!CanResolve(project, issue) || !save())
         {
             return false;
         }
@@ -96,8 +99,9 @@ internal sealed class ClashReviewSession<TProject, TViewId>
             return false;
         }
 
-        restore(preview.ViewId, IsActive(preview, activeView) ? preview.Original : null);
+        // One attempt: a restore left pending after it threw would run before every later request and fail each of them.
         _ = _previews.Remove(project);
+        restore(preview.ViewId, IsActive(preview, activeView) ? preview.Original : null);
         return true;
     }
 

@@ -106,14 +106,14 @@ internal static class ClashReportReader
             _ => throw new ArgumentOutOfRangeException(nameof(value), value, null),
         };
 
-        var matches = new Dictionary<(string Test, string Group, string? Fingerprint), (string Name, List<HtmlNode?> Cells)>();
+        var matches = new Dictionary<(string Test, string Group, string? Fingerprint), (ClashIssue Issue, List<HtmlNode?> Cells)>();
         foreach ((ClashTest test, ClashIssue issue) in rows)
         {
             if (issue.RowFingerprint is null)
             {
                 throw new InvalidDataException($"Clash {issue.Name} has no writable status cell.");
             }
-            matches[(test.Name, issue.Group, issue.RowFingerprint)] = (issue.Name, []);
+            matches[(test.Name, issue.Group, issue.RowFingerprint)] = (issue, []);
         }
 
         // Held from read to replace so two reviewers on a shared report cannot drop each other's marks.
@@ -134,18 +134,20 @@ internal static class ClashReportReader
         });
 
         var changes = new List<(HtmlNode Cell, string Content)>();
-        foreach ((string name, List<HtmlNode?> cells) in matches.Values)
+        foreach ((ClashIssue issue, List<HtmlNode?> cells) in matches.Values)
         {
             if (cells.Count != 1 || cells[0] is not { } cell)
             {
-                throw new InvalidDataException($"Clash {name} matches {cells.Count} rows with a status cell in {path}.");
+                throw new InvalidDataException($"Clash {issue.Name} matches {cells.Count} rows with a status cell in {path}.");
             }
 
             string current = ReadText(cell);
-            // Another reviewer may have decided the clash since the import.
-            if (value != ClashStatus.Resolved && ReadStatus(current) is ClashStatus.Reviewed or ClashStatus.Approved or ClashStatus.Resolved)
+            // Another reviewer may have decided the clash since the import; reopening one the window knows as resolved is intended.
+            ClashStatus found = ReadStatus(current);
+            bool reopening = value == ClashStatus.Active && found == ClashStatus.Resolved && issue.Status == ClashStatus.Resolved;
+            if (value != ClashStatus.Resolved && !reopening && found is ClashStatus.Reviewed or ClashStatus.Approved or ClashStatus.Resolved)
             {
-                throw new InvalidDataException($"Clash {name} is already {current} in {path}.");
+                throw new InvalidDataException($"Clash {issue.Name} is already {current} in {path}.");
             }
 
             // shortcut: the language is taken from the current status text; an empty cell gets the English status.

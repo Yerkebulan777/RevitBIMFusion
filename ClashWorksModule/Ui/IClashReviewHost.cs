@@ -97,6 +97,7 @@ internal interface IClashReviewHost
     /// <summary>The queued view request, or null.</summary>
     public ClashPaneRequest? QueuedRequest { get; }
     public bool CanResolve(ClashIssue issue);
+    public bool WasZoomed(ClashIssue issue);
 
     public IReadOnlyList<string>? PickReportFiles();
     public void BeginImport();

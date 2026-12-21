@@ -122,11 +122,12 @@ internal sealed class ClashFocusHandler(
 
     public bool HasPendingRestore(Document document) => _review.HasPendingRestore(document);
 
-    public bool CanResolve(Document document, ClashIssue issue) =>
-        document.IsValidObject && document.ActiveView is { } view && _review.CanResolve(document, view.Id, issue);
+    public bool CanResolve(Document document, ClashIssue issue) => document.IsValidObject && _review.CanResolve(document, issue);
+
+    public bool WasZoomed(Document document, ClashIssue issue) => document.IsValidObject && _review.WasZoomed(document, issue);
 
     public bool TryResolve(Document document, ClashIssue issue, Func<bool> save) =>
-        document.IsValidObject && document.ActiveView is { } view && _review.TryResolve(document, view.Id, issue, save);
+        document.IsValidObject && _review.TryResolve(document, issue, save);
 
     public void ClearClosedDocuments()
     {
@@ -206,6 +207,11 @@ internal sealed class ClashFocusHandler(
                 else if (request is ClashResolveRequest resolveRequest)
                 {
                     pendingUpdate = CheckResolution(resolveRequest);
+                }
+                else if (request is ClashRestoreViewRequest)
+                {
+                    // The restore above forgot the zoom; closing only the review tab raises no event the window hears.
+                    pendingUpdate = new ClashHandlerUpdate(null, null, false);
                 }
                 else if (request is ClashLoadLinksRequest links)
                 {
@@ -527,7 +533,7 @@ internal sealed class ClashFocusHandler(
 
         ClashOpeningPreview? latestPreview = null;
         ClashMessageSeverity focusSeverity = ClashMessageSeverity.Info;
-        string statusMessage = _review.Show<PreparedPreview>(document, uiDocument.ActiveView.Id, issue,
+        string statusMessage = _review.Show<PreparedPreview>(document, uiDocument.ActiveGraphicalView.Id, issue,
             () => uiDocument.Selection.GetElementIds().ToArray(), Prepare, Show);
         // A link this zoom brought in was not there when the list was merged.
         return new ClashHandlerUpdate(statusMessage, latestPreview, true) { RegroupList = autoLoaded > 0 || addedLinkPath is not null || recheckedLoaded, Severity = focusSeverity };
@@ -539,7 +545,7 @@ internal sealed class ClashFocusHandler(
                 // Looked up by name every time: a remembered id outlives an undo and follows a view the user renamed.
                 (View3D target, string? viewOrigin) = ClashReviewView.GetOrCreate(document);
                 // Start the review from the top/front/right corner; keep manual rotations while reviewing the open view.
-                if (uiDocument.ActiveView.Id != target.Id || !document.Equals(_lastFocusedDocument) || _lastFocusedViewId != target.Id)
+                if (uiDocument.ActiveGraphicalView.Id != target.Id || !document.Equals(_lastFocusedDocument) || _lastFocusedViewId != target.Id)
                 {
                     if (target.IsLocked)
                     {
@@ -596,7 +602,7 @@ internal sealed class ClashFocusHandler(
 
         (bool Zoomed, string Message) Show(PreparedPreview preview)
         {
-            bool firstOpening = uiDocument.ActiveView.Id != preview.View.Id
+            bool firstOpening = uiDocument.ActiveGraphicalView.Id != preview.View.Id
                 || !document.Equals(_lastFocusedDocument) || _lastFocusedViewId != preview.View.Id;
             ClashVisibilityResult visibility = preview.Visibility;
             latestPreview = preview.OpeningPreview;
@@ -806,7 +812,7 @@ internal sealed class ClashFocusHandler(
             {
                 _logger.LogWarning(
                     "Clash {Clash}: the task or opening is already in place, but the clash cannot be marked resolved: {Reason}",
-                    singleIssue.Name, _review.WhyNotResolvable(document, document.ActiveView?.Id ?? ElementId.InvalidElementId, singleIssue));
+                    singleIssue.Name, _review.WhyNotResolvable(document, singleIssue));
             }
         }
         ClashMessageSeverity severity = result.Succeeded ? ClashMessageSeverity.Info : ClashMessageSeverity.Warning;
@@ -1273,7 +1279,7 @@ internal sealed class ClashFocusHandler(
     private void RestoreView(UIDocument uiDocument)
     {
         Document document = uiDocument.Document;
-        if (_review.TryRestore(document, uiDocument.ActiveView.Id, Restore))
+        if (_review.TryRestore(document, uiDocument.ActiveGraphicalView.Id, Restore))
         {
             uiDocument.RefreshActiveView();
         }

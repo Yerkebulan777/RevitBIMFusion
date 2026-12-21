@@ -64,6 +64,9 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     public bool CanResolve(ClashIssue issue) =>
         IsReportDocumentActive && _reportDocument is { } report && _focusHandler.CanResolve(report, issue);
 
+    public bool WasZoomed(ClashIssue issue) =>
+        IsReportDocumentActive && _reportDocument is { } report && _focusHandler.WasZoomed(report, issue);
+
     public IReadOnlyList<string>? PickReportFiles()
     {
         var dialog = new OpenFileDialog { Filter = "Отчёт Navisworks (*.html;*.htm)|*.html;*.htm", Multiselect = true };

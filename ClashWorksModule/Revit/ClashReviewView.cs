@@ -72,7 +72,7 @@ internal static class ClashReviewView
 
     public static void CloseWindow(UIDocument uiDocument, ElementId viewId)
     {
-        if (uiDocument.ActiveView.Id == viewId)
+        if (uiDocument.ActiveGraphicalView.Id == viewId)
         {
             return;
         }

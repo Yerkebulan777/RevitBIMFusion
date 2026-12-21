@@ -318,6 +318,23 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
+    public void WriteStatusReopensARowThatWasResolvedAtImport()
+    {
+        string path = Path.Combine(_directory, "reopen.html");
+        File.WriteAllText(path, """
+            <table class="mainTable"><tr class="headerRow"><td>Clash Name</td><td>Статус</td><td>Item ID</td></tr>
+            <tr><td>Clash 1</td><td>Исправлено</td><td>Element ID: 1</td></tr></table>
+            """, Encoding.UTF8);
+        ClashTest test = Assert.Single(ClashReportReader.Read(path));
+        (ClashTest, ClashIssue)[] rows = [(test, test.Issues[0])];
+
+        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.WriteStatus(path, rows, ClashStatus.New));
+        ClashReportReader.WriteStatus(path, rows, ClashStatus.Active);
+
+        Assert.Contains("<td>Активн.</td>", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void MarkResolvedRefusesARowThatMovedSinceImport()
     {
         string path = Path.Combine(_directory, "moved.html");

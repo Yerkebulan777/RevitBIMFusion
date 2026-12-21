@@ -846,7 +846,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         bool editableDocument = _host.IsReportDocumentEditable;
         _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue) && !_resolving;
         _activeEnabled = _reportPath is not null && !_resolving && selected.Length > 0 && selected.All(issue =>
-            issue.HasStatusCell && !issue.HasReviewDecision && issue.Status != ClashStatus.Resolved);
+            issue.HasStatusCell && !issue.HasReviewDecision
+            // A resolved clash goes back to work only after its zoom has shown it.
+            && (issue.Status != ClashStatus.Resolved || _host.WasZoomed(issue)));
         ActiveButtonText = AllActive(selected) ? UnmarkActiveText : MarkActiveText;
         UpdateOpeningPanel(singleIssue, editableDocument);
         _activeCommand.RaiseCanExecuteChanged();
@@ -942,13 +944,22 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             return;
         }
+        // The button can be stale: the zoom that allows a reopen may have been forgotten since it was lit.
+        if (selected.Any(issue => issue.Status == ClashStatus.Resolved && !_host.WasZoomed(issue)))
+        {
+            UpdateActions();
+            return;
+        }
 
         ClashStatus status = AllActive(selected) ? ClashStatus.New : ClashStatus.Active;
         (ClashTest Test, ClashIssue Row)[] rows = selected
-            // Unmarking touches only active layers, marking leaves resolved layers resolved.
+            // Unmarking touches only active rows. Marking leaves resolved rows resolved, unless the whole clash is reopened.
+            // The outer row follows the same rule by its own status: its Status is borrowed from the layers under it.
             .SelectMany(issue => issue.Inner
-                .Where(row => status == ClashStatus.New ? row.Status == ClashStatus.Active : row.Status != ClashStatus.Resolved)
-                .Concat(new[] { issue }))
+                .Concat(new[] { issue })
+                .Where(row => status == ClashStatus.New
+                    ? row.OwnStatus == ClashStatus.Active
+                    : issue.Status == ClashStatus.Resolved || row.OwnStatus != ClashStatus.Resolved))
             .SelectMany(row => _reportTests
                 .Where(test => test.Issues.Any(candidate => ReferenceEquals(candidate, row)))
                 .Take(1)
