@@ -81,8 +81,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private string _statusText = IdleStatus;
     private ClashMessageSeverity _statusSeverity;
-    private string _reportHeading = "";
-    private bool _reportHeadingVisible;
     private string[] _reportFileChoices = [];
     private string _issueCountText = "";
     private bool _showNew = true;
@@ -188,14 +186,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     public string StatusText { get => _statusText; private set => Set(ref _statusText, value); }
     public ClashMessageSeverity StatusSeverity { get => _statusSeverity; private set => Set(ref _statusSeverity, value); }
-    public string ReportHeading { get => _reportHeading; private set => Set(ref _reportHeading, value); }
-    public bool ReportHeadingVisible { get => _reportHeadingVisible; private set => Set(ref _reportHeadingVisible, value); }
 
     /// <summary>File names of the loaded reports, in the order the choice list shows them.</summary>
     public string[] ReportFileChoices { get => _reportFileChoices; private set => Set(ref _reportFileChoices, value); }
 
-    /// <summary>The choice list is needed only while more than one report file is loaded.</summary>
-    public bool ReportChoiceVisible => _reports.Count > 1;
     public string ReportButtonText => _reports.Count == 0 ? "Открыть отчёт Navisworks…" : "Выгрузить текущий отчёт";
 
     public int SelectedReportIndex
@@ -637,8 +631,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _selected = [];
         _current = null;
         string reportName = Path.GetFileName(report.Path);
-        ReportHeading = report.Tests.Count == 1 ? report.Tests[0].Name : reportName;
-        ReportHeadingVisible = !ReportChoiceVisible;
         ShowReportIssues(report.ProjectIssues);
         RaiseChanged(nameof(SelectedReportIndex));
         UpdateWallGroupSummary();
@@ -685,8 +677,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _selectionPreviews.Clear();
         _selected = [];
         _current = null;
-        ReportHeading = "";
-        ReportHeadingVisible = false;
         UpdateReportChoices();
         ProjectIssuesChanged?.Invoke();
         UpdateWallGroupSummary();
@@ -703,10 +693,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             int previousCount = ReportFileChoices.Length;
             ReportFileChoices = _reports.Select(report => Path.GetFileName(report.Path)).ToArray();
-            if ((previousCount > 1) != ReportChoiceVisible)
-            {
-                RaiseChanged(nameof(ReportChoiceVisible));
-            }
             if ((previousCount == 0) != (_reports.Count == 0))
             {
                 RaiseChanged(nameof(ReportButtonText));

@@ -96,22 +96,16 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Height="34" Margin="0,0,0,8">
-            <ComboBox VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
-                      ItemsSource="{Binding ReportFileChoices}"
-                      SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
-                      Visibility="{Binding ReportChoiceVisible, Converter={StaticResource BoolToVisibility}}"
-                      ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Файлы отчётов">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <TextBlock Style="{StaticResource Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                       Text="{Binding ReportHeading}" ToolTip="{Binding ReportHeading}"
-                       Visibility="{Binding ReportHeadingVisible, Converter={StaticResource BoolToVisibility}}" />
-        </Grid>
+        <ComboBox Height="34" Margin="0,0,0,8" VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
+                  ItemsSource="{Binding ReportFileChoices}"
+                  SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
+                  ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Файлы отчётов">
+            <ComboBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
+                </DataTemplate>
+            </ComboBox.ItemTemplate>
+        </ComboBox>
         <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="12,0,0,8" Tag="&#xE71C;" Content="Фильтр по статусу" />
 
         <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">

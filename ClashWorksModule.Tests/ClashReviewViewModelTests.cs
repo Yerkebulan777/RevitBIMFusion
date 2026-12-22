@@ -513,8 +513,6 @@ public sealed class ClashReviewViewModelTests
         Assert.True(File.Exists(second));
 
         vm.OpenReportCommand.Execute(null);
-        Assert.False(vm.ReportChoiceVisible);
-        Assert.True(vm.ReportHeadingVisible);
         Assert.Equal("First", Assert.Single(vm.ProjectIssues).Name);
         Assert.Equal("Выгрузить текущий отчёт", vm.ReportButtonText);
 
@@ -522,7 +520,6 @@ public sealed class ClashReviewViewModelTests
         Assert.Empty(vm.ProjectIssues);
         Assert.Empty(vm.ReportFileChoices);
         Assert.Equal(-1, vm.SelectedReportIndex);
-        Assert.False(vm.ReportHeadingVisible);
         Assert.Empty(vm.IssueCountText);
         Assert.Equal(initialStatus, vm.StatusText);
         Assert.Equal(initialButton, captions[^1]);
@@ -542,11 +539,8 @@ public sealed class ClashReviewViewModelTests
             var (vm, _) = await ImportReportsAsync(first, second);
 
             Assert.Equal(new[] { "first.html", "second.html" }, vm.ReportFileChoices);
-            Assert.True(vm.ReportChoiceVisible);
-            Assert.False(vm.ReportHeadingVisible);
             Assert.Equal(0, vm.SelectedReportIndex);
             Assert.Equal("First clash", Assert.Single(vm.ProjectIssues).Name);
-            Assert.Equal("first", vm.ReportHeading);
             Assert.StartsWith("Отчётов: 2", vm.StatusText);
         }
         finally
@@ -568,7 +562,6 @@ public sealed class ClashReviewViewModelTests
             vm.SelectedReportIndex = 1;
 
             Assert.Equal(1, vm.SelectedReportIndex);
-            Assert.False(vm.ReportHeadingVisible);
             Assert.Equal("Second clash", Assert.Single(vm.ProjectIssues).Name);
             Assert.Contains("second.html", vm.StatusText);
 
@@ -593,8 +586,7 @@ public sealed class ClashReviewViewModelTests
             var (vm, _) = await ImportReportsAsync(kept, foreign);
 
             Assert.Equal(new[] { "kept.html" }, vm.ReportFileChoices);
-            Assert.True(vm.ReportHeadingVisible);
-            Assert.False(vm.ReportChoiceVisible);
+            Assert.Equal(0, vm.SelectedReportIndex);
             Assert.Equal("Kept clash", Assert.Single(vm.ProjectIssues).Name);
             Assert.Contains("foreign.html", vm.StatusText);
         }
@@ -614,8 +606,6 @@ public sealed class ClashReviewViewModelTests
             var (vm, host) = await ImportReportsAsync(foreign);
 
             Assert.Empty(vm.ReportFileChoices);
-            Assert.False(vm.ReportChoiceVisible);
-            Assert.False(vm.ReportHeadingVisible);
             Assert.Empty(vm.ProjectIssues);
             Assert.StartsWith("Нет коллизий модели", vm.StatusText);
             Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
