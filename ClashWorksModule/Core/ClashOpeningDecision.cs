@@ -116,7 +116,8 @@ internal static class ClashOpeningDecision
     /// <summary>The action, the box the clash has to end up with, and the box that is asked for or cut.</summary>
     public readonly record struct Resolution(ClashOpeningActionKind Action, Box3D EffectiveRequired, Box3D Sized);
 
-    public sealed record Candidate<T>(T Element, Box3D? Box, bool TaggedForClash = false, bool HasOtherPairs = false);
+    /// <summary><c>Absorbable</c> is false for what ClashWorks did not make: it is never merged with, taken in or deleted.</summary>
+    public sealed record Candidate<T>(T Element, Box3D? Box, bool TaggedForClash = false, bool HasOtherPairs = false, bool Absorbable = true);
 
     public readonly record struct Requirements(
         Box3D Required,
@@ -135,7 +136,9 @@ internal static class ClashOpeningDecision
         Resolution resolution = Resolve(input, match?.Box, tagged, keepExisting, needsCorrection);
 
         (List<Candidate<T>> absorbed, Box3D merged) = Absorb(input, resolution.EffectiveRequired,
-            all.Where(other => !ReferenceEquals(other, match) && other.Box.HasValue));
+            all.Where(other => !ReferenceEquals(other, match) && other.Absorbable && other.Box.HasValue
+                // Taking in neighbours would redraw the match, which is not ours to redraw.
+                && match is not { Absorbable: false }));
         if (absorbed.Count > 0)
         {
             ClashOpeningActionKind action = tagged ? ClashOpeningActionKind.Update : ClashOpeningActionKind.Merge;
@@ -178,7 +181,7 @@ internal static class ClashOpeningDecision
             }
 
             bool covers = ClashOpeningSizing.Covers(box, input.Required);
-            if (!covers && !ClashOpeningSizing.CanMergeInOpeningPlane(box, input.Required, input.MergeGap))
+            if (!covers && (!candidate.Absorbable || !ClashOpeningSizing.CanMergeInOpeningPlane(box, input.Required, input.MergeGap)))
             {
                 continue;
             }

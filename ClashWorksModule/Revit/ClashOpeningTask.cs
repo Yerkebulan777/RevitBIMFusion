@@ -241,12 +241,6 @@ internal static class ClashOpeningTask
             return new ClashOpeningExecutionResult(false, ModelChanged, singleIssue is null ? null : ToPreview(singleIssue, plan));
         }
 
-        // Asked at the press: the model may have changed since the preview, and several rows have none.
-        if (plan.Absorbed.Length > 0 && !ConfirmDeletion(plan.Absorbed))
-        {
-            return new ClashOpeningExecutionResult(false, "Отменено: модель не изменена.", singleIssue is null ? null : ToPreview(singleIssue, plan));
-        }
-
         (ElementId id, string message) = plan.Mode == ClashOpeningMode.Opening
             ? ExecuteOpening(document, plan)
             : ExecuteTask(document, plan);
@@ -258,13 +252,6 @@ internal static class ClashOpeningTask
             ? null
             : ToPreview(singleIssue, plan, ElementIdHelper.GetRaw(id));
         return new ClashOpeningExecutionResult(true, message, updatedPreview, ElementId: id);
-    }
-
-    private static bool ConfirmDeletion(Element[] absorbed)
-    {
-        string text = $"Будут объединены и удалены элементы: ID {DescribeIds(absorbed)}. Продолжить?";
-        const TaskDialogCommonButtons buttons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No;
-        return TaskDialog.Show("ClashWorks", text, buttons, TaskDialogResult.No) == TaskDialogResult.Yes;
     }
 
     private static OpeningPlan BuildPlan(OpeningPlanRequest request)
@@ -464,7 +451,7 @@ internal static class ClashOpeningTask
         double mergeGap = UnitManager.MmToFoot(settings.MergeGapMm);
         var query = new ExistingTargetQuery(
             scope.Clash, scope.Document, scope.Primary.Host, scope.Mode, taskFamily, measured.PairKeys, scope.Frame, measured.Depth,
-            measured.Required, mergeGap);
+            measured.Required, mergeGap, measured.HostBox);
         var sizing = new ClashOpeningDecision.Sizing(
             level.ProjectElevation, UnitManager.MmToFoot(settings.SizeStepMm), ElevationStep(scope, settings), scope.IsWall);
 
@@ -605,6 +592,7 @@ internal static class ClashOpeningTask
     {
         using Schema schema = ClashOpeningSearch.GetOrCreateSchema();
         string pairData = ReadPairData(plan, schema);
+        string removed = DescribeIds(plan.Absorbed);
         string transactionName = plan.Action switch
         {
             ClashOpeningActionKind.Update => "Обновить задание на отверстие",
@@ -656,7 +644,7 @@ internal static class ClashOpeningTask
         _logger.LogInformation(
             "Clash {Clash}: opening task {Action} succeeded: id={Id}, family={Family}, pairs={PairCount}, workset={Workset}",
             plan.Clash, plan.Action, ElementIdHelper.GetRaw(id), TaskFamilyName, plan.PairKeys.Length, workset);
-        return (id, Outcome(plan, id));
+        return (id, Outcome(plan, id, removed));
     }
 
     // The pairs the task or opening already served come first: one merged into keeps the clashes it was tagged with.
@@ -686,6 +674,7 @@ internal static class ClashOpeningTask
     {
         using Schema schema = ClashOpeningSearch.GetOrCreateSchema();
         string pairData = ReadPairData(plan, schema);
+        string removed = DescribeIds(plan.Absorbed);
         string transactionName = plan.Action switch
         {
             ClashOpeningActionKind.Update => "Обновить отверстие",
@@ -713,7 +702,7 @@ internal static class ClashOpeningTask
 
         _logger.LogInformation("Clash {Clash}: opening cut {Action} succeeded: id={Id}, family={Family}, pairs={PairCount}",
             plan.Clash, plan.Action, ElementIdHelper.GetRaw(id), family?.FamilyName ?? "Opening", plan.PairKeys.Length);
-        string message = Outcome(plan, id);
+        string message = Outcome(plan, id, removed);
         return (id, family is null ? $"{message} Системный проём." : message);
 
         ElementId? Attempt(HostedOpeningFamily? selected) => ClashOpeningTransaction.RunTransaction(document, transactionName, "Проверьте геометрию конструкции.", () =>
@@ -770,8 +759,8 @@ internal static class ClashOpeningTask
         }, retryFamilyCut: selected is not null && plan.ExistingElement is null);
     }
 
-    // The status line of a task or an opening that was placed, updated or merged: what happened, its ID and its size.
-    private static string Outcome(OpeningPlan plan, ElementId id)
+    // The status line of a task or an opening that was placed, updated or merged: what happened, its ID, size and what was deleted.
+    private static string Outcome(OpeningPlan plan, ElementId id, string removed)
     {
         double width = plan.SizedBox.MaxX - plan.SizedBox.MinX;
         double height = plan.SizedBox.MaxY - plan.SizedBox.MinY;
@@ -785,7 +774,8 @@ internal static class ClashOpeningTask
             (ClashOpeningActionKind.Merge, _) => "Отверстия объединены",
             _ => "Отверстие вырезано",
         };
-        return $"{verb} (ID {ElementIdHelper.GetRaw(id)}), {FormatDimensionsMm(width, height, thickness)}.";
+        string deleted = removed.Length > 0 ? $" Удалены: ID {removed}." : "";
+        return $"{verb} (ID {ElementIdHelper.GetRaw(id)}), {FormatDimensionsMm(width, height, thickness)}.{deleted}";
     }
 
     private static Opening CreateOpeningElement(Document document, OpeningPlan plan)

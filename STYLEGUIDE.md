@@ -390,7 +390,7 @@ foreach (var element in elements)
 - **Before you write a static helper, a collector or a hand-copied Revit API pattern, check `RevitUtils`** — `RevitExtensions` (collector and lookup extensions), `ViewHelper`, `LinkHelper`, `FamilyHelper`, `UnitManager` and the rest. Reusable Revit API extensions belong in `RevitUtils/Helpers` (`RevitExtensions.cs`). Never copy a Revit API pattern by hand when a helper exists.
 - Prefer native Revit API methods over hand-written math: `XYZ.CrossProduct`, `XYZ.DotProduct`, `XYZ.AngleTo`, `Line.Project`, `Curve.Intersect`, `Transform`. They already match Revit's coordinate system and tolerances.
 - Use `ExternalEvent` to run transactions and change the document from background threads, modal dialogs or external UI.
-- Never call `doc.Delete()` without a backup or explicit user confirmation.
+- Never call `doc.Delete()` without a backup or explicit user confirmation. Exception: ClashWorks deletes the openings and tasks a merged one takes in without asking (automation needs it); only those it made itself, and the status line lists their IDs.
 - `element.FindParameter(name)` / `FindParameter(BuiltInParameter)`, not `LookupParameter` / `get_Parameter`: it reads the instance parameter and falls back to the parameter of the element's type. `id.ToElement<T>(doc)` throws when the element is gone — use it only where the element must exist; `id.ToElementOrDefault(doc)` is the null-safe lookup.
 - For native parameters use `BuiltInParameter`, not a name lookup: names depend on the Revit UI language, so the same code can return a different result or `null` under ENG and RUS. A string name is only for shared or project parameters that have no `BuiltInParameter`. Debug runs use the RUS UI ([AGENTS.md → Build](AGENTS.md#build)).
 

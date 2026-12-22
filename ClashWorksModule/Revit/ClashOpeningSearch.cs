@@ -22,7 +22,8 @@ internal sealed record ExistingTargetQuery(
     Transform Frame,
     (double Min, double Max) Depth,
     Box3D Required,
-    double MergeGapFeet)
+    double MergeGapFeet,
+    Box3D? HostBox)
 {
     public bool IsWall => Host.Element is Wall;
 
@@ -236,8 +237,9 @@ internal static class ClashOpeningSearch
                 ignored.Add($"{id} ({family}): box unreadable (misaligned or no solid body)");
             }
             // Tasks have no host and overhang it, so those of a wall or slab close by reach into this one.
-            // shortcut: another wall or slab in the same plane still passes; match by host if that gets merged.
-            else if (!ClashOpeningSizing.IsCentredInDepth(existingBox, query.Depth))
+            // shortcut: a host whose bounding box covers a neighbour's (L-shaped slab) still passes; test its solids then.
+            else if (!ClashOpeningSizing.IsCentredInDepth(existingBox, query.Depth)
+                || (query.HostBox is { } host && !ClashOpeningSizing.IsCentredOnHost(existingBox, host)))
             {
                 ignored.Add($"{id} ({family}): task of another wall or slab");
             }
@@ -262,6 +264,7 @@ internal static class ClashOpeningSearch
         using var classFilter = new ElementMulticlassFilter([typeof(Opening), typeof(FamilyInstance)]);
         List<string> ignored = [];
         List<string> outOfContext = [];
+        using Schema? schema = Schema.Lookup(_schemaId);
         foreach (Element candidate in collector.WherePasses(classFilter).WherePasses(bboxFilter))
         {
             if (!IsOpeningOnHost(candidate, query))
@@ -286,7 +289,9 @@ internal static class ClashOpeningSearch
                 string option = candidate.DesignOption?.Name ?? "main";
                 outOfContext.Add($"{id} ({family}, designOption={option})");
             }
-            yield return new Candidate(candidate, existingBox);
+            // A native opening without our tag was drawn by hand: taking it in would delete someone's work.
+            bool ours = candidate is not Opening || (schema is not null && ReadStoredPairKeys(candidate, schema).Count > 0);
+            yield return new Candidate(candidate, existingBox, Absorbable: ours);
         }
 
         if (ignored.Count > 0)

@@ -228,6 +228,40 @@ public sealed class ClashOpeningDecisionTests
         Assert.Equal(80, plan.Resolution.EffectiveRequired.MaxX);
     }
 
+    [Fact]
+    public void NeighbourThatIsNotOursIsLeftStanding()
+    {
+        var covering = new ClashOpeningDecision.Candidate<string>("covering", Sized);
+        var manual = new ClashOpeningDecision.Candidate<string>("manual", new Box3D(10, 0, -10, 20, 20, 10), Absorbable: false);
+
+        var plan = ClashOpeningDecision.Plan(WallRequirements, [covering, manual], _ => false);
+
+        Assert.Empty(plan.Absorbed);
+    }
+
+    // Merging replaces what it merges with, and a covering one with neighbours is redrawn: neither may happen to it.
+    [Fact]
+    public void OpeningThatIsNotOursIsNeverReplaced()
+    {
+        var partial = new ClashOpeningDecision.Candidate<string>("manual", new Box3D(60, 0, -10, 80, 30, 10), Absorbable: false);
+        var covering = new ClashOpeningDecision.Candidate<string>("manual", Sized, Absorbable: false);
+        var near = new ClashOpeningDecision.Candidate<string>("near", new Box3D(60, 0, -10, 80, 30, 10));
+
+        Assert.Null(ClashOpeningDecision.Plan(WallRequirements, [partial], _ => false).Match);
+        var kept = ClashOpeningDecision.Plan(WallRequirements, [covering, near], _ => false);
+        Assert.Equal(ClashOpeningActionKind.AlreadyCurrent, kept.Resolution.Action);
+        Assert.Empty(kept.Absorbed);
+    }
+
+    // The host spans 0..1000 along the wall and 0..300 up; the next wall in line starts at 1000.
+    [Theory]
+    [InlineData(100, 200, true)]
+    [InlineData(1050, 100, false)]
+    [InlineData(100, 350, false)]
+    public void TaskBelongsToTheHostItsCentreIsOn(double minX, double minY, bool expected) =>
+        Assert.Equal(expected, ClashOpeningSizing.IsCentredOnHost(
+            new Box3D(minX, minY, -10, minX + 20, minY + 20, 10), new Box3D(0, 0, -10, 1000, 300, 10)));
+
     // The host runs from -10 to 10; its own tasks overhang it evenly, a parallel wall's one only reaches in.
     [Theory]
     [InlineData(-110, 110, true)]
