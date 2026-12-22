@@ -31,6 +31,9 @@ internal sealed record ExistingTargetQuery(
         Host.Element is HostObject host ? [.. host.FindInserts(true, true, true, true)] : []);
 }
 
+/// <summary>A family of a link that may be a task.</summary>
+internal sealed record LinkedTask(long Id, string LinkName, string FamilyName);
+
 /// <summary>Reads existing tasks and openings from Revit in the opening axes.</summary>
 internal static class ClashOpeningSearch
 {
@@ -61,6 +64,57 @@ internal static class ClashOpeningSearch
         {
             yield return candidate;
         }
+    }
+
+    /// <summary>
+    /// The families of loaded links near the clash that have the shape of a task, whatever they are named, with their
+    /// boxes in the opening axes.
+    /// </summary>
+    public static List<(LinkedTask Element, Box3D Box)> FindLinkedTasks(ExistingTargetQuery query)
+    {
+        List<(LinkedTask Element, Box3D Box)> found = [];
+        using Transform toOpening = query.Frame.Inverse;
+        using var categories = new ElementMulticategoryFilter(
+            [BuiltInCategory.OST_GenericModel, BuiltInCategory.OST_SpecialityEquipment]);
+        foreach ((RevitLinkInstance link, Document linked) in LinkHelper.EnumerateLoadedLinks(query.Document))
+        {
+            using Transform toProject = link.GetTotalTransform();
+            using Transform toLink = toProject.Inverse;
+            using Transform frameInLink = toLink.Multiply(query.Frame);
+            using Outline outline = ClashOpeningGeometry.BuildSearchOutline(frameInLink, query.Required, SpatialSearchPaddingFeet);
+            using var bboxFilter = new BoundingBoxIntersectsFilter(outline);
+            using var collector = new FilteredElementCollector(linked);
+
+            foreach (FamilyInstance candidate in collector
+                .WherePasses(categories)
+                .OfClass(typeof(FamilyInstance))
+                .WherePasses(bboxFilter)
+                .Cast<FamilyInstance>())
+            {
+                if (candidate.DesignOption is { IsPrimary: false }
+                    || candidate.MEPModel?.ConnectorManager?.Connectors.Size > 0
+                    || MeasureCuboid(candidate, toProject, toOpening) is not { } box)
+                {
+                    continue;
+                }
+                found.Add((new LinkedTask(ElementIdHelper.GetRaw(candidate.Id), linked.Title, candidate.Symbol.FamilyName), box));
+            }
+        }
+        return found;
+    }
+
+    // The box of a family whose body is one cuboid along the opening axes: six faces that fill their own box.
+    // Solids are taken in project coordinates: a mirrored link then yields meshes only and is skipped.
+    private static Box3D? MeasureCuboid(FamilyInstance instance, Transform toProject, Transform toOpening)
+    {
+        using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(instance, toProject);
+        Solid[] solids = [.. geometry.Solids.Where(solid => solid.Volume > ClashOpeningGeometry.MinimumIntersectionVolume)];
+        if (solids is not [{ Faces.Size: 6 } body] || ClashGeometryBounds.MeasureSolids(solids, toOpening) is not { } box)
+        {
+            return null;
+        }
+        double boxVolume = (box.MaxX - box.MinX) * (box.MaxY - box.MinY) * (box.MaxZ - box.MinZ);
+        return Math.Abs(boxVolume - body.Volume) <= 0.01 * boxVolume ? box : null;
     }
 
     // A task or opening tagged with a pair of this clash is this clash's own, wherever it stands.

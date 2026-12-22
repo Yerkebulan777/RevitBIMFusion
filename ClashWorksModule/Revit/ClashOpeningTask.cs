@@ -66,6 +66,7 @@ internal static class ClashOpeningTask
         double OverhangFeet,
         Box3D? HostBox,
         Box3D Required,
+        Box3D[] Bodies,
         string[] PairKeys,
         double ClearanceFeet,
         ExtractedElementGeometry? ExtractedHost);
@@ -82,7 +83,17 @@ internal static class ClashOpeningTask
         Candidate? Match,
         ClashOpeningDecision.Resolution Resolution,
         SymbolChoice Symbols,
-        HostedOpeningFamily? OpeningFamily);
+        HostedOpeningFamily? OpeningFamily,
+        LinkedPlan? Linked);
+
+    // What a link's tasks do to the plan, the one named in the preview, and what is said about them.
+    private sealed record LinkedPlan(ClashOpeningDecision.LinkedRole Role, long Id, string Note)
+    {
+        public bool Blocks => Role == ClashOpeningDecision.LinkedRole.Blocks;
+
+        // Nothing of ours is placed: the link's tasks stand, or forbid placing.
+        public bool ReplacesOurs => Blocks || Role == ClashOpeningDecision.LinkedRole.Stands;
+    }
 
     private sealed record OpeningPlan(
         ClashOpeningElement Host,
@@ -101,6 +112,7 @@ internal static class ClashOpeningTask
         Element? ExistingElement,
         string? HostBoundsWarning,
         HostedOpeningFamily? OpeningFamily,
+        LinkedPlan? Linked,
         string Clash) : IDisposable
     {
         public void Dispose() => Frame.Dispose();
@@ -116,6 +128,8 @@ internal static class ClashOpeningTask
 
     // A task in a wall or slab reaches 100 mm beyond each face of its host.
     private const double OverhangMm = 100;
+
+    private const string ModelChanged = "Модель изменилась — проверьте расчёт и нажмите снова.";
 
     // The task family shipped in the plugin's Families folder: one family for walls and slabs, loaded on placement.
     internal const string TaskFamilyName = "Задание на отверстие";
@@ -182,11 +196,20 @@ internal static class ClashOpeningTask
         Document document = uiDocument.Document;
         using OpeningPlan plan = BuildPlan(request);
 
+        // A link is read-only: its tasks are reported or refused, never replaced by ours.
+        if (plan.Linked is { ReplacesOurs: true } linked)
+        {
+            ClashOpeningPreview? linkedPreview = singleIssue is null ? null : ToPreview(singleIssue, plan);
+            bool changed = !linked.Blocks && singleIssue is not null && !resolveOnly;
+            return new ClashOpeningExecutionResult(!linked.Blocks && !changed, changed ? ModelChanged : linked.Note,
+                linkedPreview, ResolveNow: !linked.Blocks && !changed && resolveOnly);
+        }
+
         if (plan.Action == ClashOpeningActionKind.AlreadyCurrent && plan.ExistingElement is { } current)
         {
             if (singleIssue is not null && !resolveOnly)
             {
-                return new ClashOpeningExecutionResult(false, "Модель изменилась — проверьте расчёт и нажмите снова.", ToPreview(singleIssue, plan));
+                return new ClashOpeningExecutionResult(false, ModelChanged, ToPreview(singleIssue, plan));
             }
             _logger.LogInformation(
                 "Clash {Clash}: opening {Mode} already current: id={Id}, host={HostId}",
@@ -213,8 +236,7 @@ internal static class ClashOpeningTask
                 plan.Mode,
                 plan.Action,
                 existingText);
-            const string changed = "Модель изменилась — проверьте расчёт и нажмите снова.";
-            return new ClashOpeningExecutionResult(false, changed, singleIssue is null ? null : ToPreview(singleIssue, plan));
+            return new ClashOpeningExecutionResult(false, ModelChanged, singleIssue is null ? null : ToPreview(singleIssue, plan));
         }
 
         (ElementId id, string message) = plan.Mode == ClashOpeningMode.Opening
@@ -261,15 +283,18 @@ internal static class ClashOpeningTask
             PlanDecision decision = Decide(scope, measured, settings, level, choice);
             ClashOpeningDecision.Resolution resolution = decision.Resolution;
 
-            string? warning = ClashOpeningGeometry.CheckHostBoundsWarning(measured.HostBox, resolution.Sized);
+            // Where the link's tasks stand, our own box is not placed and its edges do not matter.
+            string? warning = decision.Linked is { ReplacesOurs: true }
+                ? null
+                : ClashOpeningGeometry.CheckHostBoundsWarning(measured.HostBox, resolution.Sized);
             string levelText = FormattableString.Invariant($"{level.Name} ({UnitManager.FootToWholeMm(level.ProjectElevation):0} mm)");
             // One line per plan, preview included: it answers why the button offers what it does.
             _logger.LogInformation(
-                "Clash {Clash}: opening plan: mode={Mode}, host={HostId}, source={SourceId}, pairs={Pairs}, level={Level}, required={Required}, existing={Existing}, action={Action}, sized={Sized} (mm)",
+                "Clash {Clash}: opening plan: mode={Mode}, host={HostId}, source={SourceId}, pairs={Pairs}, level={Level}, required={Required}, existing={Existing}, action={Action}, sized={Sized} (mm), link={Link}",
                 scope.Clash, mode, ElementIdHelper.GetRaw(primary.Host.Element.Id), ElementIdHelper.GetRaw(primary.Source.Element.Id),
                 pairs.Count, levelText,
-                ClashGeometryBounds.DescribeMm(measured.Required), ClashOpeningSearch.Describe(decision.Match),
-                resolution.Action, ClashGeometryBounds.DescribeMm(resolution.Sized));
+                ClashGeometryBounds.DescribeMm(resolution.EffectiveRequired), ClashOpeningSearch.Describe(decision.Match),
+                resolution.Action, ClashGeometryBounds.DescribeMm(resolution.Sized), decision.Linked);
             return new OpeningPlan(
                 primary.Host,
                 mode,
@@ -287,6 +312,7 @@ internal static class ClashOpeningTask
                 decision.Match?.Element,
                 warning,
                 decision.OpeningFamily,
+                decision.Linked,
                 scope.Clash);
         }
         catch
@@ -353,13 +379,14 @@ internal static class ClashOpeningTask
         try
         {
             var host = new HostContext(scope.Frame, depth, overhangFeet, hostSolids, hostCached, request.PreExtracted);
-            (Box3D required, double maxClearanceMm) = MeasureRequired(pairs, settings, host);
+            (Box3D required, Box3D[] bodies, double maxClearanceMm) = MeasureRequired(pairs, settings, host);
             using Transform toOpening = scope.Frame.Inverse;
             return new PlanMeasurements(
                 depth,
                 overhangFeet,
                 ClashGeometryBounds.MeasureSolids(hostSolids, toOpening),
                 required,
+                bodies,
                 pairs.Select(pair => pair.Source.Key + "\n" + pair.Host.Key).ToArray(),
                 UnitManager.MmToFoot(maxClearanceMm),
                 hostCached ? null : extracted);
@@ -371,11 +398,12 @@ internal static class ClashOpeningTask
         }
     }
 
-    // The box every clash needs with its clearance: the union of them, and the largest clearance among them.
-    private static (Box3D Required, double MaxClearanceMm) MeasureRequired(List<ResolvedPair> pairs, ClashOpeningSettings settings, HostContext host)
+    // The box every clash needs with its clearance, the box of each body alone, and the largest clearance among them.
+    private static (Box3D Required, Box3D[] Bodies, double MaxClearanceMm) MeasureRequired(List<ResolvedPair> pairs, ClashOpeningSettings settings, HostContext host)
     {
         double maxClearanceMm = 0;
         Box3D? combined = null;
+        List<Box3D> bodies = [];
         foreach (ResolvedPair pair in pairs)
         {
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
@@ -383,6 +411,7 @@ internal static class ClashOpeningTask
             {
                 throw new ClashOpeningException($"Диагональ коллизии превышает {ClashOpeningSizing.MaxClashDiagonalMm} мм.");
             }
+            bodies.Add(body);
             double clearanceMm = settings.GetClearanceMm(pair.Kind);
             maxClearanceMm = Math.Max(maxClearanceMm, clearanceMm);
             double minDepth = host.Depth.Min - host.OverhangFeet;
@@ -390,7 +419,7 @@ internal static class ClashOpeningTask
             Box3D singleRequired = ClashOpeningSizing.ExpandWithClearance(body, UnitManager.MmToFoot(clearanceMm), minDepth, maxDepth);
             combined = combined is { } current ? current.Union(singleRequired) : singleRequired;
         }
-        return (combined!.Value, maxClearanceMm);
+        return (combined!.Value, [.. bodies], maxClearanceMm);
     }
 
     // The zoom's solids of a source are used only when it extracted the host as well; then their intersection is known too.
@@ -414,8 +443,17 @@ internal static class ClashOpeningTask
             measured.Required, mergeGap);
         var sizing = new ClashOpeningDecision.Sizing(
             level.ProjectElevation, UnitManager.MmToFoot(settings.SizeStepMm), ElevationStep(scope, settings), scope.IsWall);
-        var requirements = new ClashOpeningDecision.Requirements(
-            measured.Required, mergeGap, sizing);
+
+        // Our own wall or slab is cut to the size a link's tasks ask for, but never tighter than our clearance.
+        bool cutsOpening = scope.Mode == ClashOpeningMode.Opening;
+        ClashOpeningDecision.LinkedMatch<LinkedTask> links = ClashOpeningDecision.MatchLinked(
+            measured.Bodies, ClashOpeningSearch.FindLinkedTasks(query), measured.Depth);
+        if (cutsOpening)
+        {
+            query = query with { Required = links.Tasks.Aggregate(query.Required, (box, task) => box.Union(
+                task.Box with { MinZ = box.MinZ, MaxZ = box.MaxZ })) };
+        }
+        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, sizing);
 
         // The type a task gets, found or new: the choice saved for this host kind, else the model's discipline.
         SymbolChoice symbols = choice.TypeNames.Length > 0
@@ -424,8 +462,27 @@ internal static class ClashOpeningTask
         (Candidate? match, ClashOpeningDecision.Resolution resolution) =
             ClashOpeningDecision.Plan(requirements, ClashOpeningSearch.FindCandidates(query), CheckTaskTypeAndLevel);
 
+        // A task of ours that only neighbours the clash does not come before a link's.
+        bool hasOwn = match is not null && (cutsOpening || match.TaggedForClash
+            || (match.Box is { } own && measured.Bodies.All(body => ClashOpeningSizing.Covers(own, body))));
+        ClashOpeningDecision.LinkedRole role = ClashOpeningDecision.RoleOfLinked(
+            links.Covered, measured.Bodies.Length, links.TooSmall is not null, cutsOpening, hasOwn);
+        LinkedPlan? linked = role == ClashOpeningDecision.LinkedRole.None ? null : DescribeLinked(role, links);
+        if (linked is { ReplacesOurs: true })
+        {
+            match = null;
+        }
+        if (role == ClashOpeningDecision.LinkedRole.Stands)
+        {
+            resolution = resolution with
+            {
+                Action = ClashOpeningActionKind.AlreadyCurrent,
+                Sized = links.Tasks.Skip(1).Aggregate(links.Tasks[0].Box, (box, task) => box.Union(task.Box)),
+            };
+        }
+
         HostedOpeningFamily? openingFamily = ResolveOpeningFamily(scope, match);
-        return new PlanDecision(match, resolution, symbols, openingFamily);
+        return new PlanDecision(match, resolution, symbols, openingFamily, linked);
 
         bool CheckTaskTypeAndLevel(Candidate? candidate) =>
             scope.Mode == ClashOpeningMode.Task && candidate?.Element is FamilyInstance task
@@ -460,9 +517,14 @@ internal static class ClashOpeningTask
         double elevationMm = UnitManager.FootToMm(offsetFeet, 1);
 
         ClashOpeningActionKind displayAction = appliedElementId.HasValue ? ClashOpeningActionKind.AlreadyCurrent : plan.Action;
-        long? existingId = appliedElementId ?? (plan.ExistingElement is { } existing ? ElementIdHelper.GetRaw(existing.Id) : null);
+        // A link's task only sizing our cut is not what gets updated or merged.
+        long? existingId = appliedElementId
+            ?? (plan.Linked is { ReplacesOurs: true } linked ? linked.Id
+                : plan.ExistingElement is { } existing ? ElementIdHelper.GetRaw(existing.Id) : null);
         string[] symbolNames = plan.Symbols.TypeNames;
 
+        string?[] notes = [plan.Linked?.Note, plan.HostBoundsWarning];
+        string warnings = string.Join(" ", notes.Where(text => text is not null));
         var summaryInfo = new ClashOpeningSummaryInfo(
             displayAction,
             plan.IsWall,
@@ -473,7 +535,7 @@ internal static class ClashOpeningTask
             plan.Level.Name,
             clearanceMm,
             existingId,
-            plan.HostBoundsWarning);
+            warnings);
 
         OverlaySegment[] segments = displayAction == ClashOpeningActionKind.AlreadyCurrent
             ? []
@@ -483,7 +545,7 @@ internal static class ClashOpeningTask
         // clash can be marked resolved. The same state right after a placement leaves nothing to do, so the button stays off.
         bool resolveOnly = !appliedElementId.HasValue && displayAction == ClashOpeningActionKind.AlreadyCurrent;
 
-        ClashMessageSeverity severity = string.IsNullOrWhiteSpace(plan.HostBoundsWarning)
+        ClashMessageSeverity severity = plan.Linked is not { Blocks: true } && string.IsNullOrWhiteSpace(plan.HostBoundsWarning)
             ? ClashMessageSeverity.Info
             : ClashMessageSeverity.Warning;
 
@@ -492,11 +554,22 @@ internal static class ClashOpeningTask
             plan.IsWall,
             ClashOpeningPresentation.FormatSummary(summaryInfo),
             ClashOpeningPresentation.FormatButtonLabel(displayAction, plan.Mode),
-            CanExecute: displayAction != ClashOpeningActionKind.AlreadyCurrent,
+            CanExecute: displayAction != ClashOpeningActionKind.AlreadyCurrent && plan.Linked is not { Blocks: true },
             symbolNames,
             segments,
             Severity: severity,
             ResolveOnly: resolveOnly);
+    }
+
+    private static LinkedPlan DescribeLinked(ClashOpeningDecision.LinkedRole role, ClashOpeningDecision.LinkedMatch<LinkedTask> links)
+    {
+        bool small = role == ClashOpeningDecision.LinkedRole.Blocks && links.TooSmall is not null;
+        (LinkedTask task, Box3D box) = small ? links.TooSmall!.Value : links.Tasks[0];
+        string size = FormatDimensionsMm(box.MaxX - box.MinX, box.MaxY - box.MinY, box.MaxZ - box.MinZ);
+        string verdict = small ? "мало, поправьте в связи"
+            : role == ClashOpeningDecision.LinkedRole.Blocks ? "есть только у части выбранных, обрабатывайте строки по отдельности"
+            : "подходит";
+        return new LinkedPlan(role, task.Id, $"Задание в связи «{task.LinkName}», «{task.FamilyName}» (ID {task.Id}), {size}: {verdict}.");
     }
 
     private static (ElementId Id, string Message) ExecuteTask(Document document, OpeningPlan plan)

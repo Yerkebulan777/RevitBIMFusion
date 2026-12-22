@@ -137,14 +137,15 @@ internal sealed class NearestClashInstance<T>(double tolerance) where T : class
 
     public T? Match => _second - _nearest >= TieToleranceFeet ? _candidate : null;
 
-    public void Consider(T candidate, Box3D point, Box3D bounds)
+    /// <returns>Distance from the point to the bounds, also for candidates beyond the tolerance.</returns>
+    public double Consider(T candidate, Box3D point, Box3D bounds)
     {
         double squaredDistance = point.SquaredDistanceTo(bounds);
+        double distance = Math.Sqrt(squaredDistance);
         if (squaredDistance > tolerance * tolerance)
         {
-            return;
+            return distance;
         }
-        double distance = Math.Sqrt(squaredDistance);
         if (distance < _nearest)
         {
             _second = _nearest;
@@ -155,6 +156,7 @@ internal sealed class NearestClashInstance<T>(double tolerance) where T : class
         {
             _second = distance;
         }
+        return distance;
     }
 }
 

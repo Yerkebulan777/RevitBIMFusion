@@ -13,6 +13,9 @@ using System.Windows.Input;
 
 namespace ClashWorksModule.Ui;
 
+/// <summary>One link model in the window's list of links taking part in the check.</summary>
+internal sealed record ClashLinkRow(string Name, string StateText, ClashMessageSeverity Severity);
+
 /// <summary>
 /// Rules and state of the clash review window. It holds no WPF control and no Revit object: Revit work goes through
 /// <see cref="IClashReviewHost"/>, so the rules run in unit tests. The view binds to the properties and commands.
@@ -211,6 +214,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     }
 
     public string IssueCountText { get => _issueCountText; private set => Set(ref _issueCountText, value); }
+
+    /// <summary>The link models the selected report checks against, with what the last link check found.</summary>
+    public ClashLinkRow[] LinkRows { get => _linkRows; private set { if (Set(ref _linkRows, value)) { RaiseChanged(nameof(HasLinkRows)); } } }
+    private ClashLinkRow[] _linkRows = [];
+    public bool HasLinkRows => _linkRows.Length > 0;
 
     public bool ShowNew { get => _showNew; set => SetFilter(ref _showNew, value); }
     public bool ShowActive { get => _showActive; set => SetFilter(ref _showActive, value); }
@@ -631,6 +639,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _selectionPreviews.Clear();
         _selected = [];
         _current = null;
+        // Selecting a file re-syncs the links, so the previous answer no longer holds.
+        report.LinksChecked = false;
+        UpdateLinkRows();
         string reportName = Path.GetFileName(report.Path);
         ShowReportIssues(report.ProjectIssues);
         RaiseChanged(nameof(SelectedReportIndex));
@@ -679,6 +690,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _selected = [];
         _current = null;
         UpdateReportChoices();
+        UpdateLinkRows();
         ProjectIssuesChanged?.Invoke();
         UpdateWallGroupSummary();
         WallScanUpdated?.Invoke(_lastWallScan, CountReportWallClashes(), _host.IsWallScanPending);
@@ -960,7 +972,44 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             _openingPreview = null;
         }
+        // A replacing answer covers every link of the selected file.
+        if (replace && _currentReport is { } current)
+        {
+            current.LinksChecked = true;
+        }
+        UpdateLinkRows();
     }
+
+    private void UpdateLinkRows()
+    {
+        if (_currentReport is not { } report || _projectKey is not var (modelName, modelPath, centralPath))
+        {
+            LinkRows = [];
+            return;
+        }
+
+        var rows = ClashIssue.FindLinkElements(report.ReportIssues, modelName, modelPath, centralPath)
+            .Select(group =>
+            {
+                HashSet<string> keys = ClashIssue.LinkKeys(group);
+                bool missing = report.ReportIssues.Any(issue => issue.IsLinkMissing && issue.TouchesProject(modelName, modelPath, centralPath)
+                    && issue.UsesAnyLink(keys, modelName, modelPath, centralPath));
+                return (Name: LinkFileRules.GetModelName(group[0].RevitPath ?? group[0].SourceModel!), Missing: missing);
+            })
+            // A report may name one model both by path and by name.
+            .GroupBy(link => link.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(link => link.Any(item => item.Missing)
+                ? new ClashLinkRow(link.Key, "не найдена", ClashMessageSeverity.Error)
+                : report.LinksChecked
+                    ? new ClashLinkRow(link.Key, "подключена", ClashMessageSeverity.Info)
+                    : new ClashLinkRow(link.Key, "не проверена", ClashMessageSeverity.Warning));
+        LinkRows = OrderLinkRows(rows).ToArray();
+    }
+
+    // Missing links first, then unchecked ones: the capped list must never hide a problem below the fold.
+    private static IEnumerable<ClashLinkRow> OrderLinkRows(IEnumerable<ClashLinkRow> rows) => rows
+        .OrderByDescending(row => row.Severity)
+        .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase);
 
     private void UpdateActions(bool showPreview = false)
     {
@@ -1719,5 +1768,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         public required ClashIssue[] ProjectIssues { get; init; }
 
         public bool HasListPlacement;
+
+        /// <summary>The link handler has answered since the file was selected; before that "not missing" proves nothing.</summary>
+        public bool LinksChecked;
     }
 }

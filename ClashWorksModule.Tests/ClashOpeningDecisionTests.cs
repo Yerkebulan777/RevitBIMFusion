@@ -11,6 +11,52 @@ public sealed class ClashOpeningDecisionTests
     private static readonly Box3D Required = new(0, 0, -10, 45, 30, 10);
     private static readonly Box3D Sized = new(-2.5, -10, -10, 47.5, 40, 10);
 
+    // Required spans X 0..45, Y 0..30; the host faces are at Z -10 and 10.
+    [Theory]
+    [InlineData(0, 45, -10, 10, nameof(ClashOpeningDecision.LinkedTaskFit.Fits))]
+    [InlineData(-200, 300, -12, 12, nameof(ClashOpeningDecision.LinkedTaskFit.Fits))]
+    [InlineData(5, 45, -10, 10, nameof(ClashOpeningDecision.LinkedTaskFit.TooSmall))]
+    [InlineData(45, 90, -10, 10, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))]
+    [InlineData(40, 90, -10, 10, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))]
+    [InlineData(0, 45, -9, 10, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))]
+    [InlineData(0, 45, -10, 9, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))]
+    public void LinkedTaskPassesThroughTheHostAndCoversTheClash(double minX, double maxX, double minZ, double maxZ, string expected)
+    {
+        var family = new Box3D(minX, 0, minZ, maxX, 30, maxZ);
+
+        Assert.Equal(expected, ClashOpeningDecision.ClassifyLinkedTask(family, Required, (-10, 10)).ToString());
+    }
+
+    [Fact]
+    public void EveryServiceTakesTheSmallestLinkedTaskThatCoversIt()
+    {
+        var first = new Box3D(0, 0, -10, 10, 10, 10);
+        var second = new Box3D(100, 0, -10, 110, 10, 10);
+        (string, Box3D) casing = ("casing", new Box3D(-50, -50, -10, 50, 50, 10));
+        (string, Box3D) task = ("task", first);
+
+        ClashOpeningDecision.LinkedMatch<string> match =
+            ClashOpeningDecision.MatchLinked([first, second], [casing, task], (-10, 10));
+
+        Assert.Equal(1, match.Covered);
+        Assert.Equal("task", Assert.Single(match.Tasks).Element);
+        Assert.Null(match.TooSmall);
+    }
+
+    [Theory]
+    [InlineData(1, 1, false, false, false, nameof(ClashOpeningDecision.LinkedRole.Stands))]
+    [InlineData(1, 2, false, false, false, nameof(ClashOpeningDecision.LinkedRole.Blocks))]
+    [InlineData(0, 1, true, false, false, nameof(ClashOpeningDecision.LinkedRole.Blocks))]
+    [InlineData(1, 1, false, false, true, nameof(ClashOpeningDecision.LinkedRole.None))]
+    [InlineData(0, 1, false, false, false, nameof(ClashOpeningDecision.LinkedRole.None))]
+    [InlineData(1, 2, false, true, true, nameof(ClashOpeningDecision.LinkedRole.SizesCut))]
+    [InlineData(0, 1, true, true, false, nameof(ClashOpeningDecision.LinkedRole.None))]
+    [InlineData(0, 1, true, true, true, nameof(ClashOpeningDecision.LinkedRole.None))]
+    public void LinkedTasksTakeOneRole(int covered, int bodies, bool tooSmall, bool cutsOpening, bool hasOwn, string expected)
+    {
+        Assert.Equal(expected, ClashOpeningDecision.RoleOfLinked(covered, bodies, tooSmall, cutsOpening, hasOwn).ToString());
+    }
+
     [Theory]
     [InlineData(10, 9, true, nameof(CutResult.Verified))]
     [InlineData(10, 9, false, nameof(CutResult.Verified))]

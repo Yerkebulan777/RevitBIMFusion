@@ -47,7 +47,7 @@ public sealed class ClashInstanceSelectionTests
         var search = new NearestClashInstance<string>(ToleranceFeet);
         var boundary = Origin with { MinX = ToleranceFeet, MaxX = 1 };
         var outside = boundary with { MinY = ToleranceFeet, MaxY = 1 };
-        search.Consider("corner", Origin, outside);
+        Assert.True(search.Consider("corner", Origin, outside) > ToleranceFeet);
         Assert.Null(search.Match);
         search.Consider("first", Origin, boundary);
         Assert.Equal("first", search.Match);

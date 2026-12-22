@@ -413,6 +413,22 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task LinkRowsShowUncheckedThenMissingOrConnected()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var (vm, _) = await ImportReportsAsync(WritePairedReport(temp.Create(), "report.html", @"C:\Arch.rvt"));
+        Assert.Equal("не проверена", Assert.Single(vm.LinkRows).StateText);
+
+        ClashElement link = Assert.Single(vm.ProjectIssues).SecondElement!;
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false) { MissingLinks = [link], ReplaceMissingLinks = true });
+        ClashLinkRow row = Assert.Single(vm.LinkRows);
+        Assert.Equal(("Arch", "не найдена"), (row.Name, row.StateText));
+
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false) { MissingLinks = [], ReplaceMissingLinks = true });
+        Assert.Equal("подключена", Assert.Single(vm.LinkRows).StateText);
+    }
+
+    [Fact]
     public async Task DeferredImportBlocksAnotherOpenBeforeTheDispatcherRuns()
     {
         using var temp = new TestSupport.TempDirectory();

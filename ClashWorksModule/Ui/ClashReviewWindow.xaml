@@ -349,10 +349,41 @@
 
         <Grid Grid.Column="1" Grid.Row="2" Grid.RowSpan="4" Margin="12,0,0,0">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" MinHeight="96" MaxHeight="200" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Border Background="#F6F6F6" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+            <Border Margin="0,0,0,8" Padding="10,6" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
+                    Visibility="{Binding HasLinkRows, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock FontWeight="SemiBold" Margin="0,0,0,2" Text="Связи в проверке" />
+                    <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding LinkRows}" AutomationProperties.Name="Связи в проверке">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock TextWrapping="Wrap" Margin="0,2,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Severity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
+                                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Severity}" Value="{x:Static core:ClashMessageSeverity.Error}">
+                                                        <Setter Property="Foreground" Value="Firebrick" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                        <Run Text="{Binding Name, Mode=OneWay}" /> — <Run Text="{Binding StateText, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+            <Border Grid.Row="1" Background="#F6F6F6" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
                 <Grid>
                     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="Нет снимка">
                         <TextBlock.Style>
@@ -369,7 +400,7 @@
                     <Image x:Name="Preview" Stretch="Uniform" AutomationProperties.Name="Снимок коллизии" />
                 </Grid>
             </Border>
-            <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="2" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <Border Background="{StaticResource ToolbarBrush}" Padding="12,8">
                         <Border.Style>

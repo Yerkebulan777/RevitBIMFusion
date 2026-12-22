@@ -7,6 +7,99 @@ internal static class ClashOpeningDecision
 {
     public enum CutResult { Verified, RetryNative, Reject }
 
+    public enum LinkedTaskFit { NotATask, TooSmall, Fits }
+
+    public enum LinkedRole { None, SizesCut, Stands, Blocks }
+
+    /// <summary>
+    /// The link families picked for the clashes: the smallest fitting one of every body that has any, how many bodies
+    /// that is, and a family too small for a body nothing fits.
+    /// </summary>
+    public sealed record LinkedMatch<T>(IReadOnlyList<(T Element, Box3D Box)> Tasks, int Covered, (T Element, Box3D Box)? TooSmall);
+
+    /// <summary>
+    /// Whether a family of a linked model stands for the task of one service. Both boxes are in the opening axes:
+    /// X and Y lie in the opening plane, Z runs through the host, whose faces are <paramref name="depth"/>.
+    /// A task passes through the host and covers the service with its insulation; our clearance is not asked of it.
+    /// One that reaches no further than past the centre of the service is a neighbour's, not a small task of its own.
+    /// It has no upper size: one opening often serves several services.
+    /// </summary>
+    public static LinkedTaskFit ClassifyLinkedTask(Box3D family, Box3D body, (double Min, double Max) depth)
+    {
+        const double tolerance = ClashOpeningSizing.Tolerance;
+        if (family.MinZ > depth.Min + tolerance || family.MaxZ < depth.Max - tolerance)
+        {
+            return LinkedTaskFit.NotATask;
+        }
+        // The body is clipped to the host, so only the opening plane is left to compare.
+        if (ClashOpeningSizing.Covers(family, body with { MinZ = family.MinZ, MaxZ = family.MaxZ }))
+        {
+            return LinkedTaskFit.Fits;
+        }
+        double centerX = (body.MinX + body.MaxX) / 2;
+        double centerY = (body.MinY + body.MaxY) / 2;
+        return centerX > family.MinX && centerX < family.MaxX && centerY > family.MinY && centerY < family.MaxY
+            ? LinkedTaskFit.TooSmall
+            : LinkedTaskFit.NotATask;
+    }
+
+    public static LinkedMatch<T> MatchLinked<T>(
+        IReadOnlyList<Box3D> bodies, IReadOnlyList<(T Element, Box3D Box)> families, (double Min, double Max) depth)
+    {
+        var tasks = new List<(T Element, Box3D Box)>();
+        (T Element, Box3D Box)? tooSmall = null;
+        int covered = 0;
+        foreach (Box3D body in bodies)
+        {
+            (T Element, Box3D Box)? best = null;
+            (T Element, Box3D Box)? small = null;
+            foreach ((T Element, Box3D Box) family in families)
+            {
+                LinkedTaskFit fit = ClassifyLinkedTask(family.Box, body, depth);
+                if (fit == LinkedTaskFit.TooSmall)
+                {
+                    small ??= family;
+                }
+                else if (fit == LinkedTaskFit.Fits && (best is not { } current || PlaneArea(family.Box) < PlaneArea(current.Box)))
+                {
+                    best = family;
+                }
+            }
+            if (best is not { } picked)
+            {
+                tooSmall ??= small;
+                continue;
+            }
+            covered++;
+            if (!tasks.Contains(picked))
+            {
+                tasks.Add(picked);
+            }
+        }
+        return new LinkedMatch<T>(tasks, covered, tooSmall);
+
+        static double PlaneArea(Box3D box) => (box.MaxX - box.MinX) * (box.MaxY - box.MinY);
+    }
+
+    /// <summary>
+    /// What a link's tasks do to the plan. <paramref name="hasOwn"/>: our model already holds a task or opening that
+    /// comes before them.
+    /// </summary>
+    public static LinkedRole RoleOfLinked(int covered, int bodies, bool tooSmall, bool cutsOpening, bool hasOwn)
+    {
+        // Our own wall or slab is cut with our clearance anyway, so a task too small there forbids nothing.
+        if (cutsOpening)
+        {
+            return covered > 0 ? LinkedRole.SizesCut : LinkedRole.None;
+        }
+        if (hasOwn || (covered == 0 && !tooSmall))
+        {
+            return LinkedRole.None;
+        }
+        // Placing one task of ours over services a link already serves would double their tasks.
+        return covered == bodies ? LinkedRole.Stands : LinkedRole.Blocks;
+    }
+
     // An existing opening can move or shrink. Compare a new cut only with an intact host.
     public static CutResult CheckNewCut(double before, double after, double tolerance, bool usingFamily)
     {
