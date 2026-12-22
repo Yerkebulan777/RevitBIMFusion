@@ -282,6 +282,14 @@ internal static class ClashOpeningTask
             }
             PlanDecision decision = Decide(scope, measured, settings, level, choice);
             ClashOpeningDecision.Resolution resolution = decision.Resolution;
+            // What is already in place cuts nothing new, so its size is not judged.
+            if (resolution.Action != ClashOpeningActionKind.AlreadyCurrent && decision.Linked is not { ReplacesOurs: true }
+                && ClashOpeningSizing.ExceedsDiagonal(resolution.Sized, ClashOpeningSizing.MaxOpeningDiagonalMm, UnitManager.MmToFoot(1)))
+            {
+                string noun = mode == ClashOpeningMode.Opening ? "проёма" : "задания";
+                throw new ClashOpeningException(
+                    $"Диагональ {noun} превышает {ClashOpeningSizing.MaxOpeningDiagonalMm} мм. Выполните вручную.");
+            }
 
             // Where the link's tasks stand, our own box is not placed and its edges do not matter.
             string? warning = decision.Linked is { ReplacesOurs: true }
@@ -407,7 +415,7 @@ internal static class ClashOpeningTask
         foreach (ResolvedPair pair in pairs)
         {
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
-            if (ClashOpeningSizing.ExceedsClashDiagonal(body, UnitManager.MmToFoot(1)))
+            if (ClashOpeningSizing.ExceedsDiagonal(body, ClashOpeningSizing.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
             {
                 throw new ClashOpeningException($"Диагональ коллизии превышает {ClashOpeningSizing.MaxClashDiagonalMm} мм.");
             }

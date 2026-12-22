@@ -6,11 +6,15 @@ internal static class ClashOpeningSizing
 
     public const int MaxClashDiagonalMm = 1500;
 
-    public static bool ExceedsClashDiagonal(Box3D body, double feetPerMm)
+    // The opening or task that gets placed: clearance, rounding, merging and a link's task are all in it.
+    public const int MaxOpeningDiagonalMm = 3000;
+
+    /// <summary>The diagonal in the opening plane; the depth through the host does not count.</summary>
+    public static bool ExceedsDiagonal(Box3D box, int maxMm, double feetPerMm)
     {
-        double width = body.MaxX - body.MinX;
-        double height = body.MaxY - body.MinY;
-        return Math.Sqrt(width * width + height * height) > MaxClashDiagonalMm * feetPerMm + Tolerance;
+        double width = box.MaxX - box.MinX;
+        double height = box.MaxY - box.MinY;
+        return Math.Sqrt(width * width + height * height) > maxMm * feetPerMm + Tolerance;
     }
 
     public static Box3D Size(Box3D required, double levelElevation, double sizeStep, double elevationStep, bool isWall)
