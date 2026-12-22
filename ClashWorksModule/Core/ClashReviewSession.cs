@@ -51,8 +51,11 @@ internal sealed class ClashReviewSession<TProject, TViewId>
 
     public bool CanResolve(TProject project, ClashIssue issue) => WhyNotResolvable(project, issue) is null;
 
-    /// <summary>True while the clash is the last one successfully zoomed to; switching views afterwards keeps it true.</summary>
-    public bool WasZoomed(TProject project, ClashIssue issue) => WhyNotZoomed(project, issue) is null;
+    /// <summary>
+    /// True while the last successful zoom shows this clash's zone (the second zoom); switching views keeps it true.
+    /// Every correction button (cut, task, mark active, mark resolved) requires it.
+    /// </summary>
+    public bool WasZoneZoomed(TProject project, ClashIssue issue) => WhyNotZoneZoomed(project, issue) is null;
 
     /// <summary>Why the clash cannot be marked resolved now; null when it can. The reason goes to the log.</summary>
     public string? WhyNotResolvable(TProject project, ClashIssue issue)
@@ -65,16 +68,20 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         {
             return "already resolved";
         }
-        return WhyNotZoomed(project, issue);
+        return WhyNotZoneZoomed(project, issue);
     }
 
-    private string? WhyNotZoomed(TProject project, ClashIssue issue)
+    private string? WhyNotZoneZoomed(TProject project, ClashIssue issue)
     {
         if (!_previews.TryGetValue(project, out Preview? preview) || !ReferenceEquals(preview.LastIssue, issue))
         {
             return "the clash was not zoomed to";
         }
-        return preview.ZoomSucceeded ? null : "the zoom to the clash failed";
+        if (!preview.ZoomSucceeded)
+        {
+            return "the zoom to the clash failed";
+        }
+        return preview.LastMode == ClashFocusMode.ClashZone ? null : "the clash zone was not zoomed to";
     }
 
     public bool TryResolve(TProject project, ClashIssue issue, Func<bool> save)

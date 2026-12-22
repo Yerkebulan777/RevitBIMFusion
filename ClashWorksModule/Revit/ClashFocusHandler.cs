@@ -124,7 +124,7 @@ internal sealed class ClashFocusHandler(
 
     public bool CanResolve(Document document, ClashIssue issue) => document.IsValidObject && _review.CanResolve(document, issue);
 
-    public bool WasZoomed(Document document, ClashIssue issue) => document.IsValidObject && _review.WasZoomed(document, issue);
+    public bool WasZoneZoomed(Document document, ClashIssue issue) => document.IsValidObject && _review.WasZoneZoomed(document, issue);
 
     public bool TryResolve(Document document, ClashIssue issue, Func<bool> save) =>
         document.IsValidObject && _review.TryResolve(document, issue, save);
@@ -747,7 +747,7 @@ internal sealed class ClashFocusHandler(
             }
             uiDocument.RefreshActiveView();
         }
-        return new ClashHandlerUpdate(null, preview, true);
+        return new ClashHandlerUpdate(pairError.Length > 0 ? pairError : null, preview, true) { Severity = ClashMessageSeverity.Warning };
     }
 
     private ClashHandlerUpdate HandleOpeningExecute(UIDocument uiDocument, ClashOpeningExecuteRequest request)
@@ -757,6 +757,12 @@ internal sealed class ClashFocusHandler(
         {
             _logger.LogWarning("ClashWorks opening execute skipped: document {Model} is read-only or a family", document.Title);
             return new ClashHandlerUpdate("Модель доступна только для чтения.", null, true) { Severity = ClashMessageSeverity.Warning };
+        }
+        // The window gates the button; this covers a zoom forgotten before Revit ran the request.
+        if (!request.Issues.Any(issue => WasZoneZoomed(document, issue)))
+        {
+            _logger.LogWarning("ClashWorks opening execute skipped: no clash zone zoom for the {Count} requested clashes", request.Issues.Count);
+            return new ClashHandlerUpdate("Приблизьте зону коллизии и повторите.", null, true) { Severity = ClashMessageSeverity.Warning };
         }
 
         using var collected = new CollectedClashElements();
@@ -826,7 +832,9 @@ internal sealed class ClashFocusHandler(
     {
         if (!CanResolve(request.Document, request.Issue))
         {
-            throw new ClashOpeningException("Сначала покажите коллизию в 3D.");
+            _logger.LogWarning("Clash {Clash}: cannot be marked resolved: {Reason}",
+                request.Issue.Name, _review.WhyNotResolvable(request.Document, request.Issue));
+            throw new ClashOpeningException("Сейчас коллизию нельзя отметить решённой. Приблизьте её зону и повторите.");
         }
 
         foreach (ClashIssue row in new[] { request.Issue }.Concat(request.Issue.Inner))

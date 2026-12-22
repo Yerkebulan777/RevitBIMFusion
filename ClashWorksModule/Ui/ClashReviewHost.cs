@@ -86,8 +86,8 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     public bool CanResolve(ClashIssue issue) =>
         IsReportDocumentActive && _reportDocument is { } report && _focusHandler.CanResolve(report, issue);
 
-    public bool WasZoomed(ClashIssue issue) =>
-        IsReportDocumentActive && _reportDocument is { } report && _focusHandler.WasZoomed(report, issue);
+    public bool WasZoneZoomed(ClashIssue issue) =>
+        IsReportDocumentActive && _reportDocument is { } report && _focusHandler.WasZoneZoomed(report, issue);
 
     public IReadOnlyList<string>? PickReportFiles()
     {

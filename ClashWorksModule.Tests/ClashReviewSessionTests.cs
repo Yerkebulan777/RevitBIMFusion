@@ -22,11 +22,29 @@ public sealed class ClashReviewSessionTests
     }
 
     [Fact]
+    public void CorrectionsAreAllowedOnlyAtTheClashZoneZoom()
+    {
+        ClashIssue issue = CreateIssue("Clash 1");
+        Focus(issue, Original);
+        Assert.False(_session.CanResolve(Project, issue));
+        Assert.False(_session.WasZoneZoomed(Project, issue));
+
+        Focus(issue, Preview);
+        Assert.True(_session.CanResolve(Project, issue));
+        Assert.True(_session.WasZoneZoomed(Project, issue));
+
+        Focus(issue, Preview);
+        Assert.False(_session.CanResolve(Project, issue));
+        Assert.False(_session.WasZoneZoomed(Project, issue));
+    }
+
+    [Fact]
     public void FailedZoomInvalidatesThePreviouslyShownRow()
     {
         ClashIssue first = CreateIssue("Clash 1");
         ClashIssue second = CreateIssue("Clash 2");
         Focus(first, Original);
+        Focus(first, Preview);
         Assert.True(_session.CanResolve(Project, first));
 
         Focus(second, Preview, zoomed: false);
@@ -48,6 +66,7 @@ public sealed class ClashReviewSessionTests
 
         Assert.False(_session.CanResolve(Project, issue));
         Assert.Equal(ClashFocusMode.LocalElement, Focus(issue, Preview));
+        Focus(issue, Preview);
         Assert.True(_session.TryResolve(Project, issue, () => true));
         Assert.True(_session.TryRestore(Project, Preview, (_, original) =>
         {
@@ -65,8 +84,9 @@ public sealed class ClashReviewSessionTests
 
         // The session is not told which view is active: leaving the review view cannot revoke the zoom.
         Focus(issue, Original);
+        Focus(issue, Preview);
         Assert.True(_session.CanResolve(Project, issue));
-        Assert.True(_session.WasZoomed(Project, issue));
+        Assert.True(_session.WasZoneZoomed(Project, issue));
         Assert.False(_session.CanResolve("other project", issue));
 
         ClashIssue readOnly = issue with { RowFingerprint = null };
@@ -81,6 +101,7 @@ public sealed class ClashReviewSessionTests
         Assert.Equal("the clash was not zoomed to", _session.WhyNotResolvable(Project, issue));
 
         Focus(issue, Original);
+        Focus(issue, Preview);
         Assert.Null(_session.WhyNotResolvable(Project, issue));
         Assert.Equal("already resolved", _session.WhyNotResolvable(Project, issue with { ReportStatus = ClashStatus.Resolved }));
         Assert.Equal("the report row has no status cell of its own", _session.WhyNotResolvable(Project, issue with { RowFingerprint = null }));
@@ -132,6 +153,7 @@ public sealed class ClashReviewSessionTests
     {
         ClashIssue issue = CreateIssue("Clash 1");
         Focus(issue, Original);
+        Focus(issue, Preview);
         Assert.True(_session.TryResolve(Project, issue, () => true));
 
         Assert.Throws<InvalidOperationException>(() =>
@@ -145,6 +167,7 @@ public sealed class ClashReviewSessionTests
     {
         ClashIssue issue = CreateIssue("Clash 1");
         Focus(issue, Original);
+        Focus(issue, Preview);
         Assert.True(_session.TryResolve(Project, issue, () => true));
 
         Assert.True(_session.TryRestore(Project, "another view", (view, original) =>

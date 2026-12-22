@@ -32,8 +32,9 @@ internal sealed class FakeHost : IClashReviewHost
     public bool TryRaiseWallScanResult { get; set; } = true;
 
     public bool CanResolve(ClashIssue issue) => CanResolveResult;
-    public bool WasZoomedResult { get; set; }
-    public bool WasZoomed(ClashIssue issue) => WasZoomedResult;
+    public bool WasZoneZoomedResult { get; set; } = true;
+    public ClashIssue? OnlyZoomed { get; set; }
+    public bool WasZoneZoomed(ClashIssue issue) => WasZoneZoomedResult && (OnlyZoomed is null || ReferenceEquals(issue, OnlyZoomed));
     public List<string>? PickFilesResult { get; set; }
     public IReadOnlyList<string>? PickReportFiles() => PickFilesResult;
     public void BeginImport() { }
@@ -174,6 +175,23 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task DroppedPreviewShowsTheHandlerReasonInThePanel()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "first.html", "Файл &gt; AR.rvt &gt; Стены");
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
+        await vm.ReadReportsAsync([report]);
+        var issue = new ClashIssue("A", "", ClashStatus.New, "", new ClashElement(1, "Model"), new ClashElement(2, "AR"), null);
+        vm.SetSelection([issue], issue);
+
+        const string reason = "Не удалось однозначно найти оба элемента.";
+        vm.ApplyUpdate(new ClashPaneUpdate(reason, null, true) { Severity = ClashMessageSeverity.Warning });
+
+        Assert.Contains(reason, vm.OpeningSummaryText);
+    }
+
+    [Fact]
     public async Task PlacementWaitsForEverySelectedClashAndRejectsOversizedPreview()
     {
         using var temp = new TestSupport.TempDirectory();
@@ -200,10 +218,26 @@ public sealed class ClashReviewViewModelTests
         var valid = new ClashOpeningPanelState(small, true, "200 × 200", "Задание", true, []);
         vm.ApplyUpdate(new ClashPaneUpdate(null, valid, true));
         Assert.True(vm.OpeningCommand.CanExecute(null));
+        // Without the clash zone zoom every correction button is off.
+        host.WasZoneZoomedResult = false;
+        vm.SetSelection([small], small);
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        Assert.False(vm.ActiveCommand.CanExecute(null));
+        host.WasZoneZoomedResult = true;
         vm.SetSelection([small, large], small);
         Assert.False(vm.OpeningCommand.CanExecute(null));
         vm.ApplyUpdate(new ClashPaneUpdate(null, valid with { Issue = large }, true));
         Assert.True(vm.OpeningCommand.CanExecute(null));
+        // One zoomed row is enough for a shared opening; none is not.
+        host.OnlyZoomed = large;
+        vm.SetSelection([small, large], small);
+        Assert.True(vm.OpeningCommand.CanExecute(null));
+        // The zoom is forgotten after the button was lit: the press sends nothing.
+        host.WasZoneZoomedResult = false;
+        host.RaisedRequests.Clear();
+        vm.OpeningCommand.Execute(null);
+        Assert.Empty(host.RaisedRequests);
+        Assert.False(vm.OpeningCommand.CanExecute(null));
     }
 
     [Fact]
@@ -735,10 +769,11 @@ public sealed class ClashReviewViewModelTests
         File.WriteAllText(report, File.ReadAllText(report).Replace("<td>Active</td>", "<td>Resolved</td>"));
         var (vm, host) = await ImportReportsAsync(report);
         ClashIssue issue = Assert.Single(vm.ProjectIssues);
+        host.WasZoneZoomedResult = false;
         vm.SetSelection([issue], issue);
         Assert.False(vm.ActiveCommand.CanExecute(null));
 
-        host.WasZoomedResult = true;
+        host.WasZoneZoomedResult = true;
         vm.SetSelection([issue], issue);
         Assert.Equal("Сделать активной", vm.ActiveButtonText);
         vm.ActiveCommand.Execute(null);
@@ -756,12 +791,12 @@ public sealed class ClashReviewViewModelTests
         File.WriteAllText(report, File.ReadAllText(report).Replace("<td>Active</td>", "<td>Resolved</td>"));
         var (vm, host) = await ImportReportsAsync(report);
         ClashIssue issue = Assert.Single(vm.ProjectIssues);
-        host.WasZoomedResult = true;
+        host.WasZoneZoomedResult = true;
         vm.SetSelection([issue], issue);
         Assert.True(vm.ActiveCommand.CanExecute(null));
 
         // The session forgets the zoom without telling the window, so the button is still lit.
-        host.WasZoomedResult = false;
+        host.WasZoneZoomedResult = false;
         vm.ActiveCommand.Execute(null);
         await vm.PendingResolution;
 
@@ -834,7 +869,7 @@ public sealed class ClashReviewViewModelTests
         var (vm, host) = await ImportReportsAsync(report);
         ClashIssue.MergeLayers(vm.ProjectIssues, item => item.Id == 21 ? (20L, ClashLayer.Insulation) : null);
         ClashIssue listed = Assert.Single(vm.ProjectIssues, issue => !issue.IsInner);
-        host.WasZoomedResult = true;
+        host.WasZoneZoomedResult = true;
         vm.SetSelection([listed], listed);
 
         vm.ActiveCommand.Execute(null);

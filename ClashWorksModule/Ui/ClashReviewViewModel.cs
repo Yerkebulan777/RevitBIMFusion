@@ -25,6 +25,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private const string ResolvedInPlaceToolTip = "Уже на месте — нажатие пометит коллизию решённой";
     private const string ImportFailedStatus = "Не удалось загрузить отчёт. См. журнал.";
     private const string SettingsRangeMessage = "Зазоры, отметка, объединение: 0..10000 мм; размер: 1..10000 мм.";
+    private const string ZoneZoomToolTip = "Доступно после приближения зоны коллизии: откройте строку ещё раз";
     private const string MarkActiveText = "Сделать активной";
     private const string UnmarkActiveText = "Снять активность";
     private const string BlockedText = "Активная, проверенная или утверждённая коллизия — вставка отверстия и задания заблокирована.";
@@ -392,7 +393,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             }
             else if (result is null && _pendingSelectionPreview is { } failed)
             {
-                result = new ClashOpeningPanelState(failed.Issue, false, "Не удалось проверить возможность размещения.",
+                result = new ClashOpeningPanelState(failed.Issue, false, update.StatusMessage ?? "Не удалось проверить возможность размещения.",
                     ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode),
                     false, [], ClashMessageSeverity.Warning);
             }
@@ -998,10 +999,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         bool editableDocument = _host.IsReportDocumentEditable;
         _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue) && !_resolving;
-        _activeEnabled = _reportPath is not null && !_resolving && selected.Length > 0 && selected.All(issue =>
+        _activeEnabled = _reportPath is not null && !_resolving && IsAnyZoneZoomed(selected) && selected.All(issue =>
             issue.HasStatusCell && !issue.HasReviewDecision
             // A resolved clash goes back to work only after its zoom has shown it.
-            && (issue.Status != ClashStatus.Resolved || _host.WasZoomed(issue)));
+            && (issue.Status != ClashStatus.Resolved || _host.WasZoneZoomed(issue)));
         ActiveButtonText = AllActive(selected) ? UnmarkActiveText : MarkActiveText;
         UpdateOpeningPanel(singleIssue, editableDocument);
         _activeCommand.RaiseCanExecuteChanged();
@@ -1014,7 +1015,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ClashIssue[] selected = _selected;
         _selectionPreviews.RemoveAll(state => !selected.Any(issue => ReferenceEquals(issue, state.Issue)));
         _openingPreview = _selectionPreviews.FirstOrDefault(state => ReferenceEquals(state.Issue, singleIssue));
-        OpeningToolTip = DefaultOpeningToolTip;
+        bool zoneShown = IsAnyZoneZoomed(selected);
+        OpeningToolTip = zoneShown ? DefaultOpeningToolTip : ZoneZoomToolTip;
         OpeningSummarySeverity = ClashMessageSeverity.Info;
 
         if (selected.FirstOrDefault(issue => issue.BlocksPlacement) is { } held)
@@ -1044,7 +1046,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             else if (editableDocument && selected.All(CanPreview))
             {
                 ClashIssue? next = selected.FirstOrDefault(issue => !_selectionPreviews.Any(state => ReferenceEquals(state.Issue, issue)));
-                _openingEnabled = next is null;
+                _openingEnabled = next is null && zoneShown;
                 if (next is not null)
                 {
                     RequestSelectionPreview(next);
@@ -1062,8 +1064,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             OpeningButtonText = preview.ButtonLabel;
             // An existing task or opening needs nothing but the report entry, so its button waits until the clash can be marked resolved.
             bool canExecute = preview.ResolveOnly ? _host.CanResolve(singleIssue) : preview.CanExecute;
-            _openingEnabled = editableDocument && canExecute && !singleIssue.IsLinkMissing && singleIssue.Status != ClashStatus.Resolved && !_resolving;
-            if (preview.ResolveOnly)
+            _openingEnabled = editableDocument && canExecute && zoneShown
+                && !singleIssue.IsLinkMissing && singleIssue.Status != ClashStatus.Resolved && !_resolving;
+            if (zoneShown && preview.ResolveOnly)
             {
                 // The caption is the same as right after a placement, where the button is off: the tooltip tells this press resolves.
                 OpeningToolTip = ResolvedInPlaceToolTip;
@@ -1082,6 +1085,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         RefreshSymbolChoices(null);
     }
+
+    // One clash is zoomed at a time, so a shared opening or status needs the zone of any one selected row.
+    private bool IsAnyZoneZoomed(ClashIssue[] selected) => selected.Any(_host.WasZoneZoomed);
 
     private static bool CanPreview(ClashIssue issue) =>
         issue is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
@@ -1125,7 +1131,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return;
         }
         // The button can be stale: the zoom that allows a reopen may have been forgotten since it was lit.
-        if (selected.Any(issue => issue.Status == ClashStatus.Resolved && !_host.WasZoomed(issue)))
+        if (selected.Any(issue => issue.Status == ClashStatus.Resolved && !_host.WasZoneZoomed(issue)))
         {
             UpdateActions();
             return;
@@ -1368,6 +1374,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (!TryCommitSettings() || !_openingEnabled)
         {
+            return;
+        }
+        // The button can be stale: the zone zoom may have been forgotten since it was lit.
+        if (!IsAnyZoneZoomed(selected))
+        {
+            UpdateActions();
             return;
         }
         if (ReportBusy(allowSupersedePreview: true))
