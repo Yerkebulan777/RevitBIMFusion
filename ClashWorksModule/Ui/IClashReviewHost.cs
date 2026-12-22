@@ -19,8 +19,7 @@ internal abstract record ClashPaneRequest
     public IReadOnlyDictionary<ClashElement, string[]>? LinkFiles { get; init; }
 }
 
-/// <summary>Restores the view that a resolved clash was taken from.</summary>
-internal sealed record ClashPaneRestore : ClashPaneRequest;
+internal sealed record ClashPaneClearHighlight : ClashPaneRequest;
 internal sealed record ClashPaneResolve(ClashIssue Issue) : ClashPaneRequest;
 
 /// <summary>Zooms the 3D view to one clash.</summary>
@@ -49,7 +48,6 @@ internal sealed record ClashPaneUpdate(
     bool UpdateOpeningPreview,
     ClashIssue? ResolveIssue = null)
 {
-    public bool SelectNextUnresolved { get; init; } = true;
     public bool RegroupList { get; init; }
     public ClashElement[]? MissingLinks { get; init; }
     public bool ReplaceMissingLinks { get; init; }
@@ -94,7 +92,7 @@ internal interface IClashReviewHost
     public bool CanSupersedePending { get; }
     public bool IsGroupingPending { get; }
     public bool IsWallScanPending { get; }
-    public bool HasPendingRestore { get; }
+    public bool HasPendingClear { get; }
 
     /// <summary>The queued view request, or null.</summary>
     public ClashPaneRequest? QueuedRequest { get; }

@@ -80,8 +80,9 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     public bool CanSupersedePending => _focusHandler.CanSupersedePendingRequest;
     public bool IsGroupingPending => _listPlacementHandler.Request is not null;
     public bool IsWallScanPending => _wallScanHandler.Request is not null;
-    public bool HasPendingRestore => _activeDocument is { IsValidObject: true } active && _focusHandler.Request is null && _focusHandler.HasPendingRestore(active);
     public ClashPaneRequest? QueuedRequest => ToPaneRequest(_focusHandler.Request);
+
+    public bool HasPendingClear => _activeDocument is { IsValidObject: true } active && _focusHandler.Request is null && _focusHandler.HasPendingClear(active);
 
     public bool CanResolve(ClashIssue issue) =>
         IsReportDocumentActive && _reportDocument is { } report && _focusHandler.CanResolve(report, issue);
@@ -286,7 +287,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     // Each request takes the document the window works on: the active one, or the report's model.
     private ClashViewRequest? ToRevitRequest(ClashPaneRequest request) => request switch
     {
-        ClashPaneRestore when _activeDocument is { } active => new ClashRestoreViewRequest(active),
+        ClashPaneClearHighlight when _activeDocument is { } active => new ClashClearHighlightRequest(active),
         ClashPaneResolve resolve when _reportDocument is { } report => new ClashResolveRequest(report, resolve.Issue),
         ClashPaneFocus focus when _reportDocument is { } report =>
             new ClashFocusRequest(report, focus.Issue, focus.ReportPath, focus.Settings) { LinkFiles = focus.LinkFiles, ResolvedNeighbourIds = focus.ResolvedNeighbourIds },
@@ -300,7 +301,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
 
     private static ClashPaneRequest? ToPaneRequest(ClashViewRequest? request) => request switch
     {
-        ClashRestoreViewRequest => new ClashPaneRestore(),
+        ClashClearHighlightRequest => new ClashPaneClearHighlight(),
         ClashResolveRequest resolve => new ClashPaneResolve(resolve.Issue),
         ClashFocusRequest focus => new ClashPaneFocus(focus.Issue, focus.ReportPath, focus.OpeningSettings) { LinkFiles = focus.LinkFiles, ResolvedNeighbourIds = focus.ResolvedNeighbourIds },
         ClashOpeningPreviewRequest preview => new ClashPanePreview(preview.Issue, preview.OpeningSettings),
@@ -316,7 +317,6 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
             MissingLinks = update.MissingLinks,
             ReplaceMissingLinks = update.ReplaceMissingLinks,
             Severity = update.Severity,
-            SelectNextUnresolved = update.SelectNextUnresolved,
         };
 
     private static ClashOpeningPanelState? ToPanelState(ClashOpeningPreview? preview) => preview is null

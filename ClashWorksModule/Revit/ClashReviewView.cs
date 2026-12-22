@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
-using Autodesk.Revit.UI;
 using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
@@ -46,39 +45,6 @@ internal static class ClashReviewView
         using Entity marker = view.GetEntity(schema);
         marker.Set(HighlightField, elementIds);
         view.SetEntity(marker);
-    }
-
-    public static View? FindReturnView(UIDocument uiDocument, ElementId originalViewId, ElementId previewViewId)
-    {
-        Document document = uiDocument.Document;
-        if (originalViewId != previewViewId && originalViewId.ToElementOrDefault(document) is View original)
-        {
-            return original;
-        }
-
-        // The original view can be deleted while the preview is open.
-        using var windows = new OpenViewWindows(uiDocument);
-        foreach (UIView window in windows.All)
-        {
-            if (window.ViewId != previewViewId && window.ViewId.ToElementOrDefault(document) is View openView)
-            {
-                return openView;
-            }
-        }
-
-        using FilteredElementCollector views = document.CollectElements().OfClass<View>();
-        return views.Cast<View>().FirstOrDefault(view => view.Id != previewViewId && !view.IsTemplate && view.CanBePrinted);
-    }
-
-    public static void CloseWindow(UIDocument uiDocument, ElementId viewId)
-    {
-        if (uiDocument.ActiveGraphicalView.Id == viewId)
-        {
-            return;
-        }
-
-        using var windows = new OpenViewWindows(uiDocument);
-        windows.Find(viewId)?.Close();
     }
 
     private static Schema CreateSchema()

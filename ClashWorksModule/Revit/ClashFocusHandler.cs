@@ -21,7 +21,7 @@ internal sealed record ClashFocusRequest(Document Document, ClashIssue Issue, st
     public long[] ResolvedNeighbourIds { get; init; } = [];
 }
 
-internal sealed record ClashRestoreViewRequest(Document Document) : ClashViewRequest(Document);
+internal sealed record ClashClearHighlightRequest(Document Document) : ClashViewRequest(Document);
 internal sealed record ClashResolveRequest(Document Document, ClashIssue Issue) : ClashViewRequest(Document);
 
 internal sealed record ClashOpeningPreviewRequest(Document Document, ClashIssue Issue, ClashOpeningSettings OpeningSettings) : ClashViewRequest(Document);
@@ -35,7 +35,6 @@ internal sealed record ClashOpeningExecuteRequest(Document Document, IReadOnlyLi
 
 internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPreview? OpeningPreview, bool UpdateOpeningPreview, ClashIssue? ResolveIssue = null)
 {
-    public bool SelectNextUnresolved { get; init; } = true;
     /// <summary>Links were loaded, so the list must be grouped and merged again.</summary>
     public bool RegroupList { get; init; }
 
@@ -127,7 +126,7 @@ internal sealed class ClashFocusHandler(
 
     public string GetName() => "RevitBIMFusion.ClashWorks";
 
-    public bool HasPendingRestore(Document document) => _review.HasPendingRestore(document);
+    public bool HasPendingClear(Document document) => _review.HasPendingClear(document);
 
     public bool CanResolve(Document document, ClashIssue issue) => document.IsValidObject && _review.CanResolve(document, issue);
 
@@ -159,7 +158,6 @@ internal sealed class ClashFocusHandler(
             return;
         }
 
-        bool restoring = false;
         ClashHandlerUpdate? pendingUpdate = null;
         bool showMissingLinksDialog = false;
         string[] missingLinkNames = [];
@@ -169,11 +167,9 @@ internal sealed class ClashFocusHandler(
             _ = ClashLog.Activate(request.Document is { IsValidObject: true } loggedDocument ? loggedDocument.Title : "");
 
             UIDocument? uiDocument = ActiveDocumentHelper.GetActiveDocumentOrNull(application);
-            if (uiDocument is not null && HasPendingRestore(uiDocument.Document))
+            if (uiDocument is not null)
             {
-                restoring = true;
-                RestoreView(uiDocument);
-                restoring = false;
+                ClearResolvedHighlight(uiDocument);
             }
 
             if (uiDocument is null || !request.Document.IsValidObject || !uiDocument.Document.Equals(request.Document))
@@ -215,9 +211,9 @@ internal sealed class ClashFocusHandler(
                 {
                     pendingUpdate = CheckResolution(resolveRequest);
                 }
-                else if (request is ClashRestoreViewRequest)
+                else if (request is ClashClearHighlightRequest)
                 {
-                    // The restore above forgot the zoom; closing only the review tab raises no event the window hears.
+                    // Cleared above; the empty update lets the window retry the preview that waited behind this request.
                     pendingUpdate = new ClashHandlerUpdate(null, null, false);
                 }
                 else if (request is ClashLoadLinksRequest links)
@@ -241,13 +237,11 @@ internal sealed class ClashFocusHandler(
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             _logger.LogError(ex, "ClashWorks failed to execute {RequestType}", request.GetType().Name);
-            string message = restoring
-                ? "Отмечено решённым. Не удалось вернуть вид. См. журнал."
-                : request is ClashOpeningExecuteRequest
-                    ? "Ошибка создания задания/отверстия. См. журнал."
-                    : request is ClashResolveRequest
-                        ? "Не удалось проверить пересечение элементов. См. журнал."
-                        : "Не удалось показать коллизию. См. журнал.";
+            string message = request is ClashOpeningExecuteRequest
+                ? "Ошибка создания задания/отверстия. См. журнал."
+                : request is ClashResolveRequest
+                    ? "Не удалось проверить пересечение элементов. См. журнал."
+                    : "Не удалось показать коллизию. См. журнал.";
             if (request is ClashFocusRequest)
             {
                 InvalidateFocus(request.Document);
@@ -542,7 +536,7 @@ internal sealed class ClashFocusHandler(
         ClashOpeningPreview? latestPreview = null;
         ClashMessageSeverity focusSeverity = ClashMessageSeverity.Info;
         string statusMessage = _review.Show<PreparedPreview>(document, uiDocument.ActiveGraphicalView.Id, issue,
-            () => uiDocument.Selection.GetElementIds().ToArray(), Prepare, Show);
+            Prepare, Show);
         // A link this zoom brought in was not there when the list was merged.
         return new ClashHandlerUpdate(statusMessage, latestPreview, true) { RegroupList = autoLoaded > 0 || addedLinkPath is not null || recheckedLoaded, Severity = focusSeverity };
 
@@ -854,7 +848,7 @@ internal sealed class ClashFocusHandler(
             CheckNoIntersection(request.Document, row);
         }
 
-        return new ClashHandlerUpdate(null, null, false, request.Issue) { SelectNextUnresolved = false };
+        return new ClashHandlerUpdate(null, null, false, request.Issue);
     }
 
     private static void CheckNoIntersection(Document document, ClashIssue issue)
@@ -1459,36 +1453,33 @@ internal sealed class ClashFocusHandler(
         }
     }
 
-    private void RestoreView(UIDocument uiDocument)
+    // Runs after the report write, before whichever request comes next. The view, camera and tab stay as they are.
+    private void ClearResolvedHighlight(UIDocument uiDocument)
     {
         Document document = uiDocument.Document;
-        if (_review.TryRestore(document, uiDocument.ActiveGraphicalView.Id, Restore))
+        if (!_review.TryTakePendingClear(document, out ElementId? viewId))
         {
-            uiDocument.RefreshActiveView();
+            return;
         }
 
-        void Restore(ElementId previewViewId, ClashReviewSession<Document, ElementId>.OriginalView? original)
+        _ = _overlayServer.ClearForDocument(document);
+        // Kept: the focused document and view, so the next zoom does not reset the user's rotation.
+        _lastFocusedIssue = null;
+        _lastBaseOverlay = null;
+        try
         {
-            _overlayServer.ClearForDocument(document);
-            ClearFocusedOverlay();
-            if (original is not null)
+            if (viewId?.ToElementOrDefault(document) is View3D view)
             {
-                if (ClashReviewView.FindReturnView(uiDocument, original.Id, previewViewId) is not { } originalView)
-                {
-                    _logger.LogWarning("No other project view is available; the review view remains open.");
-                    return;
-                }
-                if (!ViewHelper.ActivateAndRefresh(uiDocument, originalView, _logger))
-                {
-                    throw new InvalidOperationException("The view active before clash review could not be opened.");
-                }
-
-                ElementId[] selection = original.Selection.Where(id => id.ToElementOrDefault(document) is not null).ToArray();
-                uiDocument.Selection.SetElementIds(selection);
+                TransactionHelper.CreateTransaction(document, "Убрать подсветку коллизии",
+                    () => ClashElementColorizer.Apply(document, view, [], null));
             }
-
-            ClashReviewView.CloseWindow(uiDocument, previewViewId);
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            // Cosmetic: the request that follows must still run.
+            _logger.LogWarning(ex, "The highlight of the resolved clash was not removed");
+        }
+        uiDocument.RefreshActiveView();
     }
 
     private static string Source(ClashElement item) => item.RevitPath ?? item.SourceModel ?? "неизвестная модель";

@@ -55,10 +55,10 @@ public sealed class ClashReviewSessionTests
     }
 
     [Fact]
-    public void InvalidatingFocusRevokesResolutionAndPreservesTheOriginalView()
+    public void InvalidatingFocusRevokesResolution()
     {
         ClashIssue issue = CreateIssue("Clash 1");
-        Focus(issue, Original, selection: ["wall"]);
+        Focus(issue, Original);
         Focus(issue, Preview);
         Assert.True(_session.CanResolve(Project, issue));
 
@@ -68,12 +68,6 @@ public sealed class ClashReviewSessionTests
         Assert.Equal(ClashFocusMode.LocalElement, Focus(issue, Preview));
         Focus(issue, Preview);
         Assert.True(_session.TryResolve(Project, issue, () => true));
-        Assert.True(_session.TryRestore(Project, Preview, (_, original) =>
-        {
-            Assert.NotNull(original);
-            Assert.Equal(Original, original.Id);
-            Assert.Equal(["wall"], original.Selection);
-        }));
     }
 
     [Fact]
@@ -114,68 +108,28 @@ public sealed class ClashReviewSessionTests
     }
 
     [Fact]
-    public void ResolutionWaitsForTheWriteAndRestoresTheOriginalSelection()
+    public void ResolutionWaitsForTheWrite()
     {
         ClashIssue issue = CreateIssue("Clash 1");
-        Focus(issue, Original, selection: ["wall", "duct"]);
-        Focus(issue, Preview, selection: ["wall"]);
+        Focus(issue, Original);
+        Focus(issue, Preview);
 
         Assert.False(_session.TryResolve(Project, issue, () => false));
         Assert.Equal(ClashStatus.Active, issue.Status);
-        Assert.False(_session.HasPendingRestore(Project));
         Assert.True(_session.CanResolve(Project, issue));
 
         Assert.True(_session.TryResolve(Project, issue, () =>
         {
             Assert.Equal(ClashStatus.Active, issue.Status);
-            Assert.False(_session.HasPendingRestore(Project));
             return true;
         }));
         Assert.Equal(ClashStatus.Resolved, issue.Status);
-        Assert.True(_session.HasPendingRestore(Project));
-        Assert.False(_session.TryRestore("other project", Preview, (_, _) => throw new InvalidOperationException("Unexpected restore")));
 
-        bool restored = false;
-        Assert.True(_session.TryRestore(Project, Preview, (view, original) =>
-        {
-            restored = true;
-            Assert.Equal(Preview, view);
-            Assert.NotNull(original);
-            Assert.Equal(Original, original.Id);
-            Assert.Equal(new[] { "wall", "duct" }, original.Selection);
-        }));
-        Assert.True(restored);
-        Assert.False(_session.HasPendingRestore(Project));
-    }
-
-    [Fact]
-    public void AFailedRestoreIsNotRetried()
-    {
-        ClashIssue issue = CreateIssue("Clash 1");
-        Focus(issue, Original);
-        Focus(issue, Preview);
-        Assert.True(_session.TryResolve(Project, issue, () => true));
-
-        Assert.Throws<InvalidOperationException>(() =>
-            _session.TryRestore(Project, Preview, (_, _) => throw new InvalidOperationException("View is busy")));
-        // A restore queued for ever would run before every later request and fail each of them.
-        Assert.False(_session.HasPendingRestore(Project));
-    }
-
-    [Fact]
-    public void RestoreKeepsTheCurrentViewWhenReviewIsInactive()
-    {
-        ClashIssue issue = CreateIssue("Clash 1");
-        Focus(issue, Original);
-        Focus(issue, Preview);
-        Assert.True(_session.TryResolve(Project, issue, () => true));
-
-        Assert.True(_session.TryRestore(Project, "another view", (view, original) =>
-        {
-            Assert.Equal(Preview, view);
-            Assert.Null(original);
-        }));
-        Assert.False(_session.HasPendingRestore(Project));
+        Assert.False(_session.TryTakePendingClear("other project", out _));
+        Assert.True(_session.HasPendingClear(Project));
+        Assert.True(_session.TryTakePendingClear(Project, out string? view));
+        Assert.Equal(Preview, view);
+        Assert.False(_session.TryTakePendingClear(Project, out _));
     }
 
     [Fact]
@@ -187,10 +141,10 @@ public sealed class ClashReviewSessionTests
         Assert.Null(CreateIssue("Конфликт").Number);
     }
 
-    private ClashFocusMode Focus(ClashIssue issue, string activeView, bool zoomed = true, string[]? selection = null)
+    private ClashFocusMode Focus(ClashIssue issue, string activeView, bool zoomed = true)
     {
         ClashFocusMode mode = default;
-        _session.Show<string>(Project, activeView, issue, () => selection ?? [],
+        _session.Show<string>(Project, activeView, issue,
             plan =>
             {
                 mode = plan;

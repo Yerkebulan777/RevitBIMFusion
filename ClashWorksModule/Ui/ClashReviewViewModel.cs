@@ -49,6 +49,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool _updatingSettingsUi;
     private bool _selectionBusy;
     private bool _resolving;
+    private string? _resolvedNotice;
     private Task _resolution = Task.CompletedTask;
 
     // The report files one import loaded; the choice list shows them, the fields below mirror the selected one.
@@ -392,7 +393,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     {
         if (update.StatusMessage is { } status)
         {
-            SetStatus(status, update.Severity);
+            // The next row's preview must not wipe the confirmation of the clash just resolved.
+            SetStatus(_resolvedNotice is { } notice ? $"{notice} {status}" : status, update.Severity);
         }
         if (update.MissingLinks is { } missingLinks)
         {
@@ -424,7 +426,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (update.ResolveIssue is { } resolveIssue)
         {
-            ResolveIssueCore(resolveIssue, update.SelectNextUnresolved, update.StatusMessage);
+            ResolveIssueCore(resolveIssue, update.StatusMessage);
         }
         if (update.RegroupList && _host.IsReportDocumentValid && _projectKey is { } projectKey)
         {
@@ -434,7 +436,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         // The panel summary and the status line sit together under the snapshot: one copy is enough.
         if (update.StatusMessage is { Length: > 0 } shown && OpeningSummaryText.Contains(shown))
         {
-            SetStatus("");
+            SetStatus(_resolvedNotice ?? "");
+        }
+        if (update.UpdateOpeningPreview)
+        {
+            _resolvedNotice = null;
         }
         UpdateProgress();
     }
@@ -1477,7 +1483,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         RaiseView(new ClashPaneResolve(issue), "Revit занят. Повторите попытку.", allowSupersedePreview: true);
     }
 
-    private void ResolveIssueCore(ClashIssue issue, bool selectNextUnresolved, string? prefixMessage)
+    private void ResolveIssueCore(ClashIssue issue, string? prefixMessage)
     {
         if (_reportPath is not { } reportPath || !_host.IsReportDocumentActive || !_host.CanResolve(issue))
         {
@@ -1493,10 +1499,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         // A failed write into the report goes to the module's own log, even if another command took the shared logger since.
         _host.OpenLog(ClashDocumentRole.Report);
         _resolving = true;
-        _resolution = SaveResolutionAsync(reportPath, test, issue, selectNextUnresolved, prefixMessage);
+        _resolution = SaveResolutionAsync(reportPath, test, issue, prefixMessage);
     }
 
-    private async Task SaveResolutionAsync(string reportPath, ClashTest test, ClashIssue issue, bool selectNextUnresolved, string? prefixMessage)
+    private async Task SaveResolutionAsync(string reportPath, ClashTest test, ClashIssue issue, string? prefixMessage)
     {
         // Hidden rows of a merged clash are written together with it: all of them or none.
         ClashIssue[] rows = issue.Inner
@@ -1506,7 +1512,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         (ClashTest, ClashIssue)[] writes = rows.Select(row => (test, row)).ToArray();
         Exception? error = await Task.Run(() => SaveRows(reportPath, writes, ClashStatus.Resolved)).ConfigureAwait(false);
         var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _host.Post(() => CompleteResolution(completed, issue, rows, error, reportPath, selectNextUnresolved, prefixMessage));
+        _host.Post(() => CompleteResolution(completed, issue, rows, error, reportPath, prefixMessage));
         await completed.Task.ConfigureAwait(false);
     }
 
@@ -1524,7 +1530,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     }
 
     private void CompleteResolution(TaskCompletionSource<bool> completed, ClashIssue issue, ClashIssue[] rows,
-        Exception? error, string reportPath, bool selectNextUnresolved, string? prefixMessage)
+        Exception? error, string reportPath, string? prefixMessage)
     {
         try
         {
@@ -1555,24 +1561,27 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             string names = string.Join(", ", new[] { issue }.Concat(issue.Inner).Select(row => row.Name));
             _logger.LogInformation("Clash {Clash} marked resolved in {Path}", names, reportPath);
             string resolvedText = $"{names}: отмечено решённым.";
-            SetStatus(string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}");
+            _resolvedNotice = string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}";
+            SetStatus(_resolvedNotice);
             _openingPreview = null;
             _selectionPreviews.Clear();
+            // A queued preview of the next row carries the clear with it; on the last row nothing else would.
             _host.Post(() =>
             {
-                if (!_closed)
+                if (!_closed && _host.HasPendingClear)
                 {
-                    RestoreViewIfPending();
+                    RaiseView(new ClashPaneClearHighlight(), "Отмечено решённым. Подсветка снимется при следующем действии.");
                 }
             });
 
             // The next clash is picked from the grid's order, before the refresh changes it.
-            ClashIssue? nextIssue = selectNextUnresolved
-                ? (VisibleIssueSource?.Invoke() ?? Enumerable.Empty<ClashIssue>())
+            // Past the last row the search starts over from the top; the resolved clash itself never matches.
+            ClashIssue[] visible = VisibleIssueSource?.Invoke().ToArray() ?? [];
+            ClashIssue? nextIssue = visible
                     .SkipWhile(candidate => !ReferenceEquals(candidate, issue))
                     .Skip(1)
-                    .FirstOrDefault(candidate => candidate.Status != ClashStatus.Resolved && !candidate.IsLinkMissing)
-                : null;
+                    .Concat(visible)
+                    .FirstOrDefault(candidate => candidate.Status != ClashStatus.Resolved && !candidate.IsLinkMissing);
 
             RefreshIssues();
             if (nextIssue is not null)
@@ -1593,17 +1602,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             _selectionPreviews.Clear();
         }
-        RestoreViewIfPending();
         WallScanUpdated?.Invoke(InitialWallScanForWindow, CountReportWallClashes(), _host.IsWallScanPending);
         UpdateActions();
-    }
-
-    private void RestoreViewIfPending()
-    {
-        if (_host.HasPendingRestore)
-        {
-            RaiseView(new ClashPaneRestore(), "Отмечено решённым. Переключите вид для возврата.");
-        }
     }
 
     private void OnLinkSearchRequested(ClashPaneRequest request, ClashElement[] missing, string?[] anchorPaths) =>
@@ -1713,6 +1713,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         else if (request is not ClashPanePreview)
         {
+            if (request is not ClashPaneClearHighlight)
+            {
+                _resolvedNotice = null;
+            }
             _pendingSelectionPreview = null;
         }
         UpdateProgress();
@@ -1740,7 +1744,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             ClashPanePreview => "Подготовка предпросмотра…",
             ClashPaneExecute { ResolveOnly: true } => "Запись статуса коллизии…",
             ClashPaneExecute => "Размещение задания или отверстия…",
-            ClashPaneRestore => "Возврат к исходному виду…",
+            ClashPaneClearHighlight => "Снятие подсветки…",
             ClashPaneResolve => "Проверка коллизии…",
             _ when _host.IsRequestQueued => "Выполнение операции Revit…",
             _ when _currentReport is not null && _host.IsGroupingPending => "Группировка коллизий…",

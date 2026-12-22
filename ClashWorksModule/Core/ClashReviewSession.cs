@@ -4,12 +4,10 @@ internal sealed class ClashReviewSession<TProject, TViewId>
     where TProject : notnull
     where TViewId : class
 {
-    public sealed record OriginalView(TViewId Id, TViewId[] Selection);
-
-    private sealed record Preview(TViewId ViewId, OriginalView Original, ClashIssue? LastIssue, ClashFocusMode LastMode)
+    private sealed record Preview(TViewId ViewId, ClashIssue? LastIssue, ClashFocusMode LastMode)
     {
         public bool ZoomSucceeded { get; init; }
-        public bool RestorePending { get; init; }
+        public bool ClearPending { get; init; }
     }
 
     private readonly Dictionary<TProject, Preview> _previews = [];
@@ -18,7 +16,6 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         TProject project,
         TViewId activeView,
         ClashIssue issue,
-        Func<TViewId[]> readSelection,
         Func<ClashFocusMode, (TViewId ViewId, TPrepared Preview)> prepare,
         Func<TPrepared, (bool Zoomed, string Message)> show)
     {
@@ -26,11 +23,10 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         Preview? continuing = previous is not null && IsActive(previous, activeView) ? previous : null;
         ClashFocusMode lastMode = continuing?.LastMode ?? ClashFocusMode.LocalElement;
         ClashFocusMode mode = ClashFocusModes.Next(ReferenceEquals(continuing?.LastIssue, issue), lastMode);
-        OriginalView original = continuing?.Original ?? new OriginalView(activeView, readSelection());
         (TViewId viewId, TPrepared prepared) = prepare(mode);
 
         // The prepared view already shows new geometry. An earlier zoom can no longer authorize a write.
-        var current = new Preview(viewId, original, continuing?.LastIssue, lastMode);
+        var current = new Preview(viewId, continuing?.LastIssue, lastMode);
         _previews[project] = current;
         (bool zoomed, string message) = show(prepared);
         if (zoomed)
@@ -92,23 +88,25 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         }
 
         issue.MarkedResolved = true;
-        _previews[project] = _previews[project] with { RestorePending = true };
+        _previews[project] = _previews[project] with { ClearPending = true };
         return true;
     }
 
-    public bool HasPendingRestore(TProject project) =>
-        _previews.TryGetValue(project, out Preview? preview) && preview.RestorePending;
+    /// <summary>A resolved clash is still highlighted in the review view.</summary>
+    public bool HasPendingClear(TProject project) =>
+        _previews.TryGetValue(project, out Preview? preview) && preview.ClearPending;
 
-    public bool TryRestore(TProject project, TViewId activeView, Action<TViewId, OriginalView?> restore)
+    /// <summary>Hands out the review view to clear, once: a clear that failed would fail every later request.</summary>
+    public bool TryTakePendingClear(TProject project, out TViewId? viewId)
     {
-        if (!_previews.TryGetValue(project, out Preview? preview) || !preview.RestorePending)
+        viewId = null;
+        if (!_previews.TryGetValue(project, out Preview? preview) || !preview.ClearPending)
         {
             return false;
         }
 
-        // One attempt: a restore left pending after it threw would run before every later request and fail each of them.
-        _ = _previews.Remove(project);
-        restore(preview.ViewId, IsActive(preview, activeView) ? preview.Original : null);
+        _previews[project] = preview with { ClearPending = false };
+        viewId = preview.ViewId;
         return true;
     }
 

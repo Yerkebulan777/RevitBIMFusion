@@ -23,7 +23,6 @@ internal sealed class FakeHost : IClashReviewHost
     public bool CanSupersedePending { get; set; }
     public bool IsGroupingPending { get; set; }
     public bool IsWallScanPending { get; set; }
-    public bool HasPendingRestore { get; set; }
     public ClashPaneRequest? QueuedRequest { get; set; }
     public bool CanResolveResult { get; set; }
     public List<ClashOpeningSettings> Saved { get; } = [];
@@ -59,6 +58,7 @@ internal sealed class FakeHost : IClashReviewHost
         WallScanRequests++;
         return TryRaiseWallScanResult;
     }
+    public bool HasPendingClear { get; set; }
     public bool TryResolve(ClashIssue issue, Func<bool> save) => save();
     public void ForgetUnresolvedLinks() { }
     public void SaveSettings(ClashOpeningSettings settings) => Saved.Add(settings);
@@ -740,7 +740,7 @@ public sealed class ClashReviewViewModelTests
             Assert.DoesNotContain("<td>Resolved</td>", File.ReadAllText(second));
 
             vm.ResolveCommand.Execute(null);
-            vm.ApplyUpdate(new ClashPaneUpdate(null, null, false, issue) { SelectNextUnresolved = false });
+            vm.ApplyUpdate(new ClashPaneUpdate(null, null, false, issue));
             await vm.PendingResolution;
 
             Assert.Contains("<td>Resolved</td>", File.ReadAllText(second));
@@ -750,6 +750,36 @@ public sealed class ClashReviewViewModelTests
         {
             Directory.Delete(directory, true);
         }
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    public async Task ResolvingSelectsTheNextUnresolvedClash(int resolved, int expected)
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WriteReport(temp.Create(), "report.html", ("First clash", ""), ("Second clash", ""));
+        var (vm, host) = await ImportReportsAsync(report);
+        host.IsReportDocumentActive = true;
+        host.CanResolveResult = true;
+        ClashIssue[] issues = vm.ProjectIssues;
+        vm.VisibleIssueSource = () => issues;
+        ClashIssue? selected = null;
+        vm.SelectIssueRequested += issue => selected = issue;
+        vm.SetSelection([issues[resolved]], issues[resolved]);
+
+        vm.ResolveCommand.Execute(null);
+        host.HasPendingClear = true;
+        host.RaisedRequests.Clear();
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false, issues[resolved]));
+        await vm.PendingResolution;
+
+        Assert.Same(issues[expected], selected);
+        Assert.Contains(host.RaisedRequests, raised => raised.Request is ClashPaneClearHighlight);
+
+        vm.ApplyUpdate(new ClashPaneUpdate("Связь заменена.", null, true));
+        Assert.Contains("отмечено решённым", vm.StatusText);
+        Assert.Contains("Связь заменена.", vm.StatusText);
     }
 
     [Theory]
@@ -948,8 +978,8 @@ public sealed class ClashReviewViewModelTests
             new ClashPanePreview(issue, settings),
             new ClashPaneExecute([issue], settings),
             new ClashPaneExecute([issue], settings) { ResolveOnly = true },
-            new ClashPaneRestore(),
             new ClashPaneLoadLinks([], "report.html", "summary"),
+            new ClashPaneClearHighlight(),
         ];
 
         foreach (var request in requests)
