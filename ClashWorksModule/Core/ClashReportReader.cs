@@ -38,6 +38,9 @@ internal static class ClashReportReader
 
     private static readonly string[] _exportExtensions = [".nwc", ".rvt", ".nwd", ".ifc", ".dwg", ".rfa"];
 
+    private static readonly (string English, string Russian)[] _itemClasses =
+        [("item1Content", "элемент1Содержимое"), ("item2Content", "элемент2Содержимое")];
+
     private static readonly Regex _elementId = new(
         @"(?:Element ID|ID объекта|Идентификатор элемента|ИД элемента|Код элемента)\s*:\s*(?<id>[0-9]+)\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -199,7 +202,7 @@ internal static class ClashReportReader
         foreach ((HtmlNode cell, string content) in changes.OrderBy(change => change.Cell.InnerStartIndex))
         {
             if (cell.InnerStartIndex < copied || cell.InnerStartIndex + cell.InnerLength > text.Length
-                || text.Substring(cell.InnerStartIndex, cell.InnerLength) != cell.InnerHtml)
+                || !text.AsSpan(cell.InnerStartIndex, cell.InnerLength).SequenceEqual(cell.InnerHtml.AsSpan()))
             {
                 throw new InvalidDataException("The status cell position could not be verified in the file.");
             }
@@ -633,7 +636,7 @@ internal static class ClashReportReader
         }
 
         string? revitPath = extension == ".rvt" ? file.ToString() : null;
-        return new ClashElement(id, GetFileStem(file), revitPath is not null && Path.IsPathRooted(revitPath) ? revitPath : null);
+        return new ClashElement(id, GetFileStem(file).ToString(), revitPath is not null && Path.IsPathRooted(revitPath) ? revitPath : null);
     }
 
     private static ReadOnlySpan<char> FindModelFile(ReadOnlySpan<char> path)
@@ -677,8 +680,7 @@ internal static class ClashReportReader
             return null;
         }
 
-        string itemClass = $"item{itemNumber}Content";
-        string russianItemClass = $"элемент{itemNumber}Содержимое";
+        (string itemClass, string russianItemClass) = _itemClasses[itemNumber - 1];
         return cells.Where(cell => cell.HasClass(itemClass) || cell.HasClass(russianItemClass)).ToArray();
     }
 
@@ -694,7 +696,12 @@ internal static class ClashReportReader
     }
 
     internal static string? GetExportModelName(string path) =>
-        GetExportExtension(path.AsSpan()) is null ? null : GetFileStem(path.AsSpan());
+        GetExportExtension(path.AsSpan()) is null ? null : GetFileStem(path.AsSpan()).ToString();
+
+    /// <summary>Same test as <see cref="GetExportModelName"/> equal to <paramref name="name"/>, without building the string.</summary>
+    internal static bool IsExportModel(string path, string name) =>
+        GetExportExtension(path.AsSpan()) is not null
+        && GetFileStem(path.AsSpan()).Equals(name.AsSpan(), StringComparison.OrdinalIgnoreCase);
 
     private static string? GetExportExtension(ReadOnlySpan<char> path)
     {
@@ -715,7 +722,7 @@ internal static class ClashReportReader
         return null;
     }
 
-    private static string GetFileStem(ReadOnlySpan<char> path) => path[(path.LastIndexOfAny('/', '\\') + 1)..^4].ToString();
+    private static ReadOnlySpan<char> GetFileStem(ReadOnlySpan<char> path) => path[(path.LastIndexOfAny('/', '\\') + 1)..^4];
 
     private static ClashStatus ReadStatus(string text) => text.ToLowerInvariant() switch
     {

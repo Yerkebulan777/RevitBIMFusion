@@ -865,13 +865,27 @@ internal sealed class ClashFocusHandler(
         }
 
         // If a model is placed more than once, every matching pair must be clear.
-        foreach (ClashOpeningElement element in groups[0])
+        List<ExtractedElementGeometry> seconds = [];
+        try
         {
-            using var first = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element.Element, element.ToProject);
             foreach (ClashOpeningElement other in groups[1])
             {
-                using var second = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(other.Element, other.ToProject);
-                CheckGeometryPair(issue, first, second);
+                seconds.Add(ClashGeometryExtractor.ExtractElementSolidsAndMeshes(other.Element, other.ToProject));
+            }
+            foreach (ClashOpeningElement element in groups[0])
+            {
+                using var first = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element.Element, element.ToProject);
+                foreach (ExtractedElementGeometry second in seconds)
+                {
+                    CheckGeometryPair(issue, first, second);
+                }
+            }
+        }
+        finally
+        {
+            foreach (ExtractedElementGeometry second in seconds)
+            {
+                second.Dispose();
             }
         }
         _logger.LogInformation("Clash {Clash}: resolution checked, no solid intersection", issue.Name);

@@ -25,7 +25,8 @@ internal sealed record ClashListPlacement(ClashListLevel Level, string GroupName
 
     public ClashListLevel GroupLevel { get; init; } = Level;
 
-    public string GroupSortName => GroupName.ToUpperInvariant();
+    // Stored once for sorting; a `with` that changes GroupName would leave it stale (none does).
+    public string GroupSortName { get; } = GroupName.ToUpperInvariant();
 
     public static void AssignGroupLevels(IReadOnlyList<ClashIssue> issues, Func<ClashIssue, bool> isListed)
     {

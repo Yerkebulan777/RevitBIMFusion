@@ -196,6 +196,14 @@ public sealed class ClashWorksTests : IDisposable
         Assert.True(issues[2].FirstElement!.MatchesProject("Model", active, centralPath: null));
     }
 
+    [Theory]
+    [InlineData("KR", @"\\server\bim\kr.rvt", true)]
+    [InlineData("KR", "RSN://server/bim/KR.rvt", true)]
+    [InlineData("KR", @"\\server\bim\KR_old.rvt", false)]
+    [InlineData("KR", @"\\server\bim\KR.txt", false)]
+    public void MatchesProjectByCentralModelName(string sourceModel, string centralPath, bool expected) =>
+        Assert.Equal(expected, new ClashElement(1, sourceModel).MatchesProject("KR_local", "local.rvt", centralPath));
+
     [Fact]
     public void TouchesProjectWhenEitherElementIsLocal()
     {

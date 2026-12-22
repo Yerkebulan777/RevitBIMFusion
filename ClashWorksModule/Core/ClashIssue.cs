@@ -21,11 +21,9 @@ internal sealed record ClashElement(long Id, string? SourceModel, string? RevitP
                 || string.Equals(sourcePath, centralPath?.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
         }
 
-        string? centralName = centralPath is null ? null : ClashReportReader.GetExportModelName(centralPath);
         return SourceModel is null
             || string.Equals(SourceModel, modelName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(SourceModel, centralName, StringComparison.OrdinalIgnoreCase);
-
+            || (centralPath is not null && ClashReportReader.IsExportModel(centralPath, SourceModel));
     }
 
     public bool MatchesLink(string modelName, string modelPath, string? centralPath, string? typeName = null)
@@ -296,7 +294,8 @@ internal sealed record ClashIssue(
     public int ListOrder { get; set; }
 
     // WPF tracks selected rows by hash while their placement and resolution status can change.
-    public override int GetHashCode() => (Name, Group, RowFingerprint).GetHashCode();
+    // RowFingerprint is left out: it holds the whole report row and would be hashed again on every lookup.
+    public override int GetHashCode() => (Name, Group).GetHashCode();
 
     /// <summary>Last run of digits in the name ("Конфликт177" → 177, "Конфликт12 копия 2" → 2) for the list column; null when the name has none.</summary>
     public int? Number =>

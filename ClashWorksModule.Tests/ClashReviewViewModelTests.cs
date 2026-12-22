@@ -779,6 +779,49 @@ public sealed class ClashReviewViewModelTests
         Assert.False(vm.ActiveCommand.CanExecute(null));
     }
 
+    // Two tests can report the same row: the status goes to the selected row's own test.
+    [Fact]
+    public async Task ActiveButtonWritesTheSelectedTestOfTwoIdenticalRows()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WriteReport(temp.Create(), "twins.html", ("Clash", ""));
+        string table = File.ReadAllText(report);
+        static string Title(string name) => $"<table class=\"testSummaryTable\"><tr><td class=\"testName\">{name}</td></tr></table>";
+        File.WriteAllText(report, Title("A") + table + Title("B") + table);
+        var (vm, _) = await ImportReportsAsync(report);
+        ClashIssue second = vm.ProjectIssues[1];
+        vm.SetSelection([second], second);
+
+        vm.ActiveCommand.Execute(null);
+        await vm.PendingResolution;
+
+        Assert.Equal([ClashStatus.Active, ClashStatus.New],
+            ClashReportReader.Read(report).Select(test => Assert.Single(test.Issues).Status));
+    }
+
+    // The row-to-test lookup is cached per report: switching reports has to rebuild it.
+    [Fact]
+    public async Task ActiveButtonWritesTheNewReportAfterSwitching()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string first = WriteReport(directory, "first.html", ("First clash", ""));
+        string second = WriteReport(directory, "second.html", ("Second clash", ""));
+        var (vm, _) = await ImportReportsAsync(first, second);
+
+        foreach ((int index, string report) in new[] { (0, first), (1, second) })
+        {
+            vm.SelectedReportIndex = index;
+            ClashIssue issue = Assert.Single(vm.ProjectIssues);
+            vm.SetSelection([issue], issue);
+
+            vm.ActiveCommand.Execute(null);
+            await vm.PendingResolution;
+
+            Assert.Equal(ClashStatus.New, Assert.Single(Assert.Single(ClashReportReader.Read(report)).Issues).Status);
+        }
+    }
+
     // The insulation row is listed and hides the duct row. A row resolved on its own stays resolved;
     // only a clash resolved as a whole is reopened, both rows together.
     [Theory]

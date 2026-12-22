@@ -41,13 +41,15 @@ internal static class ClashOpeningSymbolSelector
             ? []
             : _modelDisciplinePattern.Matches(context.ModelName).Cast<Match>().Select(match => match.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
+        string[] tokenPatterns = [.. modelTokens.Select(token => $"{LeftBoundary}{Regex.Escape(token)}{RightBoundary}")];
+
         int bestScore = 0;
         string? bestName = null;
 
         foreach (string name in symbolNames)
         {
             int score = primary.IsMatch(name) ? 4 : secondary is not null && secondary.IsMatch(name) ? 2 : 0;
-            if (modelTokens.Any(token => Regex.IsMatch(name, $"{LeftBoundary}{Regex.Escape(token)}{RightBoundary}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
+            if (tokenPatterns.Any(pattern => Regex.IsMatch(name, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
             {
                 score += 3;
             }

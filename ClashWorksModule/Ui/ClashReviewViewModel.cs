@@ -61,6 +61,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private string _activeButtonText = MarkActiveText;
     private string? _reportPath;
     private IReadOnlyList<ClashTest> _reportTests = [];
+    private IReadOnlyList<ClashTest>? _indexedTests;
+    private readonly Dictionary<ClashIssue, ClashTest> _testByIssue = new(new SameRow());
     private (string ModelName, string ModelPath, string? CentralPath)? _projectKey;
 
     // The selected report's issues in report order; null until a report is shown.
@@ -1099,6 +1101,33 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         issue is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
         && issue.Status != ClashStatus.Resolved && !issue.BlocksPlacement;
 
+    // Built on first use for the current report; a new _reportTests list rebuilds it.
+    private ClashTest? FindTest(ClashIssue issue)
+    {
+        if (!ReferenceEquals(_indexedTests, _reportTests))
+        {
+            _testByIssue.Clear();
+            foreach (ClashTest test in _reportTests)
+            {
+                foreach (ClashIssue row in test.Issues)
+                {
+                    _testByIssue[row] = test;
+                }
+            }
+            _indexedTests = _reportTests;
+        }
+
+        return _testByIssue.TryGetValue(issue, out ClashTest? found) ? found : null;
+    }
+
+    // By reference: the record's value equality covers mutable fields and must not decide which test a row belongs to.
+    private sealed class SameRow : IEqualityComparer<ClashIssue>
+    {
+        public bool Equals(ClashIssue? x, ClashIssue? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(ClashIssue issue) => RuntimeHelpers.GetHashCode(issue);
+    }
+
     private static bool AllActive(ClashIssue[] issues) =>
         issues.Length > 0 && issues.All(issue => issue.Status == ClashStatus.Active);
 
@@ -1125,10 +1154,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 .Where(row => status == ClashStatus.New
                     ? row.OwnStatus == ClashStatus.Active
                     : issue.Status == ClashStatus.Resolved || row.OwnStatus != ClashStatus.Resolved))
-            .SelectMany(row => _reportTests
-                .Where(test => test.Issues.Any(candidate => ReferenceEquals(candidate, row)))
-                .Take(1)
-                .Select(test => (test, row)))
+            .Select(row => (Test: FindTest(row), Row: row))
+            .Where(pair => pair.Test is not null)
+            .Select(pair => (pair.Test!, pair.Row))
             .ToArray();
         _host.OpenLog(ClashDocumentRole.Report);
         _resolving = true;
@@ -1386,7 +1414,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return;
         }
 
-        ClashTest? test = _reportTests.FirstOrDefault(candidate => candidate.Issues.Any(row => ReferenceEquals(row, issue)));
+        ClashTest? test = FindTest(issue);
         if (test is null)
         {
             return;
