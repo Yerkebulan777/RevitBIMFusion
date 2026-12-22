@@ -73,6 +73,8 @@ internal static class ClashOpeningSearch
     public static List<(LinkedTask Element, Box3D Box)> FindLinkedTasks(ExistingTargetQuery query)
     {
         List<(LinkedTask Element, Box3D Box)> found = [];
+        // Every link and every family near the clash, taken or not: why a task of a link was missed.
+        List<string> seen = [];
         using Transform toOpening = query.Frame.Inverse;
         using var categories = new ElementMulticategoryFilter(
             [BuiltInCategory.OST_GenericModel, BuiltInCategory.OST_SpecialityEquipment]);
@@ -84,6 +86,7 @@ internal static class ClashOpeningSearch
             using Outline outline = ClashOpeningGeometry.BuildSearchOutline(frameInLink, query.Required, SpatialSearchPaddingFeet);
             using var bboxFilter = new BoundingBoxIntersectsFilter(outline);
             using var collector = new FilteredElementCollector(linked);
+            seen.Add($"link {ElementIdHelper.GetRaw(link.Id)} «{linked.Title}»");
 
             foreach (FamilyInstance candidate in collector
                 .WherePasses(categories)
@@ -91,14 +94,32 @@ internal static class ClashOpeningSearch
                 .WherePasses(bboxFilter)
                 .Cast<FamilyInstance>())
             {
-                if (candidate.DesignOption is { IsPrimary: false }
-                    || candidate.MEPModel?.ConnectorManager?.Connectors.Size > 0
-                    || MeasureCuboid(candidate, toProject, toOpening) is not { } box)
+                long id = ElementIdHelper.GetRaw(candidate.Id);
+                string family = candidate.Symbol.FamilyName;
+                if (candidate.DesignOption is { IsPrimary: false })
                 {
-                    continue;
+                    seen.Add($"{id} ({family}): secondary design option");
                 }
-                found.Add((new LinkedTask(ElementIdHelper.GetRaw(candidate.Id), linked.Title, candidate.Symbol.FamilyName), box));
+                else if (candidate.MEPModel?.ConnectorManager?.Connectors.Size > 0)
+                {
+                    seen.Add($"{id} ({family}): has connectors");
+                }
+                else if (MeasureCuboid(candidate, toProject, toOpening) is not { } box)
+                {
+                    seen.Add($"{id} ({family}): not one box-shaped solid along the opening axes");
+                }
+                else
+                {
+                    seen.Add($"{id} ({family}): {ClashGeometryBounds.DescribeMm(box)}");
+                    found.Add((new LinkedTask(id, linked.Title, family), box));
+                }
             }
+        }
+        if (seen.Count > 0)
+        {
+            _logger.LogInformation(
+                "Clash {Clash}: link task search (host depth {Min}..{Max} mm): {Seen}",
+                query.Clash, UnitManager.FootToWholeMm(query.Depth.Min), UnitManager.FootToWholeMm(query.Depth.Max), string.Join("; ", seen));
         }
         return found;
     }
