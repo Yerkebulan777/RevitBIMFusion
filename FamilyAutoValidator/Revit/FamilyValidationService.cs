@@ -25,7 +25,7 @@ public sealed class FamilyValidationService(ILogger<FamilyValidationService> log
     {
         var stopwatch = Stopwatch.StartNew();
         EnsureAuthenticated();
-        FmProject project = ResolveProject(title);
+        (FmProject project, string? projectWarning) = ResolveProject(title);
         EnsurePackageNumber(packageNumber);
         logger.LogInformation("Validating {Model} against Family Manager", modelPath);
         logger.LogInformation("Collected {Families} families and system types for {Model}", collected.Entries.Count, title);
@@ -45,7 +45,7 @@ public sealed class FamilyValidationService(ILogger<FamilyValidationService> log
             summary.Percent,
             stopwatch.ElapsedMilliseconds,
             reportPath);
-        return new FmValidationRun(summary, project, packageNumber, title, reportPath);
+        return new FmValidationRun(summary, project, packageNumber, title, reportPath, projectWarning);
     }
 
     /// <summary>Токен действителен — используем; иначе вход по сохранённым учётным данным.</summary>
@@ -70,7 +70,7 @@ public sealed class FamilyValidationService(ILogger<FamilyValidationService> log
         return FmApiClient.GetPackageNumbers(_tokens);
     }
 
-    private FmProject ResolveProject(string title)
+    private (FmProject Project, string? Warning) ResolveProject(string title)
     {
         if (!ProjectCodeResolver.TryParseCode(title, out int code))
         {
@@ -78,21 +78,20 @@ public sealed class FamilyValidationService(ILogger<FamilyValidationService> log
         }
 
         List<FmProject> matches = FmApiClient.GetProjects(_tokens).FindAll(project => ProjectCodeResolver.NameStartsWithCode(project.ProjectName, code));
+        string? warning = ProjectCodeResolver.DescribeMatchProblem(code, matches);
+        if (warning is not null)
+        {
+            logger.LogWarning("{Warning}", warning);
+        }
+
         if (matches.Count == 0)
         {
             // Как пользователь без выбранного проекта: через 1 с проверка с пустым проектом.
-            logger.LogWarning("No BI Design project name starts with {Code}; validating without project in 1 s", code);
             Thread.Sleep(1000);
-            return new FmProject();
+            return (new FmProject(), warning);
         }
 
-        if (matches.Count > 1)
-        {
-            string names = string.Join(", ", matches.Select(match => match.ProjectName));
-            logger.LogWarning("Project code {Code} matches {Count} BI Design projects: {Names}. Using the first one.", code, matches.Count, names);
-        }
-
-        return matches[0];
+        return (matches[0], warning);
     }
 
     private void EnsurePackageNumber(int packageNumber)

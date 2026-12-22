@@ -53,7 +53,8 @@ public sealed class FamilyAutoValidateWorkerCommand(ILogger<FamilyAutoValidateWo
             var service = new FamilyValidationService(LoggerFactory.CreateLogger<FamilyValidationService>());
             FmValidationRun run = service.Validate(uidoc.Document, packageNumber, reportPath, modelTitle);
             logger.LogInformation("FAMVAL report: {Report}", reportPath);
-            return ResultFile.Done(reportPath, $"Процент валидации: {run.Summary.Percent}%; ошибок: {run.Summary.TotalErrorCount}");
+            string summary = $"Процент валидации: {run.Summary.Percent}%; ошибок: {run.Summary.TotalErrorCount}";
+            return ResultFile.Done(reportPath, run.ProjectWarning is { } warning ? $"{summary}. {warning}" : summary);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
@@ -62,10 +63,23 @@ public sealed class FamilyAutoValidateWorkerCommand(ILogger<FamilyAutoValidateWo
         }
         finally
         {
+            CopyLog(logPath, Path.Combine(outputDirectory, $"{Path.GetFileNameWithoutExtension(task.FilePath)}_validation.log"));
+        }
+    }
+
+    // A log copy that fails must not turn a finished check into a failed one.
+    private void CopyLog(string logPath, string destination)
+    {
+        try
+        {
             if (File.Exists(logPath))
             {
-                File.Copy(logPath, Path.Combine(outputDirectory, "validation.log"), overwrite: true);
+                File.Copy(logPath, destination, overwrite: true);
             }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "FAMVAL log was not copied to {Path}", destination);
         }
     }
 }

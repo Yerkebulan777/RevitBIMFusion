@@ -123,7 +123,8 @@ public sealed class FamilyAutoValidateHandler : IApplicationCommandHandler
             MainContent = (run.Project.ProjectName.Length == 0 ? "Проект: не найден в BI Design" : $"Проект: {run.Project.ProjectName} (шифр {run.Project.Code})") + $", ПЧ {run.PackageNumber}.\n"
                 + $"Семейств: {run.Summary.FamilyCount}, с ошибками: {run.Summary.FamilyErrorCount}.\n"
                 + $"Системных типов: {run.Summary.TypeSizeCount}, с ошибками: {run.Summary.TypeSizeErrorCount}.\n"
-                + $"Отчёт: {run.ReportPath}",
+                + $"Отчёт: {run.ReportPath}"
+                + (run.ProjectWarning is { } warning ? $"\n\nВнимание. {warning}" : ""),
         };
         dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Открыть отчёт в Excel");
         dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Открыть папку с отчётом");

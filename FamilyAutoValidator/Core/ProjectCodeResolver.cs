@@ -23,4 +23,12 @@ public static class ProjectCodeResolver
             && projectName.StartsWith(prefix, StringComparison.Ordinal)
             && (projectName.Length == prefix.Length || !char.IsDigit(projectName[prefix.Length]));
     }
+
+    /// <summary>Что не так с выбором проекта по шифру; null — совпал ровно один.</summary>
+    public static string? DescribeMatchProblem(int code, IReadOnlyList<FmProject> matches) => matches.Count switch
+    {
+        0 => $"Проект с шифром {code} не найден в BI Design: проверка выполнена без проекта.",
+        1 => null,
+        _ => $"Шифру {code} соответствуют несколько проектов ({string.Join(", ", matches.Select(match => match.ProjectName))}): взят первый.",
+    };
 }

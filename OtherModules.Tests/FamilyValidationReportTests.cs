@@ -43,6 +43,26 @@ public sealed class FamilyValidationReportTests
         Assert.Equal(expected, ProjectCodeResolver.NameStartsWithCode(name, 3240));
     }
 
+    [Theory]
+    [InlineData(0, "без проекта")]
+    [InlineData(1, null)]
+    [InlineData(2, "взят первый")]
+    public void ProjectMatchProblemIsReportedUnlessExactlyOne(int count, string? expected)
+    {
+        FmProject[] matches = [.. Enumerable.Range(1, count).Select(i => new FmProject { ProjectName = $"3240 ЖК {i}" })];
+
+        string? problem = ProjectCodeResolver.DescribeMatchProblem(3240, matches);
+
+        if (expected is null)
+        {
+            Assert.Null(problem);
+        }
+        else
+        {
+            Assert.Contains(expected, problem);
+        }
+    }
+
     [Fact]
     public void UniqueNameWorksWhenResponseOmitsKindAndCategory()
     {

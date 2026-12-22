@@ -51,7 +51,20 @@ public sealed class Application : ExternalApplication
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            throw new InvalidOperationException("Failed to initialize RevitBIMFusion application.", ex);
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TaskFilePathResolver.TaskFileEnvVar)))
+            {
+                throw new InvalidOperationException("Failed to initialize RevitBIMFusion application.", ex);
+            }
+
+            // Nobody is there to close an error dialog: report the failure and close Revit.
+            ILogger<Application> logger = LoggerFactory.CreateLogger<Application>();
+            logger.LogCritical(ex, "Startup failed; closing headless Revit");
+            if (TaskFilePathResolver.TryResolveEnvTaskFile(out string? taskFilePath))
+            {
+                WriteHeadlessFailure(taskFilePath!, $"RevitBIMFusion: ошибка запуска add-in: {ex.Message}", logger);
+            }
+
+            ShutdownLoggingAndKillInHeadless();
         }
     }
 
