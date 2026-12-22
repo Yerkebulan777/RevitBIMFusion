@@ -73,6 +73,10 @@ internal sealed class ClashFocusHandler(
         public List<string> Skipped { get; } = [];
         // Skipped goes to the log; Problems says the same to the user.
         public List<string> Problems { get; } = [];
+        // Never cleared: a placement over several clashes reports every substitute, a second collection adds no copy.
+        public HashSet<string> Replacements { get; } = [];
+        // Off for the resolution check: a deleted element must stay deleted there.
+        public bool AllowSubstitute { get; init; } = true;
         public List<ClashElement> MissingLinks { get; } = [];
         public int MissingInLoadedLinkCount { get; set; }
         public bool HasDeletedLinkedElement { get; set; }
@@ -707,6 +711,11 @@ internal sealed class ClashFocusHandler(
                 summary += " · не все элементы в модели";
                 focusSeverity = ClashMessageSeverity.Warning;
             }
+            if (collected.Replacements.Count > 0)
+            {
+                summary += $" · {string.Join(" ", collected.Replacements)}";
+                focusSeverity = ClashMessageSeverity.Warning;
+            }
             if (!zoomed)
             {
                 focusSeverity = ClashMessageSeverity.Error;
@@ -750,7 +759,8 @@ internal sealed class ClashFocusHandler(
             }
             uiDocument.RefreshActiveView();
         }
-        return new ClashHandlerUpdate(pairError.Length > 0 ? pairError : null, preview, true) { Severity = ClashMessageSeverity.Warning };
+        string note = pairError.Length > 0 ? pairError : string.Join(" ", collected.Replacements);
+        return new ClashHandlerUpdate(note.Length > 0 ? note : null, preview, true) { Severity = ClashMessageSeverity.Warning };
     }
 
     private ClashHandlerUpdate HandleOpeningExecute(UIDocument uiDocument, ClashOpeningExecuteRequest request)
@@ -827,8 +837,9 @@ internal sealed class ClashFocusHandler(
                     singleIssue.Name, _review.WhyNotResolvable(document, singleIssue));
             }
         }
-        ClashMessageSeverity severity = result.Succeeded ? ClashMessageSeverity.Info : ClashMessageSeverity.Warning;
-        return new ClashHandlerUpdate(result.Message, result.UpdatedPreview, true, resolve) { Severity = severity };
+        ClashMessageSeverity severity = result.Succeeded && collected.Replacements.Count == 0 ? ClashMessageSeverity.Info : ClashMessageSeverity.Warning;
+        string message = string.Join(" ", new[] { result.Message }.Concat(collected.Replacements));
+        return new ClashHandlerUpdate(message, result.UpdatedPreview, true, resolve) { Severity = severity };
     }
 
     private ClashHandlerUpdate CheckResolution(ClashResolveRequest request)
@@ -860,7 +871,7 @@ internal sealed class ClashFocusHandler(
                 return;
             }
         }
-        using var collected = new CollectedClashElements();
+        using var collected = new CollectedClashElements { AllowSubstitute = false };
         CollectElements(document, issue, project, collected);
         if (collected.HasDeletedLinkedElement)
         {
@@ -1106,6 +1117,16 @@ internal sealed class ClashFocusHandler(
                         issue.Name, item.Id, ElementIdHelper.GetRaw(match.Element.Id), ElementIdHelper.GetRaw(match.Instance.Id));
                 }
             }
+            if (candidates.Count == 0 && linkLoaded && state.AllowSubstitute
+                && FindLinkedAtPoint(document, issue, state.LocalElements, matchedLinks,
+                    itemNumber == 1 ? issue.FirstElementName : issue.SecondElementName, symbols) is { } atPoint)
+            {
+                candidates.Add(atPoint);
+                state.Replacements.Add($"{issue.Name}: элемент {itemNumber} (ID {item.Id}) не найден в связи {LinkFileName(item)}, "
+                    + $"взят «{atPoint.Element.Name}» (ID {ElementIdHelper.GetRaw(atPoint.Element.Id)}) у точки коллизии.");
+                _logger.LogWarning("Clash {Clash}: element {ItemId} not found, took {InstanceId} standing at the clash point in link {LinkId}",
+                    issue.Name, item.Id, ElementIdHelper.GetRaw(atPoint.Element.Id), ElementIdHelper.GetRaw(atPoint.Instance.Id));
+            }
             if (candidates.Count > 0)
             {
                 state.LinkedGroups.Add(candidates);
@@ -1138,6 +1159,7 @@ internal sealed class ClashFocusHandler(
     }
 
     private static readonly double InstanceToleranceFeet = UnitManager.MmToFoot(50);
+    private static readonly double SizeToleranceFeet = UnitManager.MmToFoot(10);
 
     private static LinkedClashElement? ResolveLinkedSymbol(Document document, ClashIssue issue, IReadOnlyList<Element> locals, List<(LoadedLink Link, FamilySymbol Symbol)> symbols, List<string> misses, out string? problem)
     {
@@ -1169,6 +1191,69 @@ internal sealed class ClashFocusHandler(
             problem = $"в отчёте указан тип семейства, а не экземпляр. В пределах 50 мм от точки коллизии нужен один экземпляр: {found}.";
         }
         return instances.Match;
+    }
+
+    // The report's ID leads nowhere: take the link element at the clash point that is like the reported one, by name or by size.
+    private static LinkedClashElement? FindLinkedAtPoint(Document document, ClashIssue issue, IReadOnlyList<Element> locals, List<LoadedLink> links,
+        string name, List<(LoadedLink Link, FamilySymbol Symbol)>? symbols)
+    {
+        if (issue.PointMeters is null || locals.Count != 1
+            || ClashGeometryExtractor.TryGetHostBox(locals[0]) is not { } anchor
+            || ToInternalPoint(document, issue.PointMeters, anchor) is not { } point)
+        {
+            return null;
+        }
+
+        var matches = new NearestClashInstance<LinkedClashElement>(InstanceToleranceFeet);
+        using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(locals[0]);
+        foreach (LoadedLink link in links)
+        {
+            using Transform inverse = link.Transform.Inverse;
+            XYZ center = inverse.OfPoint(new XYZ(point.MinX, point.MinY, point.MinZ));
+            var linkPoint = new Box3D(center.X, center.Y, center.Z, center.X, center.Y, center.Z);
+            var reach = new XYZ(InstanceToleranceFeet, InstanceToleranceFeet, InstanceToleranceFeet);
+            using var outline = new Outline(center - reach, center + reach);
+            using var atPoint = new BoundingBoxIntersectsFilter(outline);
+            using var collector = new FilteredElementCollector(link.Document);
+            Box3D[] sizes = symbols?.Where(item => ReferenceEquals(item.Link.Instance, link.Instance))
+                .Select(item => SymbolBox(item.Symbol)).OfType<Box3D>().ToArray() ?? [];
+            foreach (Element element in collector.WhereElementIsNotElementType().WherePasses(atPoint))
+            {
+                if (element.Category?.CategoryType != CategoryType.Model
+                    || element is RevitLinkInstance or SpatialElement or InsulationLiningBase
+                    || ClashGeometryExtractor.TryGetHostBox(element) is not { } box)
+                {
+                    continue;
+                }
+                bool alike = (name.Length > 0 && string.Equals(element.Name, name, StringComparison.OrdinalIgnoreCase))
+                    || sizes.Any(size => ClashSectionBoxMath.SameSize(size, box, SizeToleranceFeet));
+                if (alike && ClashesAtPoint(local, element, link.Transform, point))
+                {
+                    matches.Consider(new LinkedClashElement(link.Instance, element, link.Transform), linkPoint, box);
+                }
+            }
+        }
+        return matches.Match;
+    }
+
+    // A box around a sloped run holds points metres away from it, so the solids have to meet at the clash point.
+    private static bool ClashesAtPoint(ExtractedElementGeometry local, Element candidate, Transform toHost, Box3D point)
+    {
+        using ExtractedElementGeometry other = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate, toHost);
+        List<Solid> overlaps = ClashGeometryExtractor.TryComputeSolidIntersections(local.Solids, other.Solids).Solids;
+        // Each overlap on its own: one box around two crossings would hold the empty space between them.
+        bool met = overlaps.Any(overlap => ClashGeometryBounds.FromSolid(overlap) is { } bounds
+            && point.SquaredDistanceTo(bounds) <= InstanceToleranceFeet * InstanceToleranceFeet);
+        overlaps.ForEach(overlap => overlap.Dispose());
+        return met;
+    }
+
+    private static Box3D? SymbolBox(FamilySymbol symbol)
+    {
+        using var options = new Options();
+        using GeometryElement? geometry = symbol.get_Geometry(options);
+        using BoundingBoxXYZ? box = geometry?.GetBoundingBox();
+        return box is null ? null : new Box3D(box.Min.X, box.Min.Y, box.Min.Z, box.Max.X, box.Max.Y, box.Max.Z);
     }
 
     private static void CollectInstances(LoadedLink link, FamilySymbol symbol, Box3D point,

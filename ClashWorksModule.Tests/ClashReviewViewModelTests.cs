@@ -175,6 +175,14 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public void SameSizeIgnoresAxisOrderButNotADifferentSection()
+    {
+        var type = new Box3D(0, 0, 0, 1, 2, 3);
+        Assert.True(ClashSectionBoxMath.SameSize(type, new Box3D(5, 5, 5, 8, 6, 7), 0.01));
+        Assert.False(ClashSectionBoxMath.SameSize(type, new Box3D(0, 0, 0, 1, 2, 4), 0.01));
+    }
+
+    [Fact]
     public async Task DroppedPreviewShowsTheHandlerReasonInThePanel()
     {
         using var temp = new TestSupport.TempDirectory();
@@ -189,6 +197,7 @@ public sealed class ClashReviewViewModelTests
         vm.ApplyUpdate(new ClashPaneUpdate(reason, null, true) { Severity = ClashMessageSeverity.Warning });
 
         Assert.Contains(reason, vm.OpeningSummaryText);
+        Assert.Equal("", vm.StatusText);
     }
 
     [Fact]

@@ -223,24 +223,6 @@
                          AutomationProperties.Name="{Binding ProgressText}" />
         </StackPanel>
 
-        <TextBlock Grid.Row="4" Margin="0,6,0,0" TextWrapping="Wrap"
-                   Text="{Binding OpeningSummaryText}"
-                   Visibility="{Binding OpeningSummaryVisible, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock.Style>
-                <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
-                            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Error}">
-                            <Setter Property="Foreground" Value="Firebrick" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </TextBlock.Style>
-        </TextBlock>
-
         <Border Grid.Row="5" Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVisibility}}"
                 Margin="0,8,0,0" Padding="12" Background="#F7F9FB" CornerRadius="5"
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
@@ -414,6 +396,23 @@
                         </Border.Style>
                         <TextBlock TextWrapping="Wrap" Text="{Binding IssueCountText}" />
                     </Border>
+                    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap"
+                               Text="{Binding OpeningSummaryText}"
+                               Visibility="{Binding OpeningSummaryVisible, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock.Style>
+                            <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
+                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Error}">
+                                        <Setter Property="Foreground" Value="Firebrick" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                     <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding StatusText}">
                         <TextBlock.Style>
                             <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">

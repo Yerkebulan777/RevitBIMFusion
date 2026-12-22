@@ -425,6 +425,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             _host.TryRaiseGrouping(_reportTests, projectKey);
         }
         UpdateActions();
+        // The panel summary and the status line sit together under the snapshot: one copy is enough.
+        if (update.StatusMessage is { Length: > 0 } shown && OpeningSummaryText.Contains(shown))
+        {
+            SetStatus("");
+        }
         UpdateProgress();
     }
 

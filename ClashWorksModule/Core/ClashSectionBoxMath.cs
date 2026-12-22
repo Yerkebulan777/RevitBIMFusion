@@ -162,6 +162,19 @@ internal sealed class NearestClashInstance<T>(double tolerance) where T : class
 
 internal static class ClashSectionBoxMath
 {
+    // shortcut: axis-aligned extents, so an element turned off the axes does not match; compare solids if that happens.
+    public static bool SameSize(Box3D first, Box3D second, double tolerance)
+    {
+        static double[] Extents(Box3D box)
+        {
+            double[] extents = [box.MaxX - box.MinX, box.MaxY - box.MinY, box.MaxZ - box.MinZ];
+            Array.Sort(extents);
+            return extents;
+        }
+
+        return Extents(first).Zip(Extents(second), (a, b) => Math.Abs(a - b)).All(gap => gap <= tolerance);
+    }
+
     public static Box3D ComputeFocusBox(Box3D primaryBox, Box3D? secondaryBox, Box3D? solidIntersectionBox, double margin, double maxClearanceGap)
     {
         if (solidIntersectionBox is { } exact)
