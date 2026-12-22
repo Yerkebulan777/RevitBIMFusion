@@ -30,7 +30,7 @@ internal sealed record ClashOpeningSettings(
     double PipeClearanceMm = 50,
     double DuctClearanceMm = 50,
     double TrayClearanceMm = 50,
-    double SizeStepMm = 5,
+    double SizeStepMm = 10,
     double ElevationStepMm = 5,
     double MergeGapMm = 150,
     ClashOpeningMode LocalHostMode = ClashOpeningMode.Opening,
