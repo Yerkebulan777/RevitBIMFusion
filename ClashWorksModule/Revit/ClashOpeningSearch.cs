@@ -77,7 +77,7 @@ internal static class ClashOpeningSearch
         List<string> seen = [];
         using Transform toOpening = query.Frame.Inverse;
         using var categories = new ElementMulticategoryFilter(
-            [BuiltInCategory.OST_GenericModel, BuiltInCategory.OST_SpecialityEquipment]);
+            [BuiltInCategory.OST_GenericModel, BuiltInCategory.OST_MechanicalEquipment]);
         foreach ((RevitLinkInstance link, Document linked) in LinkHelper.EnumerateLoadedLinks(query.Document))
         {
             using Transform toProject = link.GetTotalTransform();
