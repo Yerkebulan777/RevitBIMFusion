@@ -82,6 +82,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     // Identifies the disk search in progress; a search whose token is no longer current is discarded.
     private object? _linkSearch;
+    // The summary of a report chosen while Revit was busy: its links are loaded once the queue is free.
+    private string? _waitingLinksSummary;
 
     private string _statusText = IdleStatus;
     private ClashMessageSeverity _statusSeverity;
@@ -318,6 +320,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     /// <summary>Repeats the progress caption: a handler may end without reporting, so the queue is read again.</summary>
     public void UpdateProgress()
     {
+        if (_waitingLinksSummary is { } summary && !_host.IsRequestQueued && _linkSearch is null)
+        {
+            RequestReportLinks(summary);
+        }
         if (NeedsPreviewRetry && !_host.IsRequestQueued && _linkSearch is null)
         {
             NeedsPreviewRetry = false;
@@ -667,16 +673,28 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             severity = ClashMessageSeverity.Warning;
         }
 
-        // Load (or locate on disk) the links this report needs and the others of the section; a pending request leaves them to the first zoom.
-        if (_host.IsReportDocumentActive && (!_host.IsRequestQueued || _host.CanSupersedePending) && _linkSearch is null)
-        {
-            _host.ForgetUnresolvedLinks();
-            ClashElement[][] linkElements = ClashIssue.FindLinkElements(report.ReportIssues,
-                projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
-            // The link handler works on the active document, which may have changed since the import.
-            RaiseView(new ClashPaneLoadLinks(linkElements, report.Path, summary), summary, allowSupersedePreview: true);
-        }
+        RequestReportLinks(summary);
         return (summary, severity);
+    }
+
+    // Loads (or locates on disk) the links the current report needs and the others of the section; waits for a pending request.
+    private void RequestReportLinks(string summary)
+    {
+        _waitingLinksSummary = null;
+        // The link handler works on the active document, which may have changed since the import.
+        if (_closed || _currentReport is not { } report || _projectKey is not { } projectKey || !_host.IsReportDocumentActive)
+        {
+            return;
+        }
+        if ((_host.IsRequestQueued && !_host.CanSupersedePending) || _linkSearch is not null)
+        {
+            _waitingLinksSummary = summary;
+            return;
+        }
+        _host.ForgetUnresolvedLinks();
+        ClashElement[][] linkElements = ClashIssue.FindLinkElements(report.ReportIssues,
+            projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
+        RaiseView(new ClashPaneLoadLinks(linkElements, report.Path, summary), summary, allowSupersedePreview: true);
     }
 
     // Back to the window's start: no report to show, so nothing of the previous import stays in the fields.

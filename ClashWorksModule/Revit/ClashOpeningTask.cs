@@ -300,20 +300,6 @@ internal static class ClashOpeningTask
                     $"Диагональ {noun} превышает {ClashOpeningSizing.MaxOpeningDiagonalMm} мм. Выполните вручную.");
             }
 
-            // Where the link's tasks stand, our own box is not placed and its edges do not matter.
-            string? warning = decision.Linked is { ReplacesOurs: true }
-                ? null
-                : ClashOpeningGeometry.CheckHostBoundsWarning(measured.HostBox, resolution.Sized);
-            // Only the links of the report are named to the user; the log names these.
-            if (measured.UnloadedLinks.Length > 0 && decision.Linked is not { ReplacesOurs: true }
-                && (decision.Match is not null || decision.Absorbed.Length > 0))
-            {
-                warning = $"Загружены не все связи секции, поэтому размер существующего не уменьшается. {warning}".TrimEnd();
-            }
-            if (resolution.LeftOversized && decision.Linked is not { ReplacesOurs: true })
-            {
-                warning = $"Существующее больше нужного более чем на {ClashOpeningSizing.MaxCorrectionMm} мм и не корректируется. {warning}".TrimEnd();
-            }
             string levelText = FormattableString.Invariant($"{level.Name} ({UnitManager.FootToWholeMm(level.ProjectElevation):0} mm)");
             // One line per plan, preview included: it answers why the button offers what it does.
             _logger.LogInformation(
@@ -338,7 +324,7 @@ internal static class ClashOpeningTask
                 decision.Symbols,
                 decision.Match?.Element,
                 decision.Absorbed,
-                warning,
+                DescribeWarnings(measured, decision),
                 decision.OpeningFamily,
                 decision.Linked,
                 scope.Clash);
@@ -352,6 +338,24 @@ internal static class ClashOpeningTask
         {
             measured?.ExtractedHost?.Dispose();
         }
+    }
+
+    // What the preview warns about. Where the link's tasks stand, nothing of ours is placed and none of it matters.
+    private static string? DescribeWarnings(PlanMeasurements measured, PlanDecision decision)
+    {
+        if (decision.Linked is { ReplacesOurs: true })
+        {
+            return null;
+        }
+        string? oversized = decision.Resolution.LeftOversized
+            ? $"Существующее больше нужного более чем на {ClashOpeningSizing.MaxCorrectionMm} мм с одной из сторон, размер не уменьшается."
+            : null;
+        string? unloaded = measured.UnloadedLinks.Length > 0 && (decision.Match is not null || decision.Absorbed.Length > 0)
+            ? $"Не загружены связи секции: {string.Join(", ", measured.UnloadedLinks)}. Размер существующего не уменьшается."
+            : null;
+        string?[] notes = [oversized, unloaded, ClashOpeningGeometry.CheckHostBoundsWarning(measured.HostBox, decision.Resolution.Sized)];
+        string text = string.Join(" ", notes.Where(note => note is not null));
+        return text.Length > 0 ? text : null;
     }
 
     private static List<ResolvedPair> ResolvePairs(IReadOnlyList<(ClashOpeningElement First, ClashOpeningElement Second)> pairs)
@@ -552,6 +556,10 @@ internal static class ClashOpeningTask
         {
             return Kept("it also serves another host");
         }
+        if (!keys.All(key => ClashOpeningSearch.IsSourceLinkLoaded(scope.Document, key)))
+        {
+            return Kept("the link of a service it was made for is not loaded");
+        }
 
         Box3D searched = opened with { MinZ = query.Depth.Min, MaxZ = query.Depth.Max };
         List<(ClashOpeningElement Source, ClashOpeningServiceKind Kind)> services = ClashOpeningSearch.FindServices(scope.Document, scope.Frame, searched);
@@ -562,7 +570,7 @@ internal static class ClashOpeningTask
             foreach ((ClashOpeningElement source, ClashOpeningServiceKind kind) in services)
             {
                 var pair = new ResolvedPair(scope.Primary.Host, source, kind);
-                if (!measured.PairKeys.Contains(pair.Key) && MeasureStanding(pair, measured.Host, opened) is { } body)
+                if (!measured.PairKeys.Contains(pair.Key) && MeasureStanding(pair, measured.Host, searched) is { } body)
                 {
                     bodies.Add(body);
                     needed = needed.Union(WithClearance(body, kind, settings, measured.Host));
@@ -595,13 +603,20 @@ internal static class ClashOpeningTask
         }
     }
 
-    // The body of a service that runs through an opening; null for one that only passes near it.
+    // The body of a service that runs through an opening; null for one that only passes near it. One that is only partly in
+    // it may still need it, so nothing can be judged then.
     private static Box3D? MeasureStanding(ResolvedPair pair, HostContext host, Box3D opened)
     {
         // Whether it also meets the host does not matter here, so that costly test is skipped.
         SourceMeasurementContext context = SourceContext(pair, host) with { PreComputedIntersection = true };
         Box3D? body = ClashOpeningGeometry.MeasureBody(pair.Source, context, out _);
-        return body is { } measured && ClashOpeningDecision.StandsIn(measured, opened) ? measured : null;
+        if (body is not { } measured || !ClashOpeningSizing.Overlaps(measured, opened))
+        {
+            return null;
+        }
+        return ClashOpeningDecision.StandsIn(measured, opened)
+            ? measured
+            : throw new ClashOpeningException($"service {ElementIdHelper.GetRaw(pair.Source.Element.Id)} is only partly in it");
     }
 
     // A floor opening is cut through the slab: nothing to snap its elevation to.

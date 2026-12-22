@@ -501,6 +501,14 @@ internal static class ClashOpeningSearch
 
     public static bool IsPairOf(string pairKey, string hostKey) => pairKey.EndsWith("\n" + hostKey, StringComparison.Ordinal);
 
+    /// <summary>Whether the service of a pair can be looked for: it is in the model, or in a link that is loaded now.</summary>
+    public static bool IsSourceLinkLoaded(Document document, string pairKey)
+    {
+        string source = pairKey.Split('\n')[0];
+        int slash = source.IndexOf('/');
+        return slash < 0 || document.GetElement(source.Substring(0, slash)) is RevitLinkInstance link && link.GetLinkDocument() is not null;
+    }
+
     /// <summary>The pipes, ducts and trays of the model and its loaded links whose bounds reach a box given in the opening axes.</summary>
     public static List<(ClashOpeningElement Source, ClashOpeningServiceKind Kind)> FindServices(Document document, Transform frame, Box3D box)
     {
@@ -529,7 +537,7 @@ internal static class ClashOpeningSearch
         using var collector = new FilteredElementCollector(document);
         foreach (Element element in collector.WhereElementIsNotElementType().WherePasses(bboxFilter))
         {
-            if (element.DesignOption is null or { IsPrimary: true } && ClashOpeningGeometry.TryGetServiceKind(element, out ClashOpeningServiceKind kind))
+            if ((element.DesignOption is { IsPrimary: true } || IsInCurrentContext(element)) && ClashOpeningGeometry.TryGetServiceKind(element, out ClashOpeningServiceKind kind))
             {
                 yield return (element, kind);
             }

@@ -9,8 +9,8 @@ internal static class ClashOpeningSizing
     // The opening or task that gets placed: clearance, rounding, merging and a link's task are all in it.
     public const int MaxOpeningDiagonalMm = 3000;
 
-    // An opening larger than needed by more than this, in width or height, is left as it is.
-    public const int MaxCorrectionMm = 100;
+    // An opening larger than needed by more than this on any side is left as it is.
+    public const int MaxCorrectionMm = 150;
 
     /// <summary>The diagonal in the opening plane; the depth through the host does not count.</summary>
     public static bool ExceedsDiagonal(Box3D box, int maxMm, double feetPerMm)
@@ -57,6 +57,12 @@ internal static class ClashOpeningSizing
         outer.MinX <= inner.MinX + Tolerance && outer.MaxX >= inner.MaxX - Tolerance
         && outer.MinY <= inner.MinY + Tolerance && outer.MaxY >= inner.MaxY - Tolerance
         && outer.MinZ <= inner.MinZ + Tolerance && outer.MaxZ >= inner.MaxZ - Tolerance;
+
+    /// <summary>Whether two boxes share a volume; touching faces do not count.</summary>
+    public static bool Overlaps(Box3D first, Box3D second) =>
+        first.MinX < second.MaxX - Tolerance && first.MaxX > second.MinX + Tolerance
+        && first.MinY < second.MaxY - Tolerance && first.MaxY > second.MinY + Tolerance
+        && first.MinZ < second.MaxZ - Tolerance && first.MaxZ > second.MinZ + Tolerance;
 
     public static bool MatchesBox(Box3D first, Box3D second) =>
         Math.Abs(first.MinX - second.MinX) <= Tolerance

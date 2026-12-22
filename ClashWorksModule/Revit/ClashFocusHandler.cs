@@ -280,7 +280,6 @@ internal sealed class ClashFocusHandler(
         }
 
         int removed = 0;
-        LinkEntry[] sectionLinks = [];
         if (request.LinkFiles is null)
         {
             _review.InvalidateFocus(document);
@@ -291,17 +290,19 @@ internal sealed class ClashFocusHandler(
                 uiDocument.RefreshActiveView();
             }
             removed = LinkHelper.RemoveDetachedAndDuplicateLinks(document, _logger);
-            // Any service of the section may run through an opening, so all its links are loaded with those of the report.
-            sectionLinks = LinkHelper.FindSectionLinks(document, _logger);
         }
 
         var checks = request.Links
             .Select(group => (Item: group[0], Group: group, Check: LinkHelper.EnsureLinkLoaded(document, group[0].RevitPath, group[0].SourceModel, _logger, "report import")))
             .ToArray();
-        // The user is told about the links of the report only; what became of the others is in the log.
-        foreach (LinkEntry link in sectionLinks.Where(link => !link.IsLoaded))
+        if (request.LinkFiles is null)
         {
-            _ = LinkHelper.EnsureLinkLoaded(document, link.Path, link.TypeName ?? link.Name, _logger, "section");
+            // Any service of the section may run through an opening, so all its links are loaded with those of the report.
+            // The status names the links of the report only; what became of the others is in the log.
+            foreach (LinkEntry link in LinkHelper.FindSectionLinks(document, _logger).Where(link => !link.IsLoaded))
+            {
+                _ = LinkHelper.EnsureLinkLoaded(document, link.Path, link.TypeName ?? link.Name, _logger, "section", topLevelOnly: true);
+            }
         }
         int loaded = checks.Count(pair => pair.Check.Status == LinkFileStatus.LoadedNow);
         string summary = request.Summary

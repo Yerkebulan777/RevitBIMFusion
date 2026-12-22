@@ -111,7 +111,7 @@ internal static class ClashOpeningDecision
 
     /// <summary>
     /// The action, the box the clash has to end up with, and the box that is asked for or cut.
-    /// <c>LeftOversized</c>: the existing one is too much larger than needed to be corrected.
+    /// <c>LeftOversized</c>: an existing one is too much larger than needed to be made smaller.
     /// </summary>
     public readonly record struct Resolution(ClashOpeningActionKind Action, Box3D EffectiveRequired, Box3D Sized, bool LeftOversized = false);
 
@@ -138,33 +138,36 @@ internal static class ClashOpeningDecision
         bool tagged = match is { TaggedForClash: true };
         Resolution resolution = Resolve(input, match, needsCorrection);
 
-        (List<Candidate<T>> absorbed, Box3D merged) = Absorb(input, resolution.EffectiveRequired,
+        (List<Candidate<T>> absorbed, Box3D merged, bool oversized) = Absorb(input, resolution.EffectiveRequired,
             all.Where(other => !ReferenceEquals(other, match) && other.Absorbable && other.Box.HasValue
                 // Taking in neighbours would redraw the match, which is not ours to redraw.
                 && match is not { Absorbable: false }));
         if (absorbed.Count > 0)
         {
             ClashOpeningActionKind action = tagged ? ClashOpeningActionKind.Update : ClashOpeningActionKind.Merge;
-            resolution = new Resolution(action, merged, Size(merged, input.Sizing));
+            resolution = new Resolution(action, merged, Size(merged, input.Sizing), resolution.LeftOversized || oversized);
         }
         return (match, resolution, absorbed);
     }
 
     // Which of the others the planned task or opening takes in, and the box that holds them all together with the seed.
-    private static (List<Candidate<T>> Absorbed, Box3D Merged) Absorb<T>(Requirements input, Box3D seed, IEnumerable<Candidate<T>> others)
+    private static (List<Candidate<T>> Absorbed, Box3D Merged, bool Oversized) Absorb<T>(Requirements input, Box3D seed, IEnumerable<Candidate<T>> others)
     {
         List<Candidate<T>> pool = [.. others];
         List<Candidate<T>> absorbed = [];
         Box3D merged = seed;
+        bool anyOversized = false;
         // Each one taken in widens the reach, so the pool is searched again until nothing more is close.
         // Measured from the rounded size: that is what gets cut.
         while (pool.Find(other => ClashOpeningSizing.CanMergeInOpeningPlane(Size(merged, input.Sizing), other.Box!.Value, input.MergeGap)) is { } next)
         {
             _ = pool.Remove(next);
             absorbed.Add(next);
-            merged = merged.Union(next.Needed ?? next.Box!.Value);
+            (Box3D kept, bool oversized) = Keep(input, next);
+            merged = merged.Union(kept);
+            anyOversized |= oversized;
         }
-        return (absorbed, merged);
+        return (absorbed, merged, anyOversized);
     }
 
     private static Candidate<T>? SelectCandidate<T>(Requirements input, IEnumerable<Candidate<T>> candidates)
@@ -206,34 +209,46 @@ internal static class ClashOpeningDecision
 
     private static Resolution Resolve<T>(Requirements input, Candidate<T>? match, bool needsCorrection)
     {
-        // Preserve what the services in it need now, else all it opens.
-        Box3D effectiveRequired = (match?.Needed ?? match?.Box) is { } kept
-            ? ClashOpeningSizing.ComputeMergedRequired(kept, input.Required)
-            : input.Required;
+        (Box3D kept, bool oversized) = match?.Box is null ? (input.Required, false) : Keep(input, match);
+        Box3D effectiveRequired = ClashOpeningSizing.ComputeMergedRequired(kept, input.Required);
         ClashOpeningActionKind action = match is { TaggedForClash: true } ? ClashOpeningActionKind.Update
             : match?.Box is not null ? ClashOpeningActionKind.Merge : ClashOpeningActionKind.Create;
-        var resolution = new Resolution(action, effectiveRequired, Size(effectiveRequired, input.Sizing));
+        var resolution = new Resolution(action, effectiveRequired, Size(effectiveRequired, input.Sizing), oversized);
         if (match?.Box is not { } box || !ClashOpeningSizing.Covers(box, effectiveRequired))
         {
             return resolution;
         }
 
-        double extraWidth = box.MaxX - box.MinX - (resolution.Sized.MaxX - resolution.Sized.MinX);
-        double extraHeight = box.MaxY - box.MinY - (resolution.Sized.MaxY - resolution.Sized.MinY);
-        if (match.Needed is not null && Math.Max(extraWidth, extraHeight) > input.MaxCorrection + ClashOpeningSizing.Tolerance)
-        {
-            // Judged as one of unknown use: its box is kept whole.
-            return Resolve(input, match with { Needed = null }, needsCorrection) with { LeftOversized = true };
-        }
-
         // Nothing left to change: the clash only needs its report entry.
-        if (!needsCorrection && (match.Needed is null || ClashOpeningSizing.MatchesBox(box, resolution.Sized)))
+        if (!needsCorrection && (match.Needed is null || oversized || ClashOpeningSizing.MatchesBox(box, resolution.Sized)))
         {
             return resolution with { Action = ClashOpeningActionKind.AlreadyCurrent, Sized = box };
         }
 
         // A covering one that only lacks the chosen type, level or size is corrected in place, not merged with.
         return resolution with { Action = ClashOpeningActionKind.Update };
+    }
+
+    // What an existing one brings into the plan: the box its services need now, or all it opens when that is not known or
+    // it is larger by more than is corrected.
+    private static (Box3D Box, bool Oversized) Keep<T>(Requirements input, Candidate<T> existing)
+    {
+        Box3D box = existing.Box!.Value;
+        if (existing.Needed is not { } needed)
+        {
+            return (box, false);
+        }
+        Box3D required = needed.Union(input.Required);
+        // The clash's own one that misses it is corrected whatever the difference.
+        if (existing.TaggedForClash && !ClashOpeningSizing.Covers(box, required))
+        {
+            return (needed, false);
+        }
+        Box3D sized = Size(required, input.Sizing);
+        double extraX = Math.Max(sized.MinX - box.MinX, box.MaxX - sized.MaxX);
+        double extraY = Math.Max(sized.MinY - box.MinY, box.MaxY - sized.MaxY);
+        bool oversized = Math.Max(extraX, extraY) > input.MaxCorrection + ClashOpeningSizing.Tolerance;
+        return (oversized ? box.Union(needed) : needed, oversized);
     }
 
     private static Box3D Size(Box3D required, Sizing sizing) =>

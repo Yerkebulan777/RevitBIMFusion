@@ -1048,7 +1048,7 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal(withKr, toKr.ReportPath);
         Assert.Equal(["KR"], toKr.Links.Select(group => group[0].SourceModel));
 
-        // Returning to a previously visited report re-runs link sync to unload KR and restore AR.
+        // Returning to a previously visited report re-runs link sync for AR.
         vm.SelectedReportIndex = 0;
         ClashPaneLoadLinks backToAr = Assert.IsType<ClashPaneLoadLinks>(host.RaisedRequests[^1].Request);
         Assert.Equal(withAr, backToAr.ReportPath);
@@ -1098,6 +1098,31 @@ public sealed class ClashReviewViewModelTests
         ClashPaneLoadLinks loadLinks = Assert.IsType<ClashPaneLoadLinks>(request);
         Assert.Equal(second, loadLinks.ReportPath);
         Assert.True(allowSupersede);
+    }
+
+    [Fact]
+    public async Task ReportChosenWhileRevitIsBusyLoadsItsLinksOnceItIsFree()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string first = WritePairedReport(directory, "first.html", @"Файл &gt; AR.rvt &gt; Стены");
+        string second = WritePairedReport(directory, "second.html", @"Файл &gt; KR.rvt &gt; Колонны");
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = true;
+        host.IsReportDocumentActive = true;
+        await vm.ReadReportsAsync([first, second]);
+        host.RaisedRequests.Clear();
+
+        host.IsRequestQueued = true;
+        vm.SelectedReportIndex = 1;
+        vm.UpdateProgress();
+        Assert.Empty(host.RaisedRequests);
+
+        host.IsRequestQueued = false;
+        vm.UpdateProgress();
+        vm.UpdateProgress();
+
+        Assert.Equal(second, Assert.IsType<ClashPaneLoadLinks>(Assert.Single(host.RaisedRequests).Request).ReportPath);
     }
 
     [Fact]
