@@ -51,18 +51,23 @@ internal static class ClashOpeningSearch
         using Transform toOpening = query.Frame.Inverse;
         using Schema? schema = Schema.Lookup(_schemaId);
         var keySet = new HashSet<string>(query.PairKeys, StringComparer.Ordinal);
-        if (schema is not null && FindTagged(query, schema, keySet, toOpening) is { } tagged)
+        Candidate? tagged = schema is null ? null : FindTagged(query, schema, keySet, toOpening);
+        if (tagged is not null)
         {
             yield return tagged;
-            yield break;
         }
 
+        // The neighbours are listed beside a tagged one too: the plan takes them in.
+        // shortcut: only the search box around the clash is seen, so a longer chain of neighbours takes another press.
         IEnumerable<Candidate> nearby = query.Mode == ClashOpeningMode.Task
             ? FindNearbyTasks(query, toOpening)
             : FindNearbyOpenings(query, toOpening);
         foreach (Candidate candidate in nearby)
         {
-            yield return candidate;
+            if (candidate.Element.Id != tagged?.Element.Id)
+            {
+                yield return candidate;
+            }
         }
     }
 
@@ -226,13 +231,19 @@ internal static class ClashOpeningSearch
                 continue;
             }
 
-            if (ReadTaskBox(candidate, query.Frame, toOpening, query.IsWall) is { } existingBox)
+            if (ReadTaskBox(candidate, query.Frame, toOpening, query.IsWall) is not { } existingBox)
             {
-                yield return new Candidate(candidate, existingBox);
+                ignored.Add($"{id} ({family}): box unreadable (misaligned or no solid body)");
+            }
+            // Tasks have no host and overhang it, so those of a wall or slab close by reach into this one.
+            // shortcut: another wall or slab in the same plane still passes; match by host if that gets merged.
+            else if (!ClashOpeningSizing.IsCentredInDepth(existingBox, query.Depth))
+            {
+                ignored.Add($"{id} ({family}): task of another wall or slab");
             }
             else
             {
-                ignored.Add($"{id} ({family}): box unreadable (misaligned or no solid body)");
+                yield return new Candidate(candidate, existingBox);
             }
         }
 
@@ -262,11 +273,15 @@ internal static class ClashOpeningSearch
             string family = candidate is FamilyInstance instance ? instance.Symbol.FamilyName : "Opening";
             if (ReadExistingOpeningBox(candidate, query.Frame, toOpening, query.Depth, query.IsWall) is not { } existingBox)
             {
-                ignored.Add($"{id} ({family}): box unreadable");
+                string turned = candidate is FamilyInstance unread
+                    ? $", turned {ClashGeometryBounds.DescribeDeg(unread.HandOrientation.AngleTo(query.Frame.BasisX))}"
+                    : "";
+                ignored.Add($"{id} ({family}): box unreadable{turned}");
                 continue;
             }
 
-            if (!IsInCurrentContext(candidate))
+            bool inContext = IsInCurrentContext(candidate);
+            if (!inContext)
             {
                 string option = candidate.DesignOption?.Name ?? "main";
                 outOfContext.Add($"{id} ({family}, designOption={option})");

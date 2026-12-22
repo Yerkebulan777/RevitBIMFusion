@@ -63,6 +63,13 @@ internal static class ClashOpeningSizing
         && Math.Abs(first.MinZ - second.MinZ) <= Tolerance
         && Math.Abs(first.MaxZ - second.MaxZ) <= Tolerance;
 
+    /// <summary>Whether the middle of a box, along the axis through the host, lies between the host faces.</summary>
+    public static bool IsCentredInDepth(Box3D box, (double Min, double Max) depth)
+    {
+        double centre = (box.MinZ + box.MaxZ) / 2;
+        return centre >= depth.Min - Tolerance && centre <= depth.Max + Tolerance;
+    }
+
     public static bool CanMergeInOpeningPlane(Box3D first, Box3D second, double maxGap)
     {
         double gapX = Math.Max(0, Math.Max(first.MinX - second.MaxX, second.MinX - first.MaxX));

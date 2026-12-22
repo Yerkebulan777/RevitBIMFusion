@@ -163,7 +163,7 @@ public sealed class ClashOpeningDecisionTests
     }
 
     [Fact]
-    public void CoveringCandidateBeatsCloserNeighbourAndIsCorrectedInPlaceWhenNeeded()
+    public void CoveringCandidateBeatsCloserNeighbourAndTakesItIn()
     {
         var closer = new ClashOpeningDecision.Candidate<string>("closer", new Box3D(5, 0, -10, 40, 30, 10));
         var covering = new ClashOpeningDecision.Candidate<string>("covering", new Box3D(-10, -10, -10, 90, 40, 10));
@@ -171,7 +171,8 @@ public sealed class ClashOpeningDecisionTests
         var plan = ClashOpeningDecision.Plan(WallRequirements, [closer, covering], candidate => candidate?.Element == "covering");
 
         Assert.Same(covering, plan.Match);
-        Assert.Equal(ClashOpeningActionKind.Update, plan.Resolution.Action);
+        Assert.Same(closer, Assert.Single(plan.Absorbed));
+        Assert.Equal(ClashOpeningActionKind.Merge, plan.Resolution.Action);
         Assert.Equal(covering.Box!.Value, plan.Resolution.EffectiveRequired);
     }
 
@@ -184,8 +185,56 @@ public sealed class ClashOpeningDecisionTests
         var plan = ClashOpeningDecision.Plan(WallRequirements, [covering, tagged], _ => false);
 
         Assert.Same(tagged, plan.Match);
-        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), plan.Resolution);
+        // The other one is taken in, so the tagged one has to open what it opened.
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Sized, Sized), plan.Resolution);
     }
+
+    [Fact]
+    public void SmallNeighbourInsideTheCoveringTaskIsAbsorbed()
+    {
+        var covering = new ClashOpeningDecision.Candidate<string>("covering", Sized);
+        var small = new ClashOpeningDecision.Candidate<string>("small", new Box3D(10, 0, -10, 20, 20, 10));
+
+        var plan = ClashOpeningDecision.Plan(WallRequirements, [covering, small], _ => false);
+
+        Assert.Equal(small, Assert.Single(plan.Absorbed));
+        Assert.Equal(ClashOpeningActionKind.Merge, plan.Resolution.Action);
+    }
+
+    [Fact]
+    public void AbsorptionFollowsTheChainAndStopsAtTheGap()
+    {
+        var far = new ClashOpeningDecision.Candidate<string>("far", new Box3D(500, 0, -10, 520, 30, 10));
+        var second = new ClashOpeningDecision.Candidate<string>("second", new Box3D(140, 0, -10, 160, 30, 10));
+        var first = new ClashOpeningDecision.Candidate<string>("first", new Box3D(80, 0, -10, 100, 30, 10));
+
+        var plan = ClashOpeningDecision.Plan(WallRequirements, [far, second, first], _ => false);
+
+        Assert.Same(first, plan.Match);
+        Assert.Equal(second, Assert.Single(plan.Absorbed));
+        Assert.Equal(160, plan.Resolution.EffectiveRequired.MaxX);
+    }
+
+    [Fact]
+    public void TaggedTaskAbsorbsItsNeighbourAndStaysAnUpdate()
+    {
+        var tagged = new ClashOpeningDecision.Candidate<string>("tagged", Sized, TaggedForClash: true);
+        var near = new ClashOpeningDecision.Candidate<string>("near", new Box3D(60, 0, -10, 80, 30, 10));
+
+        var plan = ClashOpeningDecision.Plan(WallRequirements, [tagged, near], _ => false);
+
+        Assert.Equal(near, Assert.Single(plan.Absorbed));
+        Assert.Equal(ClashOpeningActionKind.Update, plan.Resolution.Action);
+        Assert.Equal(80, plan.Resolution.EffectiveRequired.MaxX);
+    }
+
+    // The host runs from -10 to 10; its own tasks overhang it evenly, a parallel wall's one only reaches in.
+    [Theory]
+    [InlineData(-110, 110, true)]
+    [InlineData(0, 220, false)]
+    [InlineData(-220, 0, false)]
+    public void TaskBelongsToTheHostItsMiddleIsIn(double minZ, double maxZ, bool expected) =>
+        Assert.Equal(expected, ClashOpeningSizing.IsCentredInDepth(new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10)));
 
     private static ClashOpeningDecision.Requirements WallRequirements => new(Required, 50, Wall);
 

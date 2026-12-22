@@ -269,13 +269,15 @@ internal static class ClashOpeningHostedFamily
         {
             return null;
         }
-        if (!family.IsWall && instance.HandOrientation.CrossProduct(frame.BasisX).GetLength() > Tolerance)
+        // A floor opening turned by 90° is the same rectangle with its sides swapped.
+        bool swapped = !family.IsWall && instance.HandOrientation.CrossProduct(frame.BasisX).GetLength() > Tolerance;
+        if (swapped && instance.HandOrientation.CrossProduct(frame.BasisY).GetLength() > Tolerance)
         {
             return null;
         }
 
-        double width = ReadLength(instance, family.WidthParameters);
-        double height = ReadLength(instance, family.HeightParameters);
+        double width = ReadLength(instance, swapped ? family.HeightParameters : family.WidthParameters);
+        double height = ReadLength(instance, swapped ? family.WidthParameters : family.HeightParameters);
         if (!(width > 0 && height > 0))
         {
             return null;

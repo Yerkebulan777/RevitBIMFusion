@@ -84,7 +84,8 @@ internal static class ClashOpeningTask
         ClashOpeningDecision.Resolution Resolution,
         SymbolChoice Symbols,
         HostedOpeningFamily? OpeningFamily,
-        LinkedPlan? Linked);
+        LinkedPlan? Linked,
+        Element[] Absorbed);
 
     // What a link's tasks do to the plan, the one named in the preview, and what is said about them.
     private sealed record LinkedPlan(ClashOpeningDecision.LinkedRole Role, long Id, string Note)
@@ -110,6 +111,7 @@ internal static class ClashOpeningTask
         string[] PairKeys,
         SymbolChoice Symbols,
         Element? ExistingElement,
+        Element[] Absorbed,
         string? HostBoundsWarning,
         HostedOpeningFamily? OpeningFamily,
         LinkedPlan? Linked,
@@ -239,6 +241,12 @@ internal static class ClashOpeningTask
             return new ClashOpeningExecutionResult(false, ModelChanged, singleIssue is null ? null : ToPreview(singleIssue, plan));
         }
 
+        // Asked at the press: the model may have changed since the preview, and several rows have none.
+        if (plan.Absorbed.Length > 0 && !ConfirmDeletion(plan.Absorbed))
+        {
+            return new ClashOpeningExecutionResult(false, "Отменено: модель не изменена.", singleIssue is null ? null : ToPreview(singleIssue, plan));
+        }
+
         (ElementId id, string message) = plan.Mode == ClashOpeningMode.Opening
             ? ExecuteOpening(document, plan)
             : ExecuteTask(document, plan);
@@ -250,6 +258,13 @@ internal static class ClashOpeningTask
             ? null
             : ToPreview(singleIssue, plan, ElementIdHelper.GetRaw(id));
         return new ClashOpeningExecutionResult(true, message, updatedPreview, ElementId: id);
+    }
+
+    private static bool ConfirmDeletion(Element[] absorbed)
+    {
+        string text = $"Будут объединены и удалены элементы: ID {DescribeIds(absorbed)}. Продолжить?";
+        const TaskDialogCommonButtons buttons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No;
+        return TaskDialog.Show("ClashWorks", text, buttons, TaskDialogResult.No) == TaskDialogResult.Yes;
     }
 
     private static OpeningPlan BuildPlan(OpeningPlanRequest request)
@@ -298,11 +313,11 @@ internal static class ClashOpeningTask
             string levelText = FormattableString.Invariant($"{level.Name} ({UnitManager.FootToWholeMm(level.ProjectElevation):0} mm)");
             // One line per plan, preview included: it answers why the button offers what it does.
             _logger.LogInformation(
-                "Clash {Clash}: opening plan: mode={Mode}, host={HostId}, source={SourceId}, pairs={Pairs}, level={Level}, required={Required}, existing={Existing}, action={Action}, sized={Sized} (mm), link={Link}",
+                "Clash {Clash}: opening plan: mode={Mode}, host={HostId}, source={SourceId}, pairs={Pairs}, level={Level}, required={Required}, existing={Existing}, action={Action}, sized={Sized} (mm), link={Link}, absorbed=[{Absorbed}]",
                 scope.Clash, mode, ElementIdHelper.GetRaw(primary.Host.Element.Id), ElementIdHelper.GetRaw(primary.Source.Element.Id),
                 pairs.Count, levelText,
                 ClashGeometryBounds.DescribeMm(resolution.EffectiveRequired), ClashOpeningSearch.Describe(decision.Match),
-                resolution.Action, ClashGeometryBounds.DescribeMm(resolution.Sized), decision.Linked);
+                resolution.Action, ClashGeometryBounds.DescribeMm(resolution.Sized), decision.Linked, DescribeIds(decision.Absorbed));
             return new OpeningPlan(
                 primary.Host,
                 mode,
@@ -318,6 +333,7 @@ internal static class ClashOpeningTask
                 measured.PairKeys,
                 decision.Symbols,
                 decision.Match?.Element,
+                decision.Absorbed,
                 warning,
                 decision.OpeningFamily,
                 decision.Linked,
@@ -467,7 +483,7 @@ internal static class ClashOpeningTask
         SymbolChoice symbols = choice.TypeNames.Length > 0
             ? choice with { SelectedName = ResolveSelectedName(choice.TypeNames, scope, settings) }
             : choice;
-        (Candidate? match, ClashOpeningDecision.Resolution resolution) =
+        (Candidate? match, ClashOpeningDecision.Resolution resolution, IReadOnlyList<Candidate> absorbed) =
             ClashOpeningDecision.Plan(requirements, ClashOpeningSearch.FindCandidates(query), CheckTaskTypeAndLevel);
 
         // A task of ours that only neighbours the clash does not come before a link's.
@@ -479,6 +495,7 @@ internal static class ClashOpeningTask
         if (linked is { ReplacesOurs: true })
         {
             match = null;
+            absorbed = [];
         }
         if (role == ClashOpeningDecision.LinkedRole.Stands)
         {
@@ -490,7 +507,7 @@ internal static class ClashOpeningTask
         }
 
         HostedOpeningFamily? openingFamily = ResolveOpeningFamily(scope, match);
-        return new PlanDecision(match, resolution, symbols, openingFamily, linked);
+        return new PlanDecision(match, resolution, symbols, openingFamily, linked, [.. absorbed.Select(other => other.Element)]);
 
         bool CheckTaskTypeAndLevel(Candidate? candidate) =>
             scope.Mode == ClashOpeningMode.Task && candidate?.Element is FamilyInstance task
@@ -531,7 +548,11 @@ internal static class ClashOpeningTask
                 : plan.ExistingElement is { } existing ? ElementIdHelper.GetRaw(existing.Id) : null);
         string[] symbolNames = plan.Symbols.TypeNames;
 
-        string?[] notes = [plan.Linked?.Note, plan.HostBoundsWarning];
+        // Said before the press: these are deleted by it.
+        string? absorbedNote = plan.Absorbed.Length > 0 && !appliedElementId.HasValue
+            ? $"Будут объединены и удалены: ID {DescribeIds(plan.Absorbed)}."
+            : null;
+        string?[] notes = [plan.Linked?.Note, plan.HostBoundsWarning, absorbedNote];
         string warnings = string.Join(" ", notes.Where(text => text is not null));
         var summaryInfo = new ClashOpeningSummaryInfo(
             displayAction,
@@ -603,6 +624,11 @@ internal static class ClashOpeningTask
                 throw new ClashOpeningException("Не удалось вставить задание.");
             }
 
+            if (plan.Absorbed.Length > 0)
+            {
+                _ = document.Delete([.. plan.Absorbed.Select(other => other.Id)]);
+            }
+
             FamilyInstance task = plan.ExistingElement is FamilyInstance existing
                 ? UpdateTaskInstance(document, existing, plan, context)
                 : InsertTaskInstance(document, plan, context);
@@ -636,13 +662,13 @@ internal static class ClashOpeningTask
     // The pairs the task or opening already served come first: one merged into keeps the clashes it was tagged with.
     private static string ReadPairData(OpeningPlan plan, Schema schema)
     {
-        var allKeys = new List<string>(plan.PairKeys);
-        if (plan.ExistingElement is { } existing)
-        {
-            allKeys.InsertRange(0, ClashOpeningSearch.ReadStoredPairKeys(existing, schema));
-        }
-        return ClashOpeningSizing.FormatStoredPairs(allKeys);
+        Element?[] served = [plan.ExistingElement, .. plan.Absorbed];
+        IEnumerable<string> storedKeys = served.OfType<Element>().SelectMany(element => ClashOpeningSearch.ReadStoredPairKeys(element, schema));
+        return ClashOpeningSizing.FormatStoredPairs(storedKeys.Concat(plan.PairKeys));
     }
+
+    private static string DescribeIds(Element[] elements) =>
+        string.Join(", ", elements.Select(element => ElementIdHelper.GetRaw(element.Id)));
 
     // Where the insertion point of the task goes and the preview reads its elevation:
     // the bottom centre of the wall's mid-depth, the top face centre in a slab.
@@ -673,6 +699,8 @@ internal static class ClashOpeningTask
         _logger.LogInformation("Opening host={Host}, assembly={Assembly}, workset={Workset}",
             ElementIdHelper.GetRaw(host.Id), assembly, ClashOpeningHostedFamily.DescribeWorkset(document, host));
 
+        // Read before any attempt: a deleted element is not touched again, a rolled back one comes back under its ID.
+        ElementId[] absorbed = [.. plan.Absorbed.Select(other => other.Id)];
         HostedOpeningFamily? family = plan.OpeningFamily;
         ElementId? id = Attempt(family);
         if (id is null)
@@ -691,9 +719,10 @@ internal static class ClashOpeningTask
         ElementId? Attempt(HostedOpeningFamily? selected) => ClashOpeningTransaction.RunTransaction(document, transactionName, "Проверьте геометрию конструкции.", () =>
         {
             // Measure the intact host when replacing a native opening, even if the new hole is smaller.
-            if (plan.ExistingElement is Opening old)
+            ElementId[] removed = plan.ExistingElement is Opening old ? [.. absorbed, old.Id] : absorbed;
+            if (removed.Length > 0)
             {
-                _ = document.Delete(old.Id);
+                _ = document.Delete(removed);
                 document.Regenerate();
             }
             double hostVolumeBefore = ClashOpeningCut.MeasureElementSolidVolume(host);

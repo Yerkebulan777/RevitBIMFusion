@@ -123,14 +123,42 @@ internal static class ClashOpeningDecision
         double MergeGap,
         Sizing Sizing);
 
-    public static (Candidate<T>? Match, Resolution Resolution) Plan<T>(
+    /// <summary><c>Absorbed</c>: the other tasks or openings the planned one takes in; they are deleted on execution.</summary>
+    public static (Candidate<T>? Match, Resolution Resolution, IReadOnlyList<Candidate<T>> Absorbed) Plan<T>(
         Requirements input, IEnumerable<Candidate<T>> candidates, Func<Candidate<T>?, bool> needsTypeOrLevelChange)
     {
-        Candidate<T>? match = SelectCandidate(input, candidates);
+        List<Candidate<T>> all = [.. candidates];
+        Candidate<T>? match = SelectCandidate(input, all);
         bool needsCorrection = needsTypeOrLevelChange(match);
         bool tagged = match is { TaggedForClash: true };
         bool keepExisting = match is not null && (!tagged || match.HasOtherPairs);
-        return (match, Resolve(input, match?.Box, tagged, keepExisting, needsCorrection));
+        Resolution resolution = Resolve(input, match?.Box, tagged, keepExisting, needsCorrection);
+
+        (List<Candidate<T>> absorbed, Box3D merged) = Absorb(input, resolution.EffectiveRequired,
+            all.Where(other => !ReferenceEquals(other, match) && other.Box.HasValue));
+        if (absorbed.Count > 0)
+        {
+            ClashOpeningActionKind action = tagged ? ClashOpeningActionKind.Update : ClashOpeningActionKind.Merge;
+            resolution = new Resolution(action, merged, Size(merged, input.Sizing));
+        }
+        return (match, resolution, absorbed);
+    }
+
+    // Which of the others the planned task or opening takes in, and the box that holds them all together with the seed.
+    private static (List<Candidate<T>> Absorbed, Box3D Merged) Absorb<T>(Requirements input, Box3D seed, IEnumerable<Candidate<T>> others)
+    {
+        List<Candidate<T>> pool = [.. others];
+        List<Candidate<T>> absorbed = [];
+        Box3D merged = seed;
+        // Each one taken in widens the reach, so the pool is searched again until nothing more is close.
+        // Measured from the rounded size: that is what gets cut.
+        while (pool.Find(other => ClashOpeningSizing.CanMergeInOpeningPlane(Size(merged, input.Sizing), other.Box!.Value, input.MergeGap)) is { } next)
+        {
+            _ = pool.Remove(next);
+            absorbed.Add(next);
+            merged = merged.Union(next.Box!.Value);
+        }
+        return (absorbed, merged);
     }
 
     private static Candidate<T>? SelectCandidate<T>(Requirements input, IEnumerable<Candidate<T>> candidates)
