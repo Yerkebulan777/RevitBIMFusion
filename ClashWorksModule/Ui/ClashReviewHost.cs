@@ -288,7 +288,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         ClashPaneExecute execute when _reportDocument is { } report =>
             new ClashOpeningExecuteRequest(report, execute.Issues, execute.Settings) { ResolveOnly = execute.ResolveOnly },
         ClashPaneAutoFixStep step when _reportDocument is { } report =>
-            new ClashAutoFixStepRequest(report, step.Issue, step.Settings, step.IsFirstStep),
+            new ClashAutoFixStepRequest(report, step.Issue, step.Settings, step.IsFirstStep, step.WallGroupSettings, step.IsCancelled),
         ClashPaneRefreshView when _activeDocument is { } active => new ClashRefreshViewRequest(active),
         ClashPaneLoadLinks links when _reportDocument is { } report =>
             new ClashLoadLinksRequest(report, links.Links, links.ReportPath, links.Summary) { LinkFiles = links.LinkFiles },
@@ -302,7 +302,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         ClashFocusRequest focus => new ClashPaneFocus(focus.Issue, focus.ReportPath, focus.OpeningSettings) { LinkFiles = focus.LinkFiles, ResolvedNeighbourIds = focus.ResolvedNeighbourIds },
         ClashOpeningPreviewRequest preview => new ClashPanePreview(preview.Issue, preview.OpeningSettings),
         ClashOpeningExecuteRequest execute => new ClashPaneExecute(execute.Issues, execute.OpeningSettings) { ResolveOnly = execute.ResolveOnly },
-        ClashAutoFixStepRequest step => new ClashPaneAutoFixStep(step.Issue, step.OpeningSettings, step.IsFirstStep),
+        ClashAutoFixStepRequest step => new ClashPaneAutoFixStep(step.Issue, step.OpeningSettings, step.IsFirstStep, step.WallGroupSettings, step.IsCancelled),
         ClashRefreshViewRequest => new ClashPaneRefreshView(),
         ClashLoadLinksRequest links => new ClashPaneLoadLinks(links.Links, links.ReportPath, links.Summary) { LinkFiles = links.LinkFiles },
         _ => null,

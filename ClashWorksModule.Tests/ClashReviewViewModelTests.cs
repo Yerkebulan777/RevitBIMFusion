@@ -63,10 +63,12 @@ internal sealed class FakeHost : IClashReviewHost
     public bool TryResolve(ClashIssue issue, Func<bool> save) => save();
     public void ForgetUnresolvedLinks() { }
     public bool ConfirmAutoFixResult { get; set; } = true;
+    public Action? OnConfirmAutoFix { get; set; }
     public ClashAutoFixPlan? LastConfirmedAutoFixPlan { get; private set; }
     public bool ConfirmAutoFix(ClashAutoFixPlan plan)
     {
         LastConfirmedAutoFixPlan = plan;
+        OnConfirmAutoFix?.Invoke();
         return ConfirmAutoFixResult;
     }
     public void SaveSettings(ClashOpeningSettings settings) => Saved.Add(settings);
@@ -89,6 +91,7 @@ internal sealed class FakeHost : IClashReviewHost
             IncludesListPlacement = true,
         });
     public void RaiseWallScanCompleted(ClashWallScanSnapshot? snapshot) => WallScanCompleted?.Invoke(snapshot);
+    public void RaiseActiveDocumentChanged() => ActiveDocumentChanged?.Invoke();
 }
 
 public sealed class ClashReviewViewModelTests

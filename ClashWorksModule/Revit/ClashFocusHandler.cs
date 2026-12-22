@@ -33,7 +33,13 @@ internal sealed record ClashOpeningExecuteRequest(Document Document, IReadOnlyLi
     public bool ResolveOnly { get; init; }
 }
 
-internal sealed record ClashAutoFixStepRequest(Document Document, ClashIssue Issue, ClashOpeningSettings OpeningSettings, bool IsFirstStep)
+internal sealed record ClashAutoFixStepRequest(
+    Document Document,
+    ClashIssue Issue,
+    ClashOpeningSettings OpeningSettings,
+    bool IsFirstStep,
+    ClashWallGroupSettings? WallGroupSettings = null,
+    Func<bool>? IsCancelled = null)
     : ClashViewRequest(Document);
 
 internal sealed record ClashRefreshViewRequest(Document Document) : ClashViewRequest(Document);
@@ -195,7 +201,7 @@ internal sealed class ClashFocusHandler(
                     pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, false)
                     {
                         Severity = ClashMessageSeverity.Warning,
-                        AutoFixStep = new ClashAutoFixStepResult(autoFixStep.Issue, ClashAutoFixOutcome.Failed, "Откройте модель этого отчёта."),
+                        AutoFixStep = new ClashAutoFixStepResult(autoFixStep.Issue, ClashAutoFixOutcome.Skipped, "Откройте модель этого отчёта.", Aborted: true),
                     };
                 }
                 else if (request is ClashFocusRequest or ClashOpeningExecuteRequest or ClashResolveRequest)
@@ -875,11 +881,17 @@ internal sealed class ClashFocusHandler(
 
     private ClashHandlerUpdate HandleAutoFixStep(UIDocument uiDocument, ClashAutoFixStepRequest request)
     {
-        Document document = uiDocument.Document;
-        if (request.IsFirstStep && InvalidateFocus(document))
+        if (request.IsCancelled?.Invoke() == true)
         {
-            uiDocument.RefreshActiveView();
+            _logger.LogInformation("Clash {Clash}: auto-fix step aborted before start due to cancellation", request.Issue.Name);
+            return new ClashHandlerUpdate(null, null, false)
+            {
+                Severity = ClashMessageSeverity.Warning,
+                AutoFixStep = new ClashAutoFixStepResult(request.Issue, ClashAutoFixOutcome.Skipped, "Автоисправление остановлено.", Aborted: true),
+            };
         }
+
+        Document document = uiDocument.Document;
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
             const string readOnlyMessage = "Модель доступна только для чтения.";
@@ -887,8 +899,13 @@ internal sealed class ClashFocusHandler(
             return new ClashHandlerUpdate(readOnlyMessage, null, false)
             {
                 Severity = ClashMessageSeverity.Warning,
-                AutoFixStep = new ClashAutoFixStepResult(request.Issue, ClashAutoFixOutcome.Failed, readOnlyMessage),
+                AutoFixStep = new ClashAutoFixStepResult(request.Issue, ClashAutoFixOutcome.Skipped, readOnlyMessage, Aborted: true),
             };
+        }
+
+        if (request.IsFirstStep && InvalidateFocus(document))
+        {
+            uiDocument.RefreshActiveView();
         }
 
         using var collected = new CollectedClashElements();
@@ -904,7 +921,7 @@ internal sealed class ClashFocusHandler(
         }
 
         var planRequest = new OpeningPlanRequest(document, [pair], request.OpeningSettings, request.Issue.Name);
-        ClashAutoFixExecutionResult execution = ClashOpeningTask.ExecuteAutoFix(document, planRequest);
+        ClashAutoFixExecutionResult execution = ClashOpeningTask.ExecuteAutoFix(document, planRequest, request.WallGroupSettings);
 
         bool readyToResolve = false;
         bool resolutionCheckFailed = false;
@@ -924,10 +941,11 @@ internal sealed class ClashFocusHandler(
                     }
                     readyToResolve = true;
                 }
-                catch (ClashOpeningException ex)
+                catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
                 {
                     resolutionCheckFailed = true;
-                    message = $"{message} Статус не проставлен: {ex.Message}";
+                    string reason = ex is ClashOpeningException ? ex.Message : "Не удалось проверить пересечение элементов.";
+                    message = $"{message} Статус не проставлен: {reason}";
                     _logger.LogWarning(ex, "Clash {Clash}: auto-fix resolution check failed: {Reason}", request.Issue.Name, ex.Message);
                 }
             }
@@ -1113,12 +1131,22 @@ internal sealed class ClashFocusHandler(
                 {
                     continue;
                 }
-                using Solid intersection = BooleanOperationsUtils.ExecuteBooleanOperation(first.Solids[i], second.Solids[j], BooleanOperationsType.Intersect);
-                if (Math.Abs(intersection.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume)
+                try
                 {
-                    throw new ClashOpeningException(blocker is null
-                        ? $"Коллизия {issue.Name}: элемент 1 всё ещё пересекается с элементом 2."
-                        : $"Коллизия {issue.Name}: ваш элемент всё ещё пересекается с {blocker}.");
+                    using Solid intersection = BooleanOperationsUtils.ExecuteBooleanOperation(first.Solids[i], second.Solids[j], BooleanOperationsType.Intersect);
+                    if (Math.Abs(intersection.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume)
+                    {
+                        throw new ClashOpeningException(blocker is null
+                            ? $"Коллизия {issue.Name}: элемент 1 всё ещё пересекается с элементом 2."
+                            : $"Коллизия {issue.Name}: ваш элемент всё ещё пересекается с {blocker}.");
+                    }
+                }
+                catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+                {
+                    throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить объёмную геометрию {blocker ?? "элементов"}.", ex)
+                    {
+                        Details = ex.Message,
+                    };
                 }
             }
         }

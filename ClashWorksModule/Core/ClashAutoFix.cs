@@ -72,7 +72,8 @@ internal sealed record ClashAutoFixStepResult(
     string Message,
     bool ReadyToResolve = false,
     bool ResolutionCheckFailed = false,
-    long? ElementId = null);
+    long? ElementId = null,
+    bool Aborted = false);
 
 internal sealed class ClashAutoFixSummary(int total)
 {

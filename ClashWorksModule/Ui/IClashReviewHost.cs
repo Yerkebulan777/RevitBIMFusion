@@ -39,7 +39,12 @@ internal sealed record ClashPaneExecute(IReadOnlyList<ClashIssue> Issues, ClashO
 }
 
 /// <summary>Runs one clash of a batch auto-fix session.</summary>
-internal sealed record ClashPaneAutoFixStep(ClashIssue Issue, ClashOpeningSettings Settings, bool IsFirstStep) : ClashPaneRequest;
+internal sealed record ClashPaneAutoFixStep(
+    ClashIssue Issue,
+    ClashOpeningSettings Settings,
+    bool IsFirstStep,
+    ClashWallGroupSettings? WallGroupSettings = null,
+    Func<bool>? IsCancelled = null) : ClashPaneRequest;
 
 /// <summary>Refreshes the active view once after a batch auto-fix run modified the model.</summary>
 internal sealed record ClashPaneRefreshView : ClashPaneRequest;

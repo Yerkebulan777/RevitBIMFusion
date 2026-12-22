@@ -263,7 +263,10 @@ internal static class ClashOpeningTask
         return new ClashOpeningExecutionResult(true, message, updatedPreview, ElementId: id);
     }
 
-    public static ClashAutoFixExecutionResult ExecuteAutoFix(Document document, OpeningPlanRequest request)
+    public static ClashAutoFixExecutionResult ExecuteAutoFix(
+        Document document,
+        OpeningPlanRequest request,
+        ClashWallGroupSettings? wallGroupSettings = null)
     {
         if (request.Pairs.Count != 1)
         {
@@ -277,9 +280,26 @@ internal static class ClashOpeningTask
         }
 
         ClashOpeningElement host = first.Element is Wall or Floor ? first : second;
-        if (host.Link is not null || host.Element is not (Wall { WallType.Kind: WallKind.Basic } or Floor))
+        ClashHostKind hostKind = host.Link is not null
+            ? ClashHostKind.None
+            : host.Element switch
+            {
+                Wall { WallType.Kind: WallKind.Basic } => ClashHostKind.Wall,
+                Floor => ClashHostKind.Floor,
+                _ => ClashHostKind.None,
+            };
+        if (hostKind == ClashHostKind.None)
         {
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Конструкция не является базовой стеной или перекрытием текущей модели.");
+        }
+        if (wallGroupSettings is not null)
+        {
+            string? mark = host.Element.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
+            string prefix = ClashWallPrefix.Extract(mark);
+            if (wallGroupSettings.ClassifyPrefix(hostKind, prefix) != ClashWallGroup.Cut)
+            {
+                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Марка конструкции в модели больше не относится к группе «Вырезать».");
+            }
         }
 
         OpeningPlan plan;
@@ -347,6 +367,12 @@ internal static class ClashOpeningTask
             throw new ClashOpeningException("Проём только для базовых стен. Переключите в ⚙ на «Задание».");
         }
 
+        SymbolChoice? choice = mode == ClashOpeningMode.Task ? LoadSymbols(request.Document) : SymbolChoice.None;
+        if (choice is null)
+        {
+            throw new ClashOpeningException(TaskFamilyMissing);
+        }
+
         Transform frame = ClashOpeningGeometry.CreateFrame(primary.Host, primary.Source);
         var scope = new PlanScope(request.Document, request.Clash, mode, frame, primary);
         PlanMeasurements? measured = null;
@@ -354,11 +380,6 @@ internal static class ClashOpeningTask
         {
             measured = Measure(scope, request, pairs, settings);
             Level level = ResolveLevel(request.Document, primary.Host);
-            SymbolChoice? choice = mode == ClashOpeningMode.Task ? LoadSymbols(request.Document) : SymbolChoice.None;
-            if (choice is null)
-            {
-                throw new ClashOpeningException(TaskFamilyMissing);
-            }
             PlanDecision decision = Decide(scope, measured, settings, level, choice);
             ClashOpeningDecision.Resolution resolution = decision.Resolution;
             // What is already in place cuts nothing new, so its size is not judged.
