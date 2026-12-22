@@ -8,6 +8,39 @@ namespace ClashWorksModule.Tests;
 public sealed class ClashWallGroupsTests
 {
     [Fact]
+    public void RefreshCommandTracksApplicableReportAndScanState()
+    {
+        int requests = 0;
+        var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), null, null,
+            () => requests++, _ => { }, () => { });
+        var command = vm.RefreshFromModelCommand;
+        var enabledStates = new List<bool>();
+        command.CanExecuteChanged += (_, _) => enabledStates.Add(command.CanExecute(null));
+
+        Assert.False(command.CanExecute(null));
+        command.Execute(null);
+        Assert.Equal(0, requests);
+
+        var counts = new Dictionary<(ClashHostKind, string), int>();
+        vm.UpdateFromScan(null, counts, false);
+        Assert.True(command.CanExecute(null));
+        command.Execute(null);
+        Assert.Equal(1, requests);
+        Assert.False(command.CanExecute(null));
+        command.Execute(null);
+        Assert.Equal(1, requests);
+
+        vm.UpdateFromScan(null, counts, false);
+        Assert.True(command.CanExecute(null));
+        vm.UpdateFromScan(null, null, false);
+        Assert.False(command.CanExecute(null));
+        command.Execute(null);
+        Assert.Equal(1, requests);
+
+        Assert.Equal([true, false, true, false], enabledStates);
+    }
+
+    [Fact]
     public void NewRuleStaysEditableIfReportIsUnloadedBeforeSaving()
     {
         var scan = ClashWallScanSnapshot.Build("Model", [(10, "ПМ-1")]);

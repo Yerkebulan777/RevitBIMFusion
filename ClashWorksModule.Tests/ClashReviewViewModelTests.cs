@@ -27,6 +27,7 @@ internal sealed class FakeHost : IClashReviewHost
     public List<ClashOpeningSettings> Saved { get; } = [];
     public List<ClashWallGroupSettings> SavedWallGroups { get; } = [];
     public int WallScanRequests { get; private set; }
+    public ClashWallScanScope? LastWallScanScope { get; private set; }
     public bool TryRaiseWallScanResult { get; set; } = true;
 
     public bool CanResolve(ClashIssue issue) => CanResolveResult;
@@ -55,6 +56,7 @@ internal sealed class FakeHost : IClashReviewHost
     public bool TryRaiseWallScan(ClashWallScanScope scope)
     {
         WallScanRequests++;
+        LastWallScanScope = scope;
         return TryRaiseWallScanResult;
     }
     public bool HasPendingClear { get; set; }
@@ -1004,6 +1006,7 @@ public sealed class ClashReviewViewModelTests
             string first = WriteReport(directory, "first.html", ("First clash", ""));
             string second = WriteReport(directory, "second.html", ("Second clash", ""));
             var (vm, host) = await ImportReportsAsync(first, second);
+            host.IsReportDocumentActive = true;
 
             Assert.False(vm.HasListPlacement);
             host.RaiseListPlacementCompleted(host.GroupedTests[0]);
@@ -1018,6 +1021,7 @@ public sealed class ClashReviewViewModelTests
             vm.SelectedReportIndex = 0;
             Assert.True(vm.HasListPlacement);
             Assert.Equal(2, host.GroupedTests.Count);
+            Assert.Same(host.GroupedTests[0], host.LastWallScanScope!.Tests);
         }
         finally
         {
@@ -1095,7 +1099,7 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal("Обновление связей: 1…", vm.ProgressText);
     }
 
-    private static string WritePairedReport(string directory, string name, string secondPath)
+    private static string WritePairedReport(string directory, string name, string secondPath, string status = "Active")
     {
         string path = Path.Combine(directory, name);
         File.WriteAllText(path,
@@ -1103,7 +1107,7 @@ public sealed class ClashReviewViewModelTests
             + "<tr class=\"headerRow\"><td>Clash Name</td><td>Status</td>"
             + "<td class=\"item1Header\">Item ID</td><td class=\"item1Header\">Path</td>"
             + "<td class=\"item2Header\">Item ID</td><td class=\"item2Header\">Path</td></tr>"
-            + "<tr><td>Clash</td><td>Active</td>"
+            + $"<tr><td>Clash</td><td>{status}</td>"
             + @"<td class=""item1Content"">Element ID: 10</td><td class=""item1Content"">C:\Model.rvt</td>"
             + $"<td class=\"item2Content\">Element ID: 11</td><td class=\"item2Content\">{secondPath}</td></tr></table>");
         return path;
@@ -1406,6 +1410,70 @@ public sealed class ClashReviewViewModelTests
         vm.OpenWallGroupsCommand.Execute(null);
         Assert.Equal(0, host.WallScanRequests);
         Assert.Null(vm.CountReportWallClashes());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReturningToLocalReportRequiresFreshMarksBeforeAutoFix(bool scanAccepted)
+    {
+        using var temp = new TempDirectory();
+        string directory = temp.Create();
+        string first = WritePairedReport(directory, "first.html", @"C:\Model.rvt", "New");
+        string second = WritePairedReport(directory, "second.html", @"C:\Model.rvt", "New");
+        var (vm, host) = Create();
+        host.HasActiveDocument = true;
+        host.IsImportDocumentValid = true;
+        host.IsReportDocumentActive = true;
+        host.IsReportDocumentValid = true;
+        host.IsReportDocumentEditable = true;
+        host.ConfirmAutoFixResult = false;
+        vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["А"], ["Б"]));
+
+        await vm.ReadReportsAsync([first, second]);
+        var firstTests = Assert.Single(host.GroupedTests);
+        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, "А-1")]) with
+        {
+            SourceTests = firstTests,
+            IncludesListPlacement = true,
+        });
+        Assert.Equal(ClashWallGroup.Cut, Assert.Single(vm.ProjectIssues).WallGroup);
+
+        vm.SelectedReportIndex = 1;
+        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, "Б-1")]) with
+        {
+            SourceTests = host.GroupedTests[1],
+            IncludesListPlacement = true,
+        });
+
+        host.TryRaiseWallScanResult = scanAccepted;
+        vm.SelectedReportIndex = 0;
+        Assert.Equal(2, host.GroupedTests.Count);
+        Assert.Same(firstTests, host.LastWallScanScope!.Tests);
+        Assert.Empty(Assert.IsType<ClashPaneLoadLinks>(host.RaisedRequests[^1].Request).Links);
+        Assert.Equal(ClashWallGroup.Cut, Assert.Single(vm.ProjectIssues).WallGroup);
+
+        // A queued refresh and a failed refresh must both prevent the stale Cut group from being used.
+        host.IsWallScanPending = scanAccepted;
+        vm.AutoFixCommand.Execute(null);
+        Assert.Null(host.LastConfirmedAutoFixPlan);
+        host.IsWallScanPending = false;
+        host.RaiseWallScanCompleted(null);
+        vm.AutoFixCommand.Execute(null);
+        Assert.Null(host.LastConfirmedAutoFixPlan);
+
+        host.TryRaiseWallScanResult = true;
+        vm.RequestWallScan();
+        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, "Б-1")]) with { SourceTests = firstTests });
+        Assert.Equal(ClashWallGroup.Skip, Assert.Single(vm.ProjectIssues).WallGroup);
+        vm.AutoFixCommand.Execute(null);
+        Assert.Null(host.LastConfirmedAutoFixPlan);
+        Assert.Contains("Нет нерешённых", vm.StatusText);
+
+        vm.RequestWallScan();
+        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, "А-1")]) with { SourceTests = firstTests });
+        vm.AutoFixCommand.Execute(null);
+        Assert.Single(host.LastConfirmedAutoFixPlan!.Candidates);
     }
 
     [Fact]

@@ -732,27 +732,35 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _current = null;
         // Selecting a file re-syncs the links, so the previous answer no longer holds.
         report.LinksChecked = false;
+        // Cached placement survives a file switch, but model marks may have changed.
+        report.HasCurrentWallScan = false;
         UpdateLinkRows();
         string reportName = Path.GetFileName(report.Path);
         ShowReportIssues(report.ProjectIssues);
         RaiseChanged(nameof(SelectedReportIndex));
         UpdateWallGroupSummary();
-        NotifyWallScan();
-
         string summary = $"{reportName} · проверок: {report.Tests.Count}"
             + $" · коллизий: {report.ProjectIssues.Length} из {report.ReportIssues.Length}";
         if (_projectKey is not { } projectKey)
         {
+            NotifyWallScan();
             return (summary, ClashMessageSeverity.Info);
         }
 
         ClashMessageSeverity severity = ClashMessageSeverity.Info;
-        if (!HasListPlacement && !_host.TryRaiseGrouping(report.Tests, projectKey))
+        bool grouping = !HasListPlacement || !_host.IsReportDocumentActive;
+        bool accepted = grouping
+            ? _host.TryRaiseGrouping(report.Tests, projectKey)
+            : _host.TryRaiseWallScan(new ClashWallScanScope(report.Tests, projectKey));
+        if (!accepted)
         {
-            summary += "\nRevit занят. Выберите файл снова для группировки.";
+            summary += grouping
+                ? "\nRevit занят. Выберите файл снова для группировки."
+                : "\nRevit занят. Марки не обновлены. Повторите попытку.";
             severity = ClashMessageSeverity.Warning;
         }
 
+        NotifyWallScan();
         RequestReportLinks(summary);
         return (summary, severity);
     }
@@ -835,6 +843,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             && _reports.FirstOrDefault(item => ReferenceEquals(item.Tests, source)) is { } report)
         {
             report.WallScan = snapshot;
+            report.HasCurrentWallScan = true;
             report.HasListPlacement |= snapshot.IncludesListPlacement;
             var counts = new Dictionary<(ClashHostKind Kind, string Prefix), int>();
             foreach (ClashIssue issue in report.ProjectIssues)
@@ -890,13 +899,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return;
         }
 
-        if (!_host.IsReportDocumentActive || _projectKey is not { } key)
+        if (!_host.IsReportDocumentActive || _projectKey is not { } key || _currentReport is not { } report)
         {
             NotifyWallScan(false);
             return;
         }
 
-        bool accepted = _host.TryRaiseWallScan(new ClashWallScanScope(_reportTests, key));
+        report.HasCurrentWallScan = false;
+        bool accepted = _host.TryRaiseWallScan(new ClashWallScanScope(report.Tests, key));
         if (!accepted)
         {
             SetStatus("Revit занят. Марки не обновлены. Повторите попытку.", ClashMessageSeverity.Warning);
@@ -1694,7 +1704,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void StartAutoFix()
     {
-        if (_currentReport is null || _reportPath is not { } reportPath || _projectIssues is not { } projectIssues)
+        if (_currentReport is not { } report || _reportPath is not { } reportPath || _projectIssues is not { } projectIssues)
         {
             return;
         }
@@ -1711,6 +1721,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         if (_host.IsGroupingPending || _host.IsWallScanPending)
         {
             SetStatus("Дождитесь завершения группировки и обновления марок.", ClashMessageSeverity.Warning);
+            return;
+        }
+
+        if (!report.HasCurrentWallScan)
+        {
+            SetStatus("Обновите марки конструкций перед автоисправлением.", ClashMessageSeverity.Warning);
             return;
         }
 
@@ -1744,7 +1760,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             return;
         }
 
-        if (_host.IsGroupingPending || _host.IsWallScanPending ||
+        if (_host.IsGroupingPending || _host.IsWallScanPending || !report.HasCurrentWallScan ||
             !ReferenceEquals(rules, _wallGroupSettings) || !ReferenceEquals(scan, LastWallScan))
         {
             SetStatus("Группы конструкций обновляются или изменились. Запустите автоисправление заново.", ClashMessageSeverity.Warning);
@@ -2190,6 +2206,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         public required ClashIssue[] ProjectIssues { get; init; }
 
         public ClashWallScanSnapshot? WallScan;
+        public bool HasCurrentWallScan;
         public Dictionary<(ClashHostKind Kind, string Prefix), int> ClashCounts = new();
         public bool HasListPlacement;
 

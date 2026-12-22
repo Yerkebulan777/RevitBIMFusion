@@ -93,7 +93,7 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
         _snapshot = initialSnapshot;
         _clashCounts = clashCounts;
         _onRefreshFromModel = onRefreshFromModel;
-        RefreshFromModelCommand = new RelayCommand(RefreshFromModel, () => !_isScanning);
+        RefreshFromModelCommand = new RelayCommand(RefreshFromModel, () => !_isScanning && _clashCounts is not null);
         SaveCommand = new RelayCommand(() => onSave(_settings));
         CancelCommand = new RelayCommand(onCancel);
 
@@ -117,15 +117,6 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
         private set => Set(ref _summaryText, value);
     }
 
-    private void SetScanning(bool scanning)
-    {
-        if (_isScanning != scanning)
-        {
-            _isScanning = scanning;
-            RefreshFromModelCommand.RaiseCanExecuteChanged();
-        }
-    }
-
     public RelayCommand RefreshFromModelCommand { get; }
     public ICommand SaveCommand { get; }
     public ICommand CancelCommand { get; }
@@ -135,12 +126,17 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
         IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int>? clashCounts,
         bool isScanning)
     {
-        SetScanning(isScanning);
+        bool refreshWasEnabled = RefreshFromModelCommand.CanExecute(null);
+        _isScanning = isScanning;
         if (!ReferenceEquals(_snapshot, snapshot) || !ReferenceEquals(_clashCounts, clashCounts))
         {
             _snapshot = snapshot;
             _clashCounts = clashCounts;
             RebuildRows();
+        }
+        if (refreshWasEnabled != RefreshFromModelCommand.CanExecute(null))
+        {
+            RefreshFromModelCommand.RaiseCanExecuteChanged();
         }
         UpdateSummary();
     }
@@ -149,7 +145,13 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
 
     private void RefreshFromModel()
     {
-        SetScanning(true);
+        if (!RefreshFromModelCommand.CanExecute(null))
+        {
+            return;
+        }
+
+        _isScanning = true;
+        RefreshFromModelCommand.RaiseCanExecuteChanged();
         UpdateSummary();
         _onRefreshFromModel();
     }
