@@ -397,13 +397,14 @@ internal static class ClashGeometryExtractor
                 }
 
                 int count = mesh.NumTriangles;
+                ReserveCapacity(triangles, count);
                 for (int i = 0; i < count; i++)
                 {
                     MeshTriangle tri = mesh.get_Triangle(i);
                     XYZ p0 = tri.get_Vertex(0);
                     XYZ p1 = tri.get_Vertex(1);
                     XYZ p2 = tri.get_Vertex(2);
-                    if (filterByBox && !IntersectsBox([p0, p1, p2], sectionBox))
+                    if (filterByBox && !TriangleIntersectsBox(p0, p1, p2, sectionBox))
                     {
                         continue;
                     }
@@ -445,7 +446,7 @@ internal static class ClashGeometryExtractor
                 XYZ nextOffset = EvaluateEdgeOffset(edge, face0, face1, (double)(i + 1) / lastIndex, offsetFeet);
                 XYZ rawStart = points[i];
                 XYZ rawEnd = points[i + 1];
-                if (!filterByBox || IntersectsBox([rawStart, rawEnd], sectionBox))
+                if (!filterByBox || SegmentIntersectsBox(rawStart, rawEnd, sectionBox))
                 {
                     segments.Add(new OverlaySegment(rawStart + prevOffset, rawEnd + nextOffset, kind));
                 }
@@ -491,6 +492,8 @@ internal static class ClashGeometryExtractor
     {
         bool reflected = transform?.HasReflection == true;
         int count = mesh.NumTriangles;
+        ReserveCapacity(triangles, count);
+        ReserveCapacity(segments, count * 3);
         for (int i = 0; i < count; i++)
         {
             MeshTriangle tri = mesh.get_Triangle(i);
@@ -502,7 +505,7 @@ internal static class ClashGeometryExtractor
                 (p1, p2) = (p2, p1);
             }
 
-            if (!IntersectsBox([p0, p1, p2], sectionBox))
+            if (!TriangleIntersectsBox(p0, p1, p2, sectionBox))
             {
                 continue;
             }
@@ -537,17 +540,38 @@ internal static class ClashGeometryExtractor
         return true;
     }
 
-    // A segment or a triangle reaches into the box when the box around its points does.
-    private static bool IntersectsBox(ReadOnlySpan<XYZ> points, Box3D box)
+    private static void ReserveCapacity<T>(List<T> list, int additional)
     {
-        Span<(double X, double Y, double Z)> span = stackalloc (double, double, double)[points.Length];
-        for (int index = 0; index < points.Length; index++)
+        int needed = list.Count + additional;
+        if (list.Capacity < needed)
         {
-            XYZ point = points[index];
-            span[index] = (point.X, point.Y, point.Z);
+            list.Capacity = needed;
         }
+    }
 
-        return box.Intersects(Box3D.FromPoints(span), BoxIntersectionTolerance);
+    // A segment or a triangle reaches into the box when the box around its points does.
+    private static bool SegmentIntersectsBox(XYZ start, XYZ end, Box3D box)
+    {
+        var bounds = new Box3D(
+            Math.Min(start.X, end.X),
+            Math.Min(start.Y, end.Y),
+            Math.Min(start.Z, end.Z),
+            Math.Max(start.X, end.X),
+            Math.Max(start.Y, end.Y),
+            Math.Max(start.Z, end.Z));
+        return box.Intersects(bounds, BoxIntersectionTolerance);
+    }
+
+    private static bool TriangleIntersectsBox(XYZ a, XYZ b, XYZ c, Box3D box)
+    {
+        var bounds = new Box3D(
+            Math.Min(a.X, Math.Min(b.X, c.X)),
+            Math.Min(a.Y, Math.Min(b.Y, c.Y)),
+            Math.Min(a.Z, Math.Min(b.Z, c.Z)),
+            Math.Max(a.X, Math.Max(b.X, c.X)),
+            Math.Max(a.Y, Math.Max(b.Y, c.Y)),
+            Math.Max(a.Z, Math.Max(b.Z, c.Z)));
+        return box.Intersects(bounds, BoxIntersectionTolerance);
     }
 
     private static Box3D ComputeOverlayBounds(IReadOnlyList<OverlayTriangle> triangles, IReadOnlyList<OverlaySegment> segments)

@@ -37,11 +37,9 @@ internal static class ClashOpeningSymbolSelector
         }
 
         (Regex primary, Regex? secondary) = GetPriorityPatterns(context);
-        string[] modelTokens = string.IsNullOrWhiteSpace(context.ModelName)
-            ? []
-            : _modelDisciplinePattern.Matches(context.ModelName).Cast<Match>().Select(match => match.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-
-        string[] tokenPatterns = [.. modelTokens.Select(token => $"{LeftBoundary}{Regex.Escape(token)}{RightBoundary}")];
+        HashSet<string>? modelTokens = string.IsNullOrWhiteSpace(context.ModelName)
+            ? null
+            : ReadModelDisciplineTokens(context.ModelName!);
 
         int bestScore = 0;
         string? bestName = null;
@@ -49,7 +47,7 @@ internal static class ClashOpeningSymbolSelector
         foreach (string name in symbolNames)
         {
             int score = primary.IsMatch(name) ? 4 : secondary is not null && secondary.IsMatch(name) ? 2 : 0;
-            if (tokenPatterns.Any(pattern => Regex.IsMatch(name, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
+            if (modelTokens is not null && HasMatchingToken(name, modelTokens))
             {
                 score += 3;
             }
@@ -63,6 +61,34 @@ internal static class ClashOpeningSymbolSelector
         }
 
         return bestName;
+    }
+
+    private static HashSet<string>? ReadModelDisciplineTokens(string modelName)
+    {
+        MatchCollection matches = _modelDisciplinePattern.Matches(modelName);
+        if (matches.Count == 0)
+        {
+            return null;
+        }
+
+        var tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match match in matches)
+        {
+            _ = tokens.Add(match.Value);
+        }
+        return tokens;
+    }
+
+    private static bool HasMatchingToken(string name, HashSet<string> modelTokens)
+    {
+        foreach (Match match in _modelDisciplinePattern.Matches(name))
+        {
+            if (modelTokens.Contains(match.Value))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static (Regex Primary, Regex? Secondary) GetPriorityPatterns(ClashOpeningSymbolContext context) => context.ServiceKind switch

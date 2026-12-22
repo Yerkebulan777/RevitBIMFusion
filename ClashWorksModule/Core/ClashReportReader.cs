@@ -36,18 +36,56 @@ internal static class ClashReportReader
 
     private const int MaxSampleLength = 80;
 
+    private static readonly char[] _invalidFileNameChars = Path.GetInvalidFileNameChars();
+
     private static readonly string[] _exportExtensions = [".nwc", ".rvt", ".nwd", ".ifc", ".dwg", ".rfa"];
+
+    private static readonly Dictionary<string, ClashStatus> _statuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["new"] = ClashStatus.New,
+        ["новый"] = ClashStatus.New,
+        ["новая"] = ClashStatus.New,
+        ["создано"] = ClashStatus.New,
+        ["создать"] = ClashStatus.New,
+        ["active"] = ClashStatus.Active,
+        ["активный"] = ClashStatus.Active,
+        ["активная"] = ClashStatus.Active,
+        ["активно"] = ClashStatus.Active,
+        ["активн."] = ClashStatus.Active,
+        ["reviewed"] = ClashStatus.Reviewed,
+        ["проверено"] = ClashStatus.Reviewed,
+        ["проверен"] = ClashStatus.Reviewed,
+        ["проверена"] = ClashStatus.Reviewed,
+        ["рассмотрено"] = ClashStatus.Reviewed,
+        ["проанализировано"] = ClashStatus.Reviewed,
+        ["approved"] = ClashStatus.Approved,
+        ["утверждено"] = ClashStatus.Approved,
+        ["утвержден"] = ClashStatus.Approved,
+        ["утверждена"] = ClashStatus.Approved,
+        ["одобрено"] = ClashStatus.Approved,
+        ["подтверждено"] = ClashStatus.Approved,
+        ["resolved"] = ClashStatus.Resolved,
+        ["разрешено"] = ClashStatus.Resolved,
+        ["разрешен"] = ClashStatus.Resolved,
+        ["разрешена"] = ClashStatus.Resolved,
+        ["решено"] = ClashStatus.Resolved,
+        ["решен"] = ClashStatus.Resolved,
+        ["решена"] = ClashStatus.Resolved,
+        ["устранено"] = ClashStatus.Resolved,
+        ["устранена"] = ClashStatus.Resolved,
+        ["исправлено"] = ClashStatus.Resolved,
+    };
 
     private static readonly (string English, string Russian)[] _itemClasses =
         [("item1Content", "элемент1Содержимое"), ("item2Content", "элемент2Содержимое")];
 
     private static readonly Regex _elementId = new(
         @"(?:Element ID|ID объекта|Идентификатор элемента|ИД элемента|Код элемента)\s*:\s*(?<id>[0-9]+)\s*$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex _clashPoint = new(
         @"X:\s*(?<x>-?\d+(?:\.\d+)?)\s*,\s*Y:\s*(?<y>-?\d+(?:\.\d+)?)\s*,\s*Z:\s*(?<z>-?\d+(?:\.\d+)?)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex _cyrillic = new(@"\p{IsCyrillic}", RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<ClashTest> Read(string path, ILogger? logger = null)
@@ -167,7 +205,7 @@ internal static class ClashReportReader
                 file.Write(updated, 0, updated.Length);
             }
             // Navisworks does not take our lock: a re-export written meanwhile must win over this mark.
-            if (!original.SequenceEqual(File.ReadAllBytes(path)))
+            if (!original.AsSpan().SequenceEqual(File.ReadAllBytes(path)))
             {
                 throw new InvalidDataException($"Report {path} was rewritten while the status was being saved.");
             }
@@ -186,7 +224,7 @@ internal static class ClashReportReader
         strict.EncoderFallback = EncoderFallback.ExceptionFallback;
         strict.DecoderFallback = DecoderFallback.ExceptionFallback;
         byte[] preamble = strict.GetPreamble();
-        int skip = original.Take(preamble.Length).SequenceEqual(preamble) ? preamble.Length : 0;
+        int skip = original.Length >= preamble.Length && original.AsSpan(0, preamble.Length).SequenceEqual(preamble) ? preamble.Length : 0;
         string text;
         try
         {
@@ -209,9 +247,23 @@ internal static class ClashReportReader
 
             _ = result.Append(text, copied, cell.InnerStartIndex - copied);
             // Characters the file's encoding cannot hold are written as numeric HTML entities.
-            foreach (char character in content)
+            if (CanEncode(strict, content))
             {
-                _ = result.Append(CanEncode(strict, character) ? character.ToString() : $"&#{(int)character};");
+                _ = result.Append(content);
+            }
+            else
+            {
+                foreach (char character in content)
+                {
+                    if (CanEncode(strict, character))
+                    {
+                        _ = result.Append(character);
+                    }
+                    else
+                    {
+                        _ = result.Append("&#").Append((int)character).Append(';');
+                    }
+                }
             }
             copied = cell.InnerStartIndex + cell.InnerLength;
         }
@@ -224,11 +276,24 @@ internal static class ClashReportReader
         return output;
     }
 
+    private static bool CanEncode(Encoding strict, string text)
+    {
+        try
+        {
+            _ = strict.GetByteCount(text);
+            return true;
+        }
+        catch (EncoderFallbackException)
+        {
+            return false;
+        }
+    }
+
     private static bool CanEncode(Encoding strict, char character)
     {
         try
         {
-            _ = strict.GetBytes([character]);
+            _ = strict.GetByteCount([character]);
             return true;
         }
         catch (EncoderFallbackException)
@@ -333,7 +398,8 @@ internal static class ClashReportReader
 
     private static List<ClashIssue> ReadRows(HtmlNode table, string testName, string reportDirectory, ReadDiagnostics diagnostics, Action<string, ClashIssue, HtmlNode?>? onIssue)
     {
-        var issues = new List<ClashIssue>();
+        HtmlNodeCollection? rows = table.SelectNodes("./tr|./thead/tr|./tbody/tr");
+        var issues = new List<ClashIssue>(rows?.Count ?? 0);
         int nameColumn = -1;
         int statusColumn = -1;
         int groupColumn = -1;
@@ -355,138 +421,144 @@ internal static class ClashReportReader
         bool foundHeader = false;
         string? sampleHeaders = null;
         int sampleHeaderColumns = 0;
+        var item1Buffer = new List<HtmlNode>();
+        var item2Buffer = new List<HtmlNode>();
+        var fingerprintBuffer = new StringBuilder();
 
-        foreach (HtmlNode row in table.SelectNodes("./tr|./thead/tr|./tbody/tr") ?? Enumerable.Empty<HtmlNode>())
+        if (rows is not null)
         {
-            HtmlNodeCollection? cells = row.SelectNodes("./td|./th");
-            if (cells is null)
+            foreach (HtmlNode row in rows)
             {
-                continue;
-            }
-
-            int[] columnStarts = PlaceCells(cells, out int gridWidth);
-            if (nameColumn < 0 || row.HasClass("headerRow"))
-            {
-                string[] headers = cells.Select(NormalizeHeader).ToArray();
-                int headerNameColumn = Array.FindIndex(headers, header => header is
-                    "clash name" or "наименование конфликта" or "имя конфликта" or "имя коллизии");
-                if (headerNameColumn >= 0)
+                HtmlNodeCollection? cells = row.SelectNodes("./td|./th");
+                if (cells is null)
                 {
-                    foundHeader = true;
-                    nameColumn = headerNameColumn;
-                    statusColumn = Array.FindIndex(headers, header => header is "status" or "статус");
-                    groupColumn = Array.FindIndex(headers, header => header is "clash group" or "группа конфликтов");
-                    commentColumn = Array.FindIndex(headers, header => header is "comments" or "комментарии");
-                    pointColumn = Array.FindIndex(headers, header => header is "clash point" or "точка конфликта");
-                    columnsAfterComment = cells.Count - commentColumn - 1;
-                    headerCellCount = cells.Count;
-                    headerGridWidth = gridWidth;
-                    statusGridColumn = statusColumn >= 0 ? columnStarts[statusColumn] : -1;
-                    idColumns = FindItemColumns(cells, headers, header => header is "item id" or "идентификатор элемента" or "id объекта");
-                    pathColumns = FindItemColumns(cells, headers, header => header is "path" or "item path" or "путь");
-                    itemNameColumns = FindItemColumns(cells, headers, header => header is
-                        "item name" or "элемент имя" or "имя элемента" or "наименование элемента" or "имя объекта" or "имя");
-                    HtmlNode[] headerCells = cells.ToArray();
-                    itemStarts[0] = Array.FindIndex(headerCells, cell => cell.HasClass("item1Header"));
-                    itemStarts[1] = Array.FindIndex(headerCells, cell => cell.HasClass("item2Header"));
-                    if (idColumns[0] < 0 && idColumns[1] < 0)
+                    continue;
+                }
+
+                if (nameColumn < 0 || row.HasClass("headerRow"))
+                {
+                    string[] headers = cells.Select(NormalizeHeader).ToArray();
+                    int headerNameColumn = Array.FindIndex(headers, header => header is
+                        "clash name" or "наименование конфликта" or "имя конфликта" or "имя коллизии");
+                    if (headerNameColumn >= 0)
                     {
-                        sampleHeaders = string.Join(" | ", headers.Take(12));
+                        foundHeader = true;
+                        nameColumn = headerNameColumn;
+                        statusColumn = Array.FindIndex(headers, header => header is "status" or "статус");
+                        groupColumn = Array.FindIndex(headers, header => header is "clash group" or "группа конфликтов");
+                        commentColumn = Array.FindIndex(headers, header => header is "comments" or "комментарии");
+                        pointColumn = Array.FindIndex(headers, header => header is "clash point" or "точка конфликта");
+                        columnsAfterComment = cells.Count - commentColumn - 1;
+                        headerCellCount = cells.Count;
+                        headerGridWidth = MeasureRowGrid(cells, statusColumn, out statusGridColumn);
+                        idColumns = FindItemColumns(cells, headers, header => header is "item id" or "идентификатор элемента" or "id объекта");
+                        pathColumns = FindItemColumns(cells, headers, header => header is "path" or "item path" or "путь");
+                        itemNameColumns = FindItemColumns(cells, headers, header => header is
+                            "item name" or "элемент имя" or "имя элемента" or "наименование элемента" or "имя объекта" or "имя");
+                        HtmlNode[] headerCells = cells.ToArray();
+                        itemStarts[0] = Array.FindIndex(headerCells, cell => cell.HasClass("item1Header"));
+                        itemStarts[1] = Array.FindIndex(headerCells, cell => cell.HasClass("item2Header"));
+                        if (idColumns[0] < 0 && idColumns[1] < 0)
+                        {
+                            sampleHeaders = string.Join(" | ", headers.Take(12));
+                        }
+                    }
+                    else if (!foundHeader && headers.Length > Math.Max(1, sampleHeaderColumns))
+                    {
+                        sampleHeaderColumns = headers.Length;
+                        sampleHeaders = string.Join(" | ", headers.Take(8));
+                    }
+
+                    continue;
+                }
+
+                bool isChild = row.HasClass("childRow") || row.HasClass("childRowLast");
+                if (groupWithoutChildren is { } pendingGroup && !isChild)
+                {
+                    CommitIssue(pendingGroup);
+                    groupWithoutChildren = null;
+                }
+
+                // Navisworks leaves out item cells when an object or its quick properties are absent.
+                bool standardRow = cells[0].HasClass("contentCell") || cells[0].HasClass("clashGroupCell");
+                int actualCommentColumn = standardRow && commentColumn >= 0
+                    ? cells.Count - columnsAfterComment - 1
+                    : commentColumn;
+                string name = GetCellText(cells, nameColumn);
+                string comment = GetCellText(cells, actualCommentColumn);
+                int item1Start = standardRow ? itemStarts[0] : -1;
+                int item2Start = standardRow ? itemStarts[1] : -1;
+                List<HtmlNode>? item1Cells = FillItemCells(cells, item1Start, itemNumber: 1, item1Buffer);
+                List<HtmlNode>? item2Cells = FillItemCells(cells, item2Start, itemNumber: 2, item2Buffer);
+                ClashElement? first = ReadElement(cells, item1Cells, idColumns[0], pathColumns[0], item1Start);
+                ClashElement? second = ReadElement(cells, item2Cells, idColumns[1], pathColumns[1], item2Start);
+                string firstElementName = ReadItemName(cells, item1Cells, itemNameColumns[0], item1Start);
+                string secondElementName = ReadItemName(cells, item2Cells, itemNameColumns[1], item2Start);
+                if (row.HasClass("clashGroupRow"))
+                {
+                    groupName = name;
+                    groupComment = comment;
+                    if (name.Length > 0 && (first is not null || second is not null))
+                    {
+                        groupWithoutChildren = CreateIssue("");
+                    }
+                    continue;
+                }
+
+                diagnostics.DataRows++;
+                if (name.Length == 0)
+                {
+                    diagnostics.RowsWithoutName++;
+                    continue;
+                }
+                if (first is null && second is null)
+                {
+                    diagnostics.RowsWithoutRevitId++;
+                    diagnostics.SampleUnmatchedId ??= ReadUnmatchedIdSample(cells, idColumns, itemStarts, standardRow);
+                    continue;
+                }
+
+                string group = GetCellText(cells, groupColumn);
+                if (isChild)
+                {
+                    groupWithoutChildren = null;
+                    if (group.Length == 0)
+                    {
+                        group = groupName;
+                    }
+                    if (groupComment.Length > 0)
+                    {
+                        comment = comment.Length == 0 ? groupComment : groupComment + "\n\n" + comment;
                     }
                 }
-                else if (!foundHeader && headers.Length > Math.Max(1, sampleHeaderColumns))
+
+                CommitIssue(CreateIssue(group));
+
+                PendingIssue CreateIssue(string issueGroup)
                 {
-                    sampleHeaderColumns = headers.Length;
-                    sampleHeaders = string.Join(" | ", headers.Take(8));
+                    string source = row.SelectSingleNode(".//img")?.GetAttributeValue("src", "") ?? "";
+                    string? imagePath = diagnostics.SkipImages ? null : ReadImagePath(diagnostics, reportDirectory, source);
+                    string? missingImage = imagePath is null && !string.IsNullOrWhiteSpace(source) ? source.Trim() : null;
+
+                    string statusText = GetCellText(cells, statusColumn);
+                    ClashStatus status = ReadStatus(statusText);
+                    string? unknownStatus = status == ClashStatus.Unknown && statusText.Length > 0 ? statusText : null;
+
+                    // Omitted item cells or spans carried over from other rows shift columns: only a row whose own status
+                    // cell sits in the header's grid column, and whose grid is as wide as the header's, is writable.
+                    bool writable = statusColumn >= 0 && cells.Count == headerCellCount && !tableHasRowspan
+                        && cells[statusColumn].GetAttributeValue("colspan", 1) <= 1;
+                    if (writable)
+                    {
+                        int gridWidth = MeasureRowGrid(cells, statusColumn, out int rowStatusGridColumn);
+                        writable = gridWidth == headerGridWidth && rowStatusGridColumn == statusGridColumn;
+                    }
+                    HtmlNode? statusCell = writable ? cells[statusColumn] : null;
+                    string? fingerprint = writable ? BuildRowFingerprint(cells, statusColumn, fingerprintBuffer) : null;
+                    var issue = new ClashIssue(name, issueGroup, status, comment, first, second, imagePath, firstElementName, secondElementName, fingerprint,
+                        ReadPoint(GetCellText(cells, pointColumn)));
+                    return new PendingIssue(issue, missingImage, unknownStatus, statusCell);
                 }
-
-                continue;
-            }
-
-            bool isChild = row.HasClass("childRow") || row.HasClass("childRowLast");
-            if (groupWithoutChildren is { } pendingGroup && !isChild)
-            {
-                CommitIssue(pendingGroup);
-                groupWithoutChildren = null;
-            }
-
-            // Navisworks leaves out item cells when an object or its quick properties are absent.
-            bool standardRow = cells[0].HasClass("contentCell") || cells[0].HasClass("clashGroupCell");
-            int actualCommentColumn = standardRow && commentColumn >= 0
-                ? cells.Count - columnsAfterComment - 1
-                : commentColumn;
-            string name = GetCellText(cells, nameColumn);
-            string comment = GetCellText(cells, actualCommentColumn);
-            int item1Start = standardRow ? itemStarts[0] : -1;
-            int item2Start = standardRow ? itemStarts[1] : -1;
-            HtmlNode[]? item1Cells = GetItemCells(cells, item1Start, itemNumber: 1);
-            HtmlNode[]? item2Cells = GetItemCells(cells, item2Start, itemNumber: 2);
-            ClashElement? first = ReadElement(cells, item1Cells, idColumns[0], pathColumns[0], item1Start);
-            ClashElement? second = ReadElement(cells, item2Cells, idColumns[1], pathColumns[1], item2Start);
-            string firstElementName = ReadItemName(cells, item1Cells, itemNameColumns[0], item1Start);
-            string secondElementName = ReadItemName(cells, item2Cells, itemNameColumns[1], item2Start);
-            if (row.HasClass("clashGroupRow"))
-            {
-                groupName = name;
-                groupComment = comment;
-                if (name.Length > 0 && (first is not null || second is not null))
-                {
-                    groupWithoutChildren = CreateIssue("");
-                }
-                continue;
-            }
-
-            diagnostics.DataRows++;
-            if (name.Length == 0)
-            {
-                diagnostics.RowsWithoutName++;
-                continue;
-            }
-            if (first is null && second is null)
-            {
-                diagnostics.RowsWithoutRevitId++;
-                diagnostics.SampleUnmatchedId ??= ReadUnmatchedIdSample(cells, idColumns, itemStarts, standardRow);
-                continue;
-            }
-
-            string group = GetCellText(cells, groupColumn);
-            if (isChild)
-            {
-                groupWithoutChildren = null;
-                if (group.Length == 0)
-                {
-                    group = groupName;
-                }
-                if (groupComment.Length > 0)
-                {
-                    comment = comment.Length == 0 ? groupComment : groupComment + "\n\n" + comment;
-                }
-            }
-
-            CommitIssue(CreateIssue(group));
-
-            PendingIssue CreateIssue(string issueGroup)
-            {
-                string source = row.SelectSingleNode(".//img")?.GetAttributeValue("src", "") ?? "";
-                string? imagePath = diagnostics.SkipImages ? null : ReadImagePath(diagnostics, reportDirectory, source);
-                string? missingImage = imagePath is null && !string.IsNullOrWhiteSpace(source) ? source.Trim() : null;
-
-                string statusText = GetCellText(cells, statusColumn);
-                ClashStatus status = ReadStatus(statusText);
-                string? unknownStatus = status == ClashStatus.Unknown && statusText.Length > 0 ? statusText : null;
-
-                // Omitted item cells or spans carried over from other rows shift columns: only a row whose own status
-                // cell sits in the header's grid column, and whose grid is as wide as the header's, is writable.
-                bool writable = statusColumn >= 0 && cells.Count == headerCellCount && gridWidth == headerGridWidth
-                    && columnStarts[statusColumn] == statusGridColumn
-                    && !tableHasRowspan && cells[statusColumn].GetAttributeValue("colspan", 1) <= 1;
-                HtmlNode? statusCell = writable ? cells[statusColumn] : null;
-                string? fingerprint = writable
-                    ? string.Join("\u001f", cells.Where((_, index) => index != statusColumn).Select(ReadText))
-                    : null;
-                var issue = new ClashIssue(name, issueGroup, status, comment, first, second, imagePath, firstElementName, secondElementName, fingerprint,
-                    ReadPoint(GetCellText(cells, pointColumn)));
-                return new PendingIssue(issue, missingImage, unknownStatus, statusCell);
             }
         }
 
@@ -523,24 +595,48 @@ internal static class ClashReportReader
         }
     }
 
-    /// <summary>Returns each cell's grid column from colspan. Tables with rowspan are never writable, so it is not tracked.</summary>
-    private static int[] PlaceCells(HtmlNodeCollection cells, out int width)
+    /// <summary>Returns the row's total grid width from colspan and the grid column of <paramref name="targetColumn"/>.</summary>
+    private static int MeasureRowGrid(HtmlNodeCollection cells, int targetColumn, out int targetGridStart)
     {
-        int[] starts = new int[cells.Count];
         int column = 0;
+        targetGridStart = -1;
         for (int index = 0; index < cells.Count; index++)
         {
-            starts[index] = column;
+            if (index == targetColumn)
+            {
+                targetGridStart = column;
+            }
             // 1000 is the HTML specification's own colspan limit.
             column += Math.Min(Math.Max(cells[index].GetAttributeValue("colspan", 1), 1), 1000);
         }
 
-        width = column;
-        return starts;
+        return column;
+    }
+
+    private static string BuildRowFingerprint(HtmlNodeCollection cells, int statusColumn, StringBuilder buffer)
+    {
+        _ = buffer.Clear();
+        bool wroteAny = false;
+        for (int index = 0; index < cells.Count; index++)
+        {
+            if (index == statusColumn)
+            {
+                continue;
+            }
+
+            if (wroteAny)
+            {
+                _ = buffer.Append('\u001f');
+            }
+            _ = buffer.Append(ReadText(cells[index]));
+            wroteAny = true;
+        }
+        return buffer.ToString();
     }
 
     private static string? ReadUnmatchedIdSample(HtmlNodeCollection cells, int[] idColumns, int[] itemStarts, bool standardRow)
     {
+        var itemCellsBuffer = new List<HtmlNode>();
         for (int item = 0; item < idColumns.Length; item++)
         {
             if (idColumns[item] < 0)
@@ -549,7 +645,7 @@ internal static class ClashReportReader
             }
 
             int itemStart = standardRow ? itemStarts[item] : -1;
-            HtmlNode[]? itemCells = GetItemCells(cells, itemStart, itemNumber: item + 1);
+            List<HtmlNode>? itemCells = FillItemCells(cells, itemStart, itemNumber: item + 1, itemCellsBuffer);
             string raw = ReadItemCell(cells, itemCells, idColumns[item], itemStart);
             if (string.IsNullOrWhiteSpace(raw))
             {
@@ -613,7 +709,7 @@ internal static class ClashReportReader
         return columns;
     }
 
-    private static ClashElement? ReadElement(HtmlNodeCollection cells, HtmlNode[]? itemCells, int idColumn, int pathColumn, int itemStart)
+    private static ClashElement? ReadElement(HtmlNodeCollection cells, IReadOnlyList<HtmlNode>? itemCells, int idColumn, int pathColumn, int itemStart)
     {
         if (idColumn < 0)
         {
@@ -667,13 +763,13 @@ internal static class ClashReportReader
         return fileAfterMarker.IsEmpty ? lastFile : fileAfterMarker;
     }
 
-    private static string ReadItemName(HtmlNodeCollection cells, HtmlNode[]? itemCells, int nameColumn, int itemStart) =>
+    private static string ReadItemName(HtmlNodeCollection cells, IReadOnlyList<HtmlNode>? itemCells, int nameColumn, int itemStart) =>
         nameColumn < 0 ? "" : ReadItemCell(cells, itemCells, nameColumn, itemStart);
 
     private static string NormalizeHeader(HtmlNode cell) =>
         string.Join(" ", ReadText(cell).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
 
-    private static HtmlNode[]? GetItemCells(HtmlNodeCollection cells, int itemStart, int itemNumber)
+    private static List<HtmlNode>? FillItemCells(HtmlNodeCollection cells, int itemStart, int itemNumber, List<HtmlNode> buffer)
     {
         if (itemStart < 0)
         {
@@ -681,10 +777,18 @@ internal static class ClashReportReader
         }
 
         (string itemClass, string russianItemClass) = _itemClasses[itemNumber - 1];
-        return cells.Where(cell => cell.HasClass(itemClass) || cell.HasClass(russianItemClass)).ToArray();
+        buffer.Clear();
+        foreach (HtmlNode cell in cells)
+        {
+            if (cell.HasClass(itemClass) || cell.HasClass(russianItemClass))
+            {
+                buffer.Add(cell);
+            }
+        }
+        return buffer;
     }
 
-    private static string ReadItemCell(HtmlNodeCollection cells, HtmlNode[]? itemCells, int column, int itemStart)
+    private static string ReadItemCell(HtmlNodeCollection cells, IReadOnlyList<HtmlNode>? itemCells, int column, int itemStart)
     {
         if (itemCells is null)
         {
@@ -692,7 +796,7 @@ internal static class ClashReportReader
         }
 
         int index = column - itemStart;
-        return index >= 0 && index < itemCells.Length ? ReadText(itemCells[index]) : "";
+        return index >= 0 && index < itemCells.Count ? ReadText(itemCells[index]) : "";
     }
 
     internal static string? GetExportModelName(string path) =>
@@ -724,15 +828,8 @@ internal static class ClashReportReader
 
     private static ReadOnlySpan<char> GetFileStem(ReadOnlySpan<char> path) => path[(path.LastIndexOfAny('/', '\\') + 1)..^4];
 
-    private static ClashStatus ReadStatus(string text) => text.ToLowerInvariant() switch
-    {
-        "new" or "новый" or "новая" or "создано" or "создать" => ClashStatus.New,
-        "active" or "активный" or "активная" or "активно" or "активн." => ClashStatus.Active,
-        "reviewed" or "проверено" or "проверен" or "проверена" or "рассмотрено" or "проанализировано" => ClashStatus.Reviewed,
-        "approved" or "утверждено" or "утвержден" or "утверждена" or "одобрено" or "подтверждено" => ClashStatus.Approved,
-        "resolved" or "разрешено" or "разрешен" or "разрешена" or "решено" or "решен" or "решена" or "устранено" or "устранена" or "исправлено" => ClashStatus.Resolved,
-        _ => ClashStatus.Unknown,
-    };
+    private static ClashStatus ReadStatus(string text) =>
+        _statuses.TryGetValue(text, out ClashStatus status) ? status : ClashStatus.Unknown;
 
     // Navisworks keeps the screenshots in a folder next to the report's, so the source starts with "..".
     private static string? ReadImagePath(ReadDiagnostics diagnostics, string directory, string source)
@@ -743,10 +840,18 @@ internal static class ClashReportReader
         {
             source = Uri.UnescapeDataString(HtmlEntity.DeEntitize(source).Trim());
             string[] parts = source.Split(['/', '\\']);
-            char[] invalidCharacters = Path.GetInvalidFileNameChars();
-            bool hasUnsafePart = parts.Any(part => part is not ("." or "..")
-                && (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal)
-                    || part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(invalidCharacters) >= 0));
+            bool hasUnsafePart = false;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                if (part is not ("." or "..")
+                    && (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal)
+                        || part.EndsWith(" ", StringComparison.Ordinal) || part.IndexOfAny(_invalidFileNameChars) >= 0))
+                {
+                    hasUnsafePart = true;
+                    break;
+                }
+            }
             if (hasUnsafePart || parts[^1] is "." or "..")
             {
                 return null;

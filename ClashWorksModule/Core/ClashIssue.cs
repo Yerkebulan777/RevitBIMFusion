@@ -1,6 +1,5 @@
 using RevitUtils.Helpers;
 using System.ComponentModel;
-using System.Text.RegularExpressions;
 
 namespace ClashWorksModule.Core;
 
@@ -16,9 +15,9 @@ internal sealed record ClashElement(long Id, string? SourceModel, string? RevitP
         }
         if (RevitPath is not null)
         {
-            string sourcePath = RevitPath.Replace('/', '\\');
-            return string.Equals(sourcePath, modelPath.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase)
-                || string.Equals(sourcePath, centralPath?.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
+            string sourcePath = NormalizeSlashes(RevitPath);
+            return string.Equals(sourcePath, NormalizeSlashes(modelPath), StringComparison.OrdinalIgnoreCase)
+                || (centralPath is not null && string.Equals(sourcePath, NormalizeSlashes(centralPath), StringComparison.OrdinalIgnoreCase));
         }
 
         return SourceModel is null
@@ -58,6 +57,9 @@ internal sealed record ClashElement(long Id, string? SourceModel, string? RevitP
             !string.IsNullOrWhiteSpace(candidate)
             && string.Equals(expectedStem, LinkFileRules.GetModelName(candidate!), StringComparison.OrdinalIgnoreCase);
     }
+
+    internal static string NormalizeSlashes(string value) =>
+        value.AsSpan().IndexOf('/') >= 0 ? value.Replace('/', '\\') : value;
 }
 
 internal sealed record ClashIssue(
@@ -205,31 +207,58 @@ internal sealed record ClashIssue(
     /// <param name="readLayer">Host and layer of an insulation or lining element; null for any other element.</param>
     public static void MergeLayers(IReadOnlyList<ClashIssue> issues, Func<ClashElement, (long HostId, ClashLayer Layer)?> readLayer)
     {
+        var groups = new Dictionary<(bool HasStatusCell, (string?, long) First, (string?, long) Second), List<(ClashIssue Issue, int Size)>>();
         foreach (ClashIssue issue in issues)
         {
             issue.Inner = [];
             issue.IsInner = false;
+            if (issue.FirstElement is not { } firstElement || issue.SecondElement is not { } secondElement)
+            {
+                continue;
+            }
+
+            var first = Read(firstElement);
+            var second = Read(secondElement);
+            var key = (issue.HasStatusCell, first.Part, second.Part);
+            if (!groups.TryGetValue(key, out List<(ClashIssue Issue, int Size)>? group))
+            {
+                group = [];
+                groups.Add(key, group);
+            }
+            group.Add((issue, first.Size + second.Size));
         }
 
-        var groups = issues
-            .Where(issue => issue is { FirstElement: not null, SecondElement: not null })
-            .Select(issue =>
-            {
-                var first = Read(issue.FirstElement!);
-                var second = Read(issue.SecondElement!);
-                return (Key: (issue.HasStatusCell, first.Part, second.Part), Row: (Issue: issue, Size: first.Size + second.Size));
-            })
-            .GroupBy(item => item.Key, item => item.Row);
-
-        foreach (var group in groups)
+        foreach (List<(ClashIssue Issue, int Size)> group in groups.Values)
         {
-            // Only layers inside the outermost one are hidden: a second outermost row stays visible beside the first.
-            int largest = group.Max(row => row.Size);
-            ClashIssue outer = group.First(row => row.Size == largest).Issue;
-            outer.Inner = group.Where(row => row.Size < largest).Select(row => row.Issue).ToArray();
-            foreach (ClashIssue row in outer.Inner)
+            if (group.Count <= 1)
             {
-                row.IsInner = true;
+                continue;
+            }
+
+            // Only layers inside the outermost one are hidden: a second outermost row stays visible beside the first.
+            int largest = group[0].Size;
+            ClashIssue outer = group[0].Issue;
+            for (int i = 1; i < group.Count; i++)
+            {
+                if (group[i].Size > largest)
+                {
+                    largest = group[i].Size;
+                    outer = group[i].Issue;
+                }
+            }
+
+            var inner = new List<ClashIssue>();
+            foreach ((ClashIssue issue, int size) in group)
+            {
+                if (size < largest)
+                {
+                    issue.IsInner = true;
+                    inner.Add(issue);
+                }
+            }
+            if (inner.Count > 0)
+            {
+                outer.Inner = inner.ToArray();
             }
         }
 
@@ -255,12 +284,13 @@ internal sealed record ClashIssue(
         }
 
         ClashElement linkElement = firstLinked ? FirstElement : SecondElement;
+        string? linkKey = NormalizeLinkKey(linkElement);
         long selectedId = firstLinked ? SecondElement.Id : FirstElement.Id;
         var resolved = new HashSet<long>();
         var stillOpen = new HashSet<long>();
         foreach (ClashIssue row in issues)
         {
-            if (row.OtherEnd(linkElement) is not { } other || other.Id == selectedId || isLinked(other))
+            if (row.OtherEnd(linkElement, linkKey) is not { } other || other.Id == selectedId || isLinked(other))
             {
                 continue;
             }
@@ -280,13 +310,13 @@ internal sealed record ClashIssue(
     }
 
     // The element of this row paired with <paramref name="element"/>, or null when the row does not contain it.
-    private ClashElement? OtherEnd(ClashElement element)
+    private ClashElement? OtherEnd(ClashElement element, string? elementKey)
     {
         return Matches(FirstElement) ? SecondElement : Matches(SecondElement) ? FirstElement : null;
 
         bool Matches(ClashElement? candidate) => candidate is not null && candidate.Id == element.Id
             && candidate.HasUnrecognizedPath == element.HasUnrecognizedPath
-            && string.Equals(NormalizeLinkKey(candidate), NormalizeLinkKey(element), StringComparison.OrdinalIgnoreCase);
+            && string.Equals(NormalizeLinkKey(candidate), elementKey, StringComparison.OrdinalIgnoreCase);
     }
 
     public ClashListPlacement ListPlacement { get; set; } = ClashListPlacement.Pending;
@@ -298,9 +328,39 @@ internal sealed record ClashIssue(
     public override int GetHashCode() => (Name, Group).GetHashCode();
 
     /// <summary>Last run of digits in the name ("Конфликт177" → 177, "Конфликт12 копия 2" → 2) for the list column; null when the name has none.</summary>
-    public int? Number =>
-        int.TryParse(Regex.Match(Name, "[0-9]+", RegexOptions.RightToLeft).Value, out int number)
-            ? number : null;
+    public int? Number
+    {
+        get
+        {
+            int end = Name.Length - 1;
+            while (end >= 0 && (uint)(Name[end] - '0') > 9)
+            {
+                end--;
+            }
+            if (end < 0)
+            {
+                return null;
+            }
+
+            int start = end;
+            while (start > 0 && (uint)(Name[start - 1] - '0') <= 9)
+            {
+                start--;
+            }
+
+            int value = 0;
+            for (int i = start; i <= end; i++)
+            {
+                int digit = Name[i] - '0';
+                if (value > (int.MaxValue - digit) / 10)
+                {
+                    return null;
+                }
+                value = value * 10 + digit;
+            }
+            return value;
+        }
+    }
 
     public bool TouchesProject(string modelName, string modelPath, string? centralPath) =>
         FirstElement?.MatchesProject(modelName, modelPath, centralPath) == true
@@ -309,23 +369,63 @@ internal sealed record ClashIssue(
     /// <summary>Model file of the link this clash needs; empty when both elements are in the active project. Set on import.</summary>
     public string LinkFile { get; set; } = "";
 
-    public string FindLinkFile(string modelName, string modelPath, string? centralPath) =>
-        new[] { FirstElement, SecondElement }
-            .FirstOrDefault(item => item is { SourceModel: not null } && !item.MatchesProject(modelName, modelPath, centralPath))
-            ?.SourceModel ?? "";
+    public string FindLinkFile(string modelName, string modelPath, string? centralPath)
+    {
+        if (FirstElement is { SourceModel: not null } first && !first.MatchesProject(modelName, modelPath, centralPath))
+        {
+            return first.SourceModel;
+        }
+        if (SecondElement is { SourceModel: not null } second && !second.MatchesProject(modelName, modelPath, centralPath))
+        {
+            return second.SourceModel;
+        }
+        return "";
+    }
 
     /// <summary>
     /// The link models the active project's clashes need, one group per model (path or name, ignoring case),
     /// holding every distinct report element from it; the first element stands for the model.
     /// </summary>
-    public static ClashElement[][] FindLinkElements(IEnumerable<ClashIssue> issues, string modelName, string modelPath, string? centralPath) =>
-        issues.Where(issue => issue.TouchesProject(modelName, modelPath, centralPath))
-            .SelectMany(issue => new[] { issue.FirstElement, issue.SecondElement })
-            .Select(item => (Element: item, Key: GetLinkKey(item, modelName, modelPath, centralPath)))
-            .Where(item => item.Key is not null)
-            .GroupBy(item => item.Key!, item => item.Element!, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.GroupBy(element => element.Id).Select(elements => elements.First()).ToArray())
-            .ToArray();
+    public static ClashElement[][] FindLinkElements(IEnumerable<ClashIssue> issues, string modelName, string modelPath, string? centralPath)
+    {
+        var groups = new Dictionary<string, (HashSet<long> Ids, List<ClashElement> Elements)>(StringComparer.OrdinalIgnoreCase);
+        foreach (ClashIssue issue in issues)
+        {
+            if (!issue.TouchesProject(modelName, modelPath, centralPath))
+            {
+                continue;
+            }
+
+            AddIfLink(issue.FirstElement);
+            AddIfLink(issue.SecondElement);
+        }
+
+        var result = new ClashElement[groups.Count][];
+        int index = 0;
+        foreach ((_, List<ClashElement> elements) in groups.Values)
+        {
+            result[index++] = elements.ToArray();
+        }
+        return result;
+
+        void AddIfLink(ClashElement? item)
+        {
+            if (GetLinkKey(item, modelName, modelPath, centralPath) is not { } key)
+            {
+                return;
+            }
+
+            if (!groups.TryGetValue(key, out (HashSet<long> Ids, List<ClashElement> Elements) group))
+            {
+                group = (new HashSet<long>(), new List<ClashElement>());
+                groups.Add(key, group);
+            }
+            if (group.Ids.Add(item!.Id))
+            {
+                group.Elements.Add(item);
+            }
+        }
+    }
 
     /// <summary>Normalizes link model keys (Revit path or model name) for case-insensitive lookup.</summary>
     public static HashSet<string> LinkKeys(IEnumerable<ClashElement> elements) =>
@@ -341,8 +441,11 @@ internal sealed record ClashIssue(
             ? NormalizeLinkKey(element)
             : null;
 
-    private static string? NormalizeLinkKey(ClashElement? element) =>
-        (element?.RevitPath ?? element?.SourceModel)?.Replace('/', '\\');
+    private static string? NormalizeLinkKey(ClashElement? element)
+    {
+        string? raw = element?.RevitPath ?? element?.SourceModel;
+        return raw is null ? null : ClashElement.NormalizeSlashes(raw);
+    }
 }
 
 /// <summary>Layers of one service from the inside out; the values are compared.</summary>

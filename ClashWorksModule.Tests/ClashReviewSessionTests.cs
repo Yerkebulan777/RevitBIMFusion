@@ -138,7 +138,11 @@ public sealed class ClashReviewSessionTests
         Assert.Equal(177, CreateIssue("Конфликт177").Number);
         Assert.Equal(1, CreateIssue("Clash 1").Number);
         Assert.Equal(2, CreateIssue("Конфликт12 копия 2").Number);
+        Assert.Equal(7, CreateIssue("Конфликт007").Number);
+        Assert.Equal(int.MaxValue, CreateIssue($"Конфликт{int.MaxValue}").Number);
+        Assert.Null(CreateIssue("Конфликт9999999999999").Number);
         Assert.Null(CreateIssue("Конфликт").Number);
+        Assert.Null(CreateIssue("").Number);
     }
 
     private ClashFocusMode Focus(ClashIssue issue, string activeView, bool zoomed = true)
