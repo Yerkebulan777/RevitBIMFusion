@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **ClashWorks** **Пометить решённым** works when the report element of a loaded link is not found: the clash counts as resolved if nothing of that link, insulation included, intersects the local element within 50 mm of the clash point. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** takes a matching element of the link standing at the clash point when the report ID is not found, and says so under the snapshot, where the opening summary now sits. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** does not place, update or merge an opening or task whose diagonal exceeds 3000 mm; it is left to be done by hand. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** treats a box-shaped Generic Model or Mechanical Equipment family in a loaded link, passing through the wall or slab, as the opening task of a clash: no second task is created, and an opening is cut to its size, not tighter than the clearance. The rounding step of opening sizes now defaults to 5 mm; a saved setting is kept. [ClashWorks](Docs/ClashWorks.md).

@@ -873,6 +873,14 @@ internal sealed class ClashFocusHandler(
         }
         using var collected = new CollectedClashElements { AllowSubstitute = false };
         CollectElements(document, issue, project, collected);
+        // The report's element is gone from a loaded link: what matters is that nothing of that link clashes there now.
+        if (collected.MissingLinks.Count == 0 && collected.MissingInLoadedLinkCount == 1 && collected.LocalElements.Count == 1
+            && ClashGeometryExtractor.TryGetHostBox(collected.LocalElements[0]) is { } anchor
+            && ToInternalPoint(document, issue.PointMeters, anchor) is { } point)
+        {
+            CheckNothingAtPoint(issue, collected, point);
+            return;
+        }
         if (collected.HasDeletedLinkedElement)
         {
             _logger.LogInformation("Clash {Clash}: linked element deleted", issue.Name);
@@ -913,11 +921,67 @@ internal sealed class ClashFocusHandler(
         _logger.LogInformation("Clash {Clash}: resolution checked, no solid intersection", issue.Name);
     }
 
-    private static void CheckGeometryPair(ClashIssue issue, ExtractedElementGeometry first, ExtractedElementGeometry second)
+    // shortcut: only the 50 mm around the reported point is checked, so a run redrawn further aside passes; the next Navisworks test reports it.
+    private static void CheckNothingAtPoint(ClashIssue issue, CollectedClashElements collected, Box3D point)
+    {
+        using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(collected.LocalElements[0]);
+        // Checked before the search: with nothing near the point no pair would be checked, and an unmeasurable element must not pass.
+        if (local.Solids.Count == 0 || local.Meshes.Count != 0)
+        {
+            throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить объёмную геометрию элементов.");
+        }
+
+        foreach (LoadedLink link in collected.LoadedLinks!.Where(link => collected.MatchedLinkInstances.Contains(link.Instance)))
+        {
+            foreach ((Element element, _) in ModelElementsNear(link, point))
+            {
+                using ExtractedElementGeometry other = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element, link.Transform);
+                if (other.Solids.Count != 0 || other.Meshes.Count != 0)
+                {
+                    CheckGeometryPair(issue, local, other,
+                        $"«{element.Name}» (ID {ElementIdHelper.GetRaw(element.Id)}) из связи {Path.GetFileName(link.ModelPath)}");
+                }
+            }
+        }
+        _logger.LogInformation("Clash {Clash}: resolution checked, the report element is gone and nothing clashes at its point", issue.Name);
+    }
+
+    private static Box3D ToLinkPoint(LoadedLink link, Box3D hostPoint)
+    {
+        using Transform inverse = link.Transform.Inverse;
+        XYZ point = inverse.OfPoint(new XYZ(hostPoint.MinX, hostPoint.MinY, hostPoint.MinZ));
+        return new Box3D(point.X, point.Y, point.Z, point.X, point.Y, point.Z);
+    }
+
+    // Model elements of the link whose bounds come within reach of the clash point; the bounds are in link coordinates.
+    private static IEnumerable<(Element Element, Box3D Bounds)> ModelElementsNear(LoadedLink link, Box3D point)
+    {
+        Box3D linkPoint = ToLinkPoint(link, point);
+        var center = new XYZ(linkPoint.MinX, linkPoint.MinY, linkPoint.MinZ);
+        var reach = new XYZ(InstanceToleranceFeet, InstanceToleranceFeet, InstanceToleranceFeet);
+        using var outline = new Outline(center - reach, center + reach);
+        using var atPoint = new BoundingBoxIntersectsFilter(outline);
+        using var collector = new FilteredElementCollector(link.Document);
+        foreach (Element element in collector.WhereElementIsNotElementType().WherePasses(atPoint))
+        {
+            if (element.Category?.CategoryType != CategoryType.Model
+                || element is RevitLinkInstance or SpatialElement
+                || ClashGeometryExtractor.TryGetHostBox(element) is not { } box)
+            {
+                continue;
+            }
+            if (linkPoint.SquaredDistanceTo(box) <= InstanceToleranceFeet * InstanceToleranceFeet)
+            {
+                yield return (element, box);
+            }
+        }
+    }
+
+    private static void CheckGeometryPair(ClashIssue issue, ExtractedElementGeometry first, ExtractedElementGeometry second, string? blocker = null)
     {
         if (first.Solids.Count == 0 || second.Solids.Count == 0 || first.Meshes.Count != 0 || second.Meshes.Count != 0)
         {
-            throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить объёмную геометрию элементов.");
+            throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить объёмную геометрию {blocker ?? "элементов"}.");
         }
 
         Box3D[] firstBoxes = first.Solids.Select(RequireBounds).ToArray();
@@ -933,7 +997,9 @@ internal sealed class ClashFocusHandler(
                 using Solid intersection = BooleanOperationsUtils.ExecuteBooleanOperation(first.Solids[i], second.Solids[j], BooleanOperationsType.Intersect);
                 if (Math.Abs(intersection.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume)
                 {
-                    throw new ClashOpeningException($"Коллизия {issue.Name}: элемент 1 всё ещё пересекается с элементом 2.");
+                    throw new ClashOpeningException(blocker is null
+                        ? $"Коллизия {issue.Name}: элемент 1 всё ещё пересекается с элементом 2."
+                        : $"Коллизия {issue.Name}: ваш элемент всё ещё пересекается с {blocker}.");
                 }
             }
         }
@@ -1208,25 +1274,14 @@ internal sealed class ClashFocusHandler(
         using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(locals[0]);
         foreach (LoadedLink link in links)
         {
-            using Transform inverse = link.Transform.Inverse;
-            XYZ center = inverse.OfPoint(new XYZ(point.MinX, point.MinY, point.MinZ));
-            var linkPoint = new Box3D(center.X, center.Y, center.Z, center.X, center.Y, center.Z);
-            var reach = new XYZ(InstanceToleranceFeet, InstanceToleranceFeet, InstanceToleranceFeet);
-            using var outline = new Outline(center - reach, center + reach);
-            using var atPoint = new BoundingBoxIntersectsFilter(outline);
-            using var collector = new FilteredElementCollector(link.Document);
+            Box3D linkPoint = ToLinkPoint(link, point);
             Box3D[] sizes = symbols?.Where(item => ReferenceEquals(item.Link.Instance, link.Instance))
                 .Select(item => SymbolBox(item.Symbol)).OfType<Box3D>().ToArray() ?? [];
-            foreach (Element element in collector.WhereElementIsNotElementType().WherePasses(atPoint))
+            foreach ((Element element, Box3D box) in ModelElementsNear(link, point))
             {
-                if (element.Category?.CategoryType != CategoryType.Model
-                    || element is RevitLinkInstance or SpatialElement or InsulationLiningBase
-                    || ClashGeometryExtractor.TryGetHostBox(element) is not { } box)
-                {
-                    continue;
-                }
-                bool alike = (name.Length > 0 && string.Equals(element.Name, name, StringComparison.OrdinalIgnoreCase))
-                    || sizes.Any(size => ClashSectionBoxMath.SameSize(size, box, SizeToleranceFeet));
+                // Insulation can clash, but no opening is made for it.
+                bool alike = element is not InsulationLiningBase && ((name.Length > 0 && string.Equals(element.Name, name, StringComparison.OrdinalIgnoreCase))
+                    || sizes.Any(size => ClashSectionBoxMath.SameSize(size, box, SizeToleranceFeet)));
                 if (alike && ClashesAtPoint(local, element, link.Transform, point))
                 {
                     matches.Consider(new LinkedClashElement(link.Instance, element, link.Transform), linkPoint, box);
@@ -1259,10 +1314,7 @@ internal sealed class ClashFocusHandler(
     private static void CollectInstances(LoadedLink link, FamilySymbol symbol, Box3D point,
         NearestClashInstance<LinkedClashElement> matches, List<(double Feet, long Id)> seen)
     {
-        using Transform inverse = link.Transform.Inverse;
-        var hostPoint = new XYZ(point.MinX, point.MinY, point.MinZ);
-        XYZ center = inverse.OfPoint(hostPoint);
-        var linkPoint = new Box3D(center.X, center.Y, center.Z, center.X, center.Y, center.Z);
+        Box3D linkPoint = ToLinkPoint(link, point);
         using var ofType = new FamilyInstanceFilter(link.Document, symbol.Id);
         using var collector = new FilteredElementCollector(link.Document);
         // Every instance of the type, so the log shows how far the nearest one is when none is close enough.
