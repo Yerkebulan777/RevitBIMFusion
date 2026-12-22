@@ -70,13 +70,13 @@ internal static class ClashOpeningSizing
         return centre >= depth.Min - Tolerance && centre <= depth.Max + Tolerance;
     }
 
-    /// <summary>Whether the centre of a box, in the opening plane, lies within the extent of the host.</summary>
-    public static bool IsCentredOnHost(Box3D box, Box3D host)
+    /// <summary>Whether the centre of a box, in the opening plane, lies within another one: a host, a task or an opening.</summary>
+    public static bool IsCentredOn(Box3D box, Box3D other)
     {
         double x = (box.MinX + box.MaxX) / 2;
         double y = (box.MinY + box.MaxY) / 2;
-        return x >= host.MinX - Tolerance && x <= host.MaxX + Tolerance
-            && y >= host.MinY - Tolerance && y <= host.MaxY + Tolerance;
+        return x >= other.MinX - Tolerance && x <= other.MaxX + Tolerance
+            && y >= other.MinY - Tolerance && y <= other.MaxY + Tolerance;
     }
 
     public static bool CanMergeInOpeningPlane(Box3D first, Box3D second, double maxGap)

@@ -188,26 +188,28 @@ internal static class ClashOpeningSearch
         {
             return null;
         }
-        using var storageFilter = new ExtensibleStorageFilter(schema.GUID);
-        using var collector = new FilteredElementCollector(document);
-        IEnumerable<FamilyInstance> candidates = collector
-            .WherePasses(storageFilter)
-            .OfClass(typeof(FamilyInstance))
-            .Cast<FamilyInstance>()
+        IEnumerable<FamilyInstance> candidates = CollectTagged(document, schema)
+            .OfType<FamilyInstance>()
             .Where(instance => instance.Symbol.Family.Id == taskFamily);
         return FindTaggedElement(candidates, schema, keySet);
     }
 
     private static (Element Element, bool HasOtherPairs)? FindTaggedOpening(ExistingTargetQuery query, Schema schema, HashSet<string> keySet)
     {
+        IEnumerable<Element> candidates = CollectTagged(query.Document, schema).Where(element => IsOpeningOnHost(element, query));
+        return FindTaggedElement(candidates, schema, keySet);
+    }
+
+    // Every task and opening that ClashWorks made.
+    private static IEnumerable<Element> CollectTagged(Document document, Schema schema)
+    {
         using var classFilter = new ElementMulticlassFilter([typeof(Opening), typeof(FamilyInstance)]);
         using var storageFilter = new ExtensibleStorageFilter(schema.GUID);
-        using var collector = new FilteredElementCollector(query.Document);
-        IEnumerable<Element> candidates = collector
-            .WherePasses(classFilter)
-            .WherePasses(storageFilter)
-            .Where(element => IsOpeningOnHost(element, query));
-        return FindTaggedElement(candidates, schema, keySet);
+        using var collector = new FilteredElementCollector(document);
+        foreach (Element element in collector.WherePasses(classFilter).WherePasses(storageFilter))
+        {
+            yield return element;
+        }
     }
 
     private static IEnumerable<Candidate> FindNearbyTasks(ExistingTargetQuery query, Transform toOpening)
@@ -239,7 +241,7 @@ internal static class ClashOpeningSearch
             // Tasks have no host and overhang it, so those of a wall or slab close by reach into this one.
             // shortcut: a host whose bounding box covers a neighbour's (L-shaped slab) still passes; test its solids then.
             else if (!ClashOpeningSizing.IsCentredInDepth(existingBox, query.Depth)
-                || (query.HostBox is { } host && !ClashOpeningSizing.IsCentredOnHost(existingBox, host)))
+                || (query.HostBox is { } host && !ClashOpeningSizing.IsCentredOn(existingBox, host)))
             {
                 ignored.Add($"{id} ({family}): task of another wall or slab");
             }
@@ -264,7 +266,6 @@ internal static class ClashOpeningSearch
         using var classFilter = new ElementMulticlassFilter([typeof(Opening), typeof(FamilyInstance)]);
         List<string> ignored = [];
         List<string> outOfContext = [];
-        using Schema? schema = Schema.Lookup(_schemaId);
         foreach (Element candidate in collector.WherePasses(classFilter).WherePasses(bboxFilter))
         {
             if (!IsOpeningOnHost(candidate, query))
@@ -290,7 +291,7 @@ internal static class ClashOpeningSearch
                 outOfContext.Add($"{id} ({family}, designOption={option})");
             }
             // A native opening without our tag was drawn by hand: taking it in would delete someone's work.
-            bool ours = candidate is not Opening || (schema is not null && ReadStoredPairKeys(candidate, schema).Count > 0);
+            bool ours = candidate is not Opening || ReadStoredPairKeys(candidate).Count > 0;
             yield return new Candidate(candidate, existingBox, Absorbable: ours);
         }
 
@@ -497,6 +498,51 @@ internal static class ClashOpeningSearch
             : [];
     }
 
+    /// <summary>The keys of the pairs a task or opening was made for; empty for one that ClashWorks did not make.</summary>
+    public static IReadOnlyList<string> ReadStoredPairKeys(Element element)
+    {
+        using Schema? schema = Schema.Lookup(_schemaId);
+        return schema is null ? [] : ReadStoredPairKeys(element, schema);
+    }
+
+    /// <summary>The openings already cut for one pair, in the opening axes.</summary>
+    public static Box3D[] ReadOwnOpenings(Document document, string pairKey, Transform frame, (double Min, double Max) depth, bool isWall)
+    {
+        using Schema? schema = Schema.Lookup(_schemaId);
+        if (schema is null)
+        {
+            return [];
+        }
+        using Transform toOpening = frame.Inverse;
+        return [.. CollectTagged(document, schema)
+            .Where(element => ReadStoredPairKeys(element, schema).Contains(pairKey))
+            .Select(element => ReadExistingOpeningBox(element, frame, toOpening, depth, isWall))
+            .OfType<Box3D>()];
+    }
+
+    public static string PairKey(ClashOpeningElement source, ClashOpeningElement host) => source.Key + "\n" + host.Key;
+
+    /// <summary>
+    /// The service of a stored pair (see <see cref="ClashOpeningElement.Key"/>); null when it is gone, its link is not
+    /// loaded, or the pair is about another host.
+    /// </summary>
+    public static ClashOpeningElement? FindStoredSource(Document document, string pairKey, string hostKey)
+    {
+        if (pairKey.Split('\n') is not [string sourceKey, string storedHost] || storedHost != hostKey)
+        {
+            return null;
+        }
+        if (sourceKey.Split('/') is not [string linkKey, string elementKey])
+        {
+            return document.GetElement(sourceKey) is { } local ? new ClashOpeningElement(local) : null;
+        }
+        return document.GetElement(linkKey) is RevitLinkInstance link
+            && link.GetLinkDocument() is { IsValidObject: true } linked
+            && linked.GetElement(elementKey) is { } element
+                ? new ClashOpeningElement(element, link, link.GetTotalTransform())
+                : null;
+    }
+
     public static Schema GetOrCreateSchema() => Schema.Lookup(_schemaId) ?? CreateSchema();
 
     private static Schema CreateSchema()
@@ -517,12 +563,9 @@ internal static class ClashOpeningSearch
         Element existing = match.Element;
         string family = existing is FamilyInstance instance ? instance.Symbol.FamilyName : "Opening";
         string box = match.Box is { } value ? ClashGeometryBounds.DescribeMm(value) : "box unreadable";
-        string kind = "tagged for this clash";
-        if (!match.TaggedForClash)
-        {
-            using Schema? schema = Schema.Lookup(_schemaId);
-            kind = schema is not null && ReadStoredPairKeys(existing, schema).Count > 0 ? "tagged for other clashes" : "no tag";
-        }
+        string kind = match.TaggedForClash ? "tagged for this clash"
+            : ReadStoredPairKeys(existing).Count > 0 ? "tagged for other clashes"
+            : "no tag";
         return $"{ElementIdHelper.GetRaw(existing.Id)} ({family}, {kind}, {box})";
     }
 }

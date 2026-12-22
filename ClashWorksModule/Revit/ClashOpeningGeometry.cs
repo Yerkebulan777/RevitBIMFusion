@@ -46,6 +46,9 @@ internal sealed record PreExtractedClashSolids(
     }
 }
 
+/// <summary>
+/// <c>OwnOpenings</c>: what is already cut for the service. Running through one, it no longer meets the host's solids.
+/// </summary>
 internal sealed record SourceMeasurementContext(
     ClashOpeningServiceKind ServiceKind,
     Transform Frame,
@@ -53,7 +56,8 @@ internal sealed record SourceMeasurementContext(
     IReadOnlyList<Solid> HostSolids,
     IReadOnlyList<Solid>? PreExtractedSourceSolids = null,
     bool PreExtractedSourceHasMeshes = false,
-    bool? PreComputedIntersection = null);
+    bool? PreComputedIntersection = null,
+    IReadOnlyList<Box3D>? OwnOpenings = null);
 
 internal sealed class ClashOpeningException : InvalidOperationException
 {
@@ -249,11 +253,6 @@ internal static class ClashOpeningGeometry
                     : sourceSolids;
                 hasIntersection = solidsToCheck.Count > 0 && HasSolidIntersection(solidsToCheck, context.HostSolids);
             }
-            if (!hasIntersection)
-            {
-                throw new ClashOpeningException("Нет объёмного пересечения элементов.");
-            }
-
             using Transform toOpening = context.Frame.Inverse;
             using Plane lower = Plane.CreateByNormalAndOrigin(context.Frame.BasisZ, context.Frame.BasisZ * context.Depth.Min);
             using Plane upper = Plane.CreateByNormalAndOrigin(-context.Frame.BasisZ, context.Frame.BasisZ * context.Depth.Max);
@@ -261,6 +260,11 @@ internal static class ClashOpeningGeometry
             Box3D? bounds = source.Element is MEPCurve
                 ? MeasureClippedSolids(sourceSolids, lower, upper, toOpening)
                 : ClashGeometryBounds.MeasureSolids(sourceSolids, toOpening, MinimumIntersectionVolume);
+
+            if (!hasIntersection && !(bounds is { } body && context.OwnOpenings?.Any(opening => ClashOpeningDecision.StandsIn(body, opening)) == true))
+            {
+                throw new ClashOpeningException("Нет объёмного пересечения элементов.");
+            }
 
             return bounds is { } result && result.MaxX - result.MinX > Tolerance && result.MaxY - result.MinY > Tolerance
                 ? result

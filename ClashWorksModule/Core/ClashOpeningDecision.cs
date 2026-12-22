@@ -36,11 +36,7 @@ internal static class ClashOpeningDecision
         {
             return LinkedTaskFit.Fits;
         }
-        double centerX = (body.MinX + body.MaxX) / 2;
-        double centerY = (body.MinY + body.MaxY) / 2;
-        return centerX > family.MinX && centerX < family.MaxX && centerY > family.MinY && centerY < family.MaxY
-            ? LinkedTaskFit.TooSmall
-            : LinkedTaskFit.NotATask;
+        return ClashOpeningSizing.IsCentredOn(body, family) ? LinkedTaskFit.TooSmall : LinkedTaskFit.NotATask;
     }
 
     public static LinkedMatch<T> MatchLinked<T>(
@@ -116,8 +112,12 @@ internal static class ClashOpeningDecision
     /// <summary>The action, the box the clash has to end up with, and the box that is asked for or cut.</summary>
     public readonly record struct Resolution(ClashOpeningActionKind Action, Box3D EffectiveRequired, Box3D Sized);
 
-    /// <summary><c>Absorbable</c> is false for what ClashWorks did not make: it is never merged with, taken in or deleted.</summary>
-    public sealed record Candidate<T>(T Element, Box3D? Box, bool TaggedForClash = false, bool HasOtherPairs = false, bool Absorbable = true);
+    /// <summary>
+    /// <c>Absorbable</c> is false for what ClashWorks did not make: it is never merged with, taken in or deleted.
+    /// <c>Needed</c> is what the other services it was made for need today; null when that is not known, then its box is kept.
+    /// </summary>
+    public sealed record Candidate<T>(
+        T Element, Box3D? Box, bool TaggedForClash = false, bool HasOtherPairs = false, bool Absorbable = true, Box3D? Needed = null);
 
     public readonly record struct Requirements(
         Box3D Required,
@@ -133,7 +133,7 @@ internal static class ClashOpeningDecision
         bool needsCorrection = needsTypeOrLevelChange(match);
         bool tagged = match is { TaggedForClash: true };
         bool keepExisting = match is not null && (!tagged || match.HasOtherPairs);
-        Resolution resolution = Resolve(input, match?.Box, tagged, keepExisting, needsCorrection);
+        Resolution resolution = Resolve(input, match?.Box, match?.Needed, tagged, keepExisting, needsCorrection);
 
         (List<Candidate<T>> absorbed, Box3D merged) = Absorb(input, resolution.EffectiveRequired,
             all.Where(other => !ReferenceEquals(other, match) && other.Absorbable && other.Box.HasValue
@@ -159,7 +159,7 @@ internal static class ClashOpeningDecision
         {
             _ = pool.Remove(next);
             absorbed.Add(next);
-            merged = merged.Union(next.Box!.Value);
+            merged = merged.Union(next.Needed ?? next.Box!.Value);
         }
         return (absorbed, merged);
     }
@@ -197,10 +197,14 @@ internal static class ClashOpeningDecision
         return best;
     }
 
-    private static Resolution Resolve(Requirements input, Box3D? existing, bool tagged, bool keepExisting, bool needsCorrection)
+    /// <summary>Whether a body still runs through an opening made for it: one that has moved away says nothing about its size.</summary>
+    public static bool StandsIn(Box3D body, Box3D opening) =>
+        ClashOpeningSizing.IsCentredOn(body, opening) && body.MinZ < opening.MaxZ && body.MaxZ > opening.MinZ;
+
+    private static Resolution Resolve(Requirements input, Box3D? existing, Box3D? needed, bool tagged, bool keepExisting, bool needsCorrection)
     {
-        // Preserve what a neighbour or a shared task already opens.
-        Box3D effectiveRequired = keepExisting && existing is { } kept
+        // Preserve what a neighbour or a shared task opens for its own services: what they need now, else all it opens.
+        Box3D effectiveRequired = keepExisting && (needed ?? existing) is { } kept
             ? ClashOpeningSizing.ComputeMergedRequired(kept, input.Required)
             : input.Required;
         ClashOpeningActionKind action = tagged ? ClashOpeningActionKind.Update
@@ -211,15 +215,14 @@ internal static class ClashOpeningDecision
             return resolution;
         }
 
-        // A covering task that only lacks the chosen type or level is corrected in place, not merged with.
-        if (action == ClashOpeningActionKind.Merge && needsCorrection)
+        // Nothing left to change: the clash only needs its report entry.
+        if (!needsCorrection && ((keepExisting && needed is null) || ClashOpeningSizing.MatchesBox(box, resolution.Sized)))
         {
-            return resolution with { Action = ClashOpeningActionKind.Update };
+            return resolution with { Action = ClashOpeningActionKind.AlreadyCurrent, Sized = box };
         }
 
-        // Nothing left to change: the clash only needs its report entry.
-        bool current = !needsCorrection && (keepExisting || ClashOpeningSizing.MatchesBox(box, resolution.Sized));
-        return current ? resolution with { Action = ClashOpeningActionKind.AlreadyCurrent, Sized = box } : resolution;
+        // A covering one that only lacks the chosen type, level or size is corrected in place, not merged with.
+        return resolution with { Action = ClashOpeningActionKind.Update };
     }
 
     private static Box3D Size(Box3D required, Sizing sizing) =>

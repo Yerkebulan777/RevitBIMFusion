@@ -253,13 +253,59 @@ public sealed class ClashOpeningDecisionTests
         Assert.Empty(kept.Absorbed);
     }
 
+    // The opening was cut 200 wide; the service it was made for needs 0..45 today, exactly what the clash needs.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OversizedOpeningIsCutBackToWhatItsServicesNeed(bool sharedWithThisClash)
+    {
+        var oversized = new ClashOpeningDecision.Candidate<string>("old", new Box3D(-80, -60, -10, 120, 140, 10),
+            TaggedForClash: sharedWithThisClash, HasOtherPairs: true, Needed: Required);
+
+        var plan = ClashOpeningDecision.Plan(WallRequirements, [oversized], _ => false);
+
+        Assert.Same(oversized, plan.Match);
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), plan.Resolution);
+    }
+
+    [Fact]
+    public void RecheckedOpeningOfTheRightSizeIsCurrent()
+    {
+        var right = new ClashOpeningDecision.Candidate<string>("right", Sized, Needed: Required);
+
+        var plan = ClashOpeningDecision.Plan(WallRequirements, [right], _ => false);
+
+        Assert.Equal(ClashOpeningActionKind.AlreadyCurrent, plan.Resolution.Action);
+    }
+
+    [Fact]
+    public void AbsorbedNeighbourBringsOnlyWhatItsServicesNeed()
+    {
+        var match = new ClashOpeningDecision.Candidate<string>("match", Sized);
+        var oversized = new ClashOpeningDecision.Candidate<string>(
+            "old", new Box3D(60, -60, -10, 200, 140, 10), Needed: new Box3D(70, 0, -10, 90, 30, 10));
+
+        var plan = ClashOpeningDecision.Plan(WallRequirements, [match, oversized], _ => false);
+
+        Assert.Same(oversized, Assert.Single(plan.Absorbed));
+        Assert.Equal(new Box3D(-2.5, -10, -10, 90, 40, 10), plan.Resolution.EffectiveRequired);
+    }
+
+    // The opening spans 0..100 in its plane; the host faces are at Z -10 and 10.
+    [Theory]
+    [InlineData(40, 60, -10, 10, true)]
+    [InlineData(90, 130, -10, 10, false)]
+    [InlineData(40, 60, 20, 40, false)]
+    public void ServiceStandsInTheOpeningItRunsThrough(double minX, double maxX, double minZ, double maxZ, bool expected) =>
+        Assert.Equal(expected, ClashOpeningDecision.StandsIn(new Box3D(minX, 40, minZ, maxX, 60, maxZ), new Box3D(0, 0, -10, 100, 100, 10)));
+
     // The host spans 0..1000 along the wall and 0..300 up; the next wall in line starts at 1000.
     [Theory]
     [InlineData(100, 200, true)]
     [InlineData(1050, 100, false)]
     [InlineData(100, 350, false)]
     public void TaskBelongsToTheHostItsCentreIsOn(double minX, double minY, bool expected) =>
-        Assert.Equal(expected, ClashOpeningSizing.IsCentredOnHost(
+        Assert.Equal(expected, ClashOpeningSizing.IsCentredOn(
             new Box3D(minX, minY, -10, minX + 20, minY + 20, 10), new Box3D(0, 0, -10, 1000, 300, 10)));
 
     // The host runs from -10 to 10; its own tasks overhang it evenly, a parallel wall's one only reaches in.
