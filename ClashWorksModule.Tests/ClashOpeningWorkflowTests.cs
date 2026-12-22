@@ -37,7 +37,8 @@ public sealed class ClashOpeningWorkflowTests
                 MergeGapMm: 200,
                 LocalHostMode: ClashOpeningMode.Task,
                 WallSymbolName: "ОВ",
-                FloorSymbolName: "ВК");
+                FloorSymbolName: "ВК",
+                AutoFixMarkResolved: false);
 
             settings.Save(filePath);
             ClashOpeningSettings loaded = ClashOpeningSettings.Load(filePath);
@@ -51,6 +52,8 @@ public sealed class ClashOpeningWorkflowTests
             Assert.Equal(ClashOpeningMode.Task, loaded.LocalHostMode);
             Assert.Equal("ОВ", loaded.WallSymbolName);
             Assert.Equal("ВК", loaded.FloorSymbolName);
+            Assert.False(loaded.AutoFixMarkResolved);
+            Assert.True(new ClashOpeningSettings().AutoFixMarkResolved);
         }
         finally
         {

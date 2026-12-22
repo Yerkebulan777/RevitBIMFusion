@@ -39,6 +39,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private readonly RelayCommand _resolveCommand;
     private readonly RelayCommand _openingCommand;
     private readonly RelayCommand _activeCommand;
+    private readonly RelayCommand _autoFixCommand;
+    private readonly RelayCommand _cancelAutoFixCommand;
     private ClashOpeningSettings _openingSettings;
     private ClashWallGroupSettings _wallGroupSettings;
     private ClashWallScanSnapshot? _lastWallScan;
@@ -49,8 +51,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool _updatingSettingsUi;
     private bool _selectionBusy;
     private bool _resolving;
+    private bool _savingBatchResolutions;
     private string? _resolvedNotice;
     private Task _resolution = Task.CompletedTask;
+    private AutoFixSession? _autoFix;
 
     // The report files one import loaded; the choice list shows them, the fields below mirror the selected one.
     private readonly List<LoadedReport> _reports = [];
@@ -63,6 +67,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool _resolveEnabled;
     private bool _openingEnabled;
     private bool _activeEnabled;
+    private bool _autoFixEnabled;
+    private bool _isAutoFixRunning;
+    private bool _isAutoFixCancelling;
+    private int _progressValue;
+    private int _progressMaximum = 1;
+    private bool _autoFixMarkResolved = true;
     private string _activeButtonText = MarkActiveText;
     private string? _reportPath;
     private IReadOnlyList<ClashTest> _reportTests = [];
@@ -135,11 +145,15 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _wallGroupSettings = wallGroupSettings ?? new ClashWallGroupSettings();
         _resolveCommand = new RelayCommand(ResolveIssue, () => _resolveEnabled);
         _openingCommand = new RelayCommand(ExecuteOpening, () => _openingEnabled);
+        _autoFixCommand = new RelayCommand(StartAutoFix, () => _autoFixEnabled);
+        _cancelAutoFixCommand = new RelayCommand(CancelAutoFix, () => _isAutoFixRunning && !_isAutoFixCancelling);
         OpenReportCommand = new RelayCommand(OpenReport);
         OpenWallGroupsCommand = new RelayCommand(OpenWallGroups);
         FocusCommand = new RelayCommand(FocusIssue);
         ResolveCommand = _resolveCommand;
         OpeningCommand = _openingCommand;
+        AutoFixCommand = _autoFixCommand;
+        CancelAutoFixCommand = _cancelAutoFixCommand;
         _activeCommand = new RelayCommand(ToggleActive, () => _activeEnabled);
         ActiveCommand = _activeCommand;
         CommitSettingsCommand = new RelayCommand(() => TryCommitSettings());
@@ -185,6 +199,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     public ICommand ResolveCommand { get; }
     public ICommand OpeningCommand { get; }
     public ICommand ActiveCommand { get; }
+    public ICommand AutoFixCommand { get; }
+    public ICommand CancelAutoFixCommand { get; }
     public string ActiveButtonText { get => _activeButtonText; private set => Set(ref _activeButtonText, value); }
     public ICommand CommitSettingsCommand { get; }
 
@@ -241,7 +257,56 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _projectKey is null || _host.IsReportDocumentActive ? _lastWallScan : null;
 
     public string ProgressText { get => _progressText; private set => Set(ref _progressText, value); }
-    public bool ProgressActive { get => _progressActive; private set => Set(ref _progressActive, value); }
+    public bool ProgressActive
+    {
+        get => _progressActive;
+        private set
+        {
+            if (Set(ref _progressActive, value))
+            {
+                RaiseChanged(nameof(IsProgressIndeterminate));
+            }
+        }
+    }
+    public bool IsAutoFixRunning
+    {
+        get => _isAutoFixRunning;
+        private set
+        {
+            if (Set(ref _isAutoFixRunning, value))
+            {
+                RaiseChanged(nameof(IsProgressIndeterminate));
+                _cancelAutoFixCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+    public bool IsAutoFixCancelling
+    {
+        get => _isAutoFixCancelling;
+        private set
+        {
+            if (Set(ref _isAutoFixCancelling, value))
+            {
+                _cancelAutoFixCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+    public bool IsProgressIndeterminate => ProgressActive && !IsAutoFixRunning;
+    public int ProgressValue { get => _progressValue; private set => Set(ref _progressValue, value); }
+    public int ProgressMaximum { get => _progressMaximum; private set => Set(ref _progressMaximum, value); }
+    public bool AutoFixMarkResolved
+    {
+        get => _autoFixMarkResolved;
+        set
+        {
+            if (!Set(ref _autoFixMarkResolved, value) || _updatingSettingsUi)
+            {
+                return;
+            }
+            _openingSettings = _openingSettings with { AutoFixMarkResolved = value };
+            _host.SaveSettings(_openingSettings);
+        }
+    }
     internal bool NeedsPreviewRetry { get => _retrySelectionPreview; private set => Set(ref _retrySelectionPreview, value); }
     internal Task PendingResolution => _resolution;
 
@@ -316,16 +381,23 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     {
         _closed = true;
         _linkSearch = null;
+        if (_autoFix is { } session)
+        {
+            session.CancelRequested = true;
+            _autoFix = null;
+            IsAutoFixRunning = false;
+            IsAutoFixCancelling = false;
+        }
     }
 
     /// <summary>Repeats the progress caption: a handler may end without reporting, so the queue is read again.</summary>
     public void UpdateProgress()
     {
-        if (_waitingLinksSummary is { } summary && !_host.IsRequestQueued && _linkSearch is null)
+        if (_autoFix is null && !_savingBatchResolutions && _waitingLinksSummary is { } summary && !_host.IsRequestQueued && _linkSearch is null)
         {
             RequestReportLinks(summary);
         }
-        if (NeedsPreviewRetry && !_host.IsRequestQueued && _linkSearch is null)
+        if (_autoFix is null && !_savingBatchResolutions && NeedsPreviewRetry && !_host.IsRequestQueued && _linkSearch is null)
         {
             NeedsPreviewRetry = false;
             UpdateActions();
@@ -391,6 +463,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     /// <summary>Applies one result of a Revit handler: a status, missing links, a preview, a resolved clash or a regroup.</summary>
     internal void ApplyUpdate(ClashPaneUpdate update)
     {
+        if (update.AutoFixStep is { } step)
+        {
+            if (_autoFix is { } session)
+            {
+                HandleAutoFixUpdate(session, step, update);
+            }
+            return;
+        }
         if (update.StatusMessage is { } status)
         {
             // The next row's preview must not wipe the confirmation of the clash just resolved.
@@ -1076,16 +1156,19 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
 
         bool editableDocument = _host.IsReportDocumentEditable;
-        _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue) && !_resolving;
-        _activeEnabled = _reportPath is not null && !_resolving && IsAnyZoneZoomed(selected) && selected.All(issue =>
+        _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue) && !_resolving && _autoFix is null;
+        _activeEnabled = _reportPath is not null && !_resolving && _autoFix is null && IsAnyZoneZoomed(selected) && selected.All(issue =>
             issue.HasStatusCell && !issue.HasReviewDecision
             // A resolved clash goes back to work only after its zoom has shown it.
             && (issue.Status != ClashStatus.Resolved || _host.WasZoneZoomed(issue)));
+        _autoFixEnabled = _currentReport is not null && editableDocument && !_resolving && _autoFix is null && _linkSearch is null && _readingReport is null;
         ActiveButtonText = AllActive(selected) ? UnmarkActiveText : MarkActiveText;
         UpdateOpeningPanel(singleIssue, editableDocument);
         _activeCommand.RaiseCanExecuteChanged();
         _resolveCommand.RaiseCanExecuteChanged();
         _openingCommand.RaiseCanExecuteChanged();
+        _autoFixCommand.RaiseCanExecuteChanged();
+        _cancelAutoFixCommand.RaiseCanExecuteChanged();
     }
 
     private void UpdateOpeningPanel(ClashIssue? singleIssue, bool editableDocument)
@@ -1121,7 +1204,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 OpeningSummaryText = $"{blocked.Issue.Name} · {blocked.SummaryText}";
                 OpeningSummarySeverity = blocked.Severity;
             }
-            else if (editableDocument && selected.All(CanPreview))
+            else if (editableDocument && _autoFix is null && selected.All(CanPreview))
             {
                 ClashIssue? next = selected.FirstOrDefault(issue => !_selectionPreviews.Any(state => ReferenceEquals(state.Issue, issue)));
                 _openingEnabled = next is null && zoneShown;
@@ -1143,7 +1226,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             // An existing task or opening needs nothing but the report entry, so its button waits until the clash can be marked resolved.
             bool canExecute = preview.ResolveOnly ? _host.CanResolve(singleIssue) : preview.CanExecute;
             _openingEnabled = editableDocument && canExecute && zoneShown
-                && !singleIssue.IsLinkMissing && singleIssue.Status != ClashStatus.Resolved && !_resolving;
+                && !singleIssue.IsLinkMissing && singleIssue.Status != ClashStatus.Resolved && !_resolving && _autoFix is null;
             if (zoneShown && preview.ResolveOnly)
             {
                 // The caption is the same as right after a placement, where the button is off: the tooltip tells this press resolves.
@@ -1157,7 +1240,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         OpeningSummaryText = "";
         OpeningButtonText = ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode);
         _openingEnabled = false;
-        if (editableDocument && singleIssue is not null && CanPreview(singleIssue))
+        if (editableDocument && _autoFix is null && singleIssue is not null && CanPreview(singleIssue))
         {
             RequestSelectionPreview(singleIssue);
         }
@@ -1290,7 +1373,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void RequestSelectionPreview(ClashIssue issue)
     {
-        if (_closed || _reportPath is null)
+        if (_closed || _reportPath is null || _autoFix is not null)
         {
             return;
         }
@@ -1304,7 +1387,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ClashIssue[] selection = _selected;
         _host.Post(() =>
         {
-            if (_closed || !ReferenceEquals(selection, _selected) || !_host.IsReportDocumentEditable
+            if (_closed || _autoFix is not null || !ReferenceEquals(selection, _selected) || !_host.IsReportDocumentEditable
                 || _selectionPreviews.Any(state => ReferenceEquals(state.Issue, issue)))
             {
                 return;
@@ -1361,6 +1444,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             SizeStepText = FormatMm(_openingSettings.SizeStepMm);
             ElevationStepText = FormatMm(_openingSettings.ElevationStepMm);
             MergeGapText = FormatMm(_openingSettings.MergeGapMm);
+            AutoFixMarkResolved = _openingSettings.AutoFixMarkResolved;
         }
         finally
         {
@@ -1399,6 +1483,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             ElevationStepMm = elevationStep,
             MergeGapMm = mergeGap,
             LocalHostMode = localMode,
+            AutoFixMarkResolved = _autoFixMarkResolved,
         }).Sanitize();
 
         if (updated == _openingSettings)
@@ -1601,9 +1686,293 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         if (!_host.IsReportDocumentEditable)
         {
             _selectionPreviews.Clear();
+            if (_autoFix is { } session)
+            {
+                session.StoppedByDocumentChange = true;
+                session.CancelRequested = true;
+            }
         }
         WallScanUpdated?.Invoke(InitialWallScanForWindow, CountReportWallClashes(), _host.IsWallScanPending);
         UpdateActions();
+    }
+
+    private void StartAutoFix()
+    {
+        if (_currentReport is null || _reportPath is not { } reportPath || _projectIssues is not { } projectIssues)
+        {
+            return;
+        }
+        if (!_host.IsReportDocumentEditable)
+        {
+            SetStatus("Откройте модель этого отчёта для редактирования.", ClashMessageSeverity.Warning);
+            return;
+        }
+        if (ReportBusy(allowSupersedePreview: true) || !TryCommitSettings())
+        {
+            return;
+        }
+
+        ClashAutoFixPlan plan = ClashAutoFix.BuildPlan(projectIssues, _projectKey, _openingSettings);
+        if (plan.Candidates.Count == 0)
+        {
+            string message = !_hasListPlacement
+                ? "Дождитесь завершения группировки коллизий."
+                : "Нет нерешённых коллизий базовых стен из группы «Вырезать». Настройте группы стен.";
+            SetStatus(message, ClashMessageSeverity.Warning);
+            return;
+        }
+        if (!_host.ConfirmAutoFix(plan))
+        {
+            return;
+        }
+        // ConfirmAutoFix runs a modal message loop; re-check everything before mutating the model.
+        if (_closed || !ReferenceEquals(_reportPath, reportPath) || !ReferenceEquals(_projectIssues, projectIssues))
+        {
+            return;
+        }
+        if (!_host.IsReportDocumentEditable)
+        {
+            SetStatus("Откройте модель этого отчёта для редактирования.", ClashMessageSeverity.Warning);
+            return;
+        }
+        if (ReportBusy(allowSupersedePreview: true))
+        {
+            return;
+        }
+
+        _host.OpenLog(ClashDocumentRole.Report);
+        _logger.LogInformation(
+            "Auto-fix started: report={Report}, candidates={Count}, mode={Mode}, markResolved={MarkResolved}",
+            reportPath, plan.Candidates.Count, plan.LocalHostMode, plan.MarkResolved);
+
+        _openingPreview = null;
+        _selectionPreviews.Clear();
+        _pendingSelectionPreview = null;
+        NeedsPreviewRetry = false;
+        _resolvedNotice = null;
+        _autoFix = new AutoFixSession(plan.Candidates, reportPath, _reportTests);
+        ProgressMaximum = plan.Candidates.Count;
+        ProgressValue = 0;
+        IsAutoFixCancelling = false;
+        IsAutoFixRunning = true;
+        UpdateActions();
+        RaiseNextAutoFixStep();
+    }
+
+    private void RaiseNextAutoFixStep()
+    {
+        if (_closed || _autoFix is not { } session)
+        {
+            return;
+        }
+        if (session.CancelRequested || session.StoppedByDocumentChange || !_host.IsReportDocumentEditable)
+        {
+            session.Summary.Cancelled = true;
+            string? note = session.StoppedByDocumentChange || !_host.IsReportDocumentEditable
+                ? "Автоисправление остановлено: модель недоступна для редактирования."
+                : null;
+            FinishAutoFix(session, note);
+            return;
+        }
+
+        ClashIssue issue = session.Candidates[session.CurrentIndex];
+        bool isFirstStep = session.CurrentIndex == 0;
+        ProgressValue = session.CurrentIndex;
+        UpdateProgress();
+        if (!_host.TryRaise(new ClashPaneAutoFixStep(issue, _openingSettings, isFirstStep), allowSupersedePreview: true))
+        {
+            _logger.LogWarning("Auto-fix could not raise step {Index}/{Total} for clash {Clash}: Revit is busy",
+                session.CurrentIndex + 1, session.Candidates.Count, issue.Name);
+            session.Summary.Cancelled = true;
+            FinishAutoFix(session, "Revit занят. Автоисправление остановлено.");
+        }
+    }
+
+    private void CancelAutoFix()
+    {
+        if (_autoFix is not { } session || session.CancelRequested)
+        {
+            return;
+        }
+
+        session.CancelRequested = true;
+        IsAutoFixCancelling = true;
+        _logger.LogInformation("Auto-fix cancellation requested after {Processed}/{Total}",
+            session.Summary.Processed, session.Candidates.Count);
+        UpdateProgress();
+    }
+
+    private void HandleAutoFixUpdate(AutoFixSession session, ClashAutoFixStepResult step, ClashPaneUpdate update)
+    {
+        if (update.MissingLinks is { } missingLinks)
+        {
+            ApplyMissingLinks(missingLinks, update.ReplaceMissingLinks);
+        }
+
+        session.Summary.Record(step);
+        if (step.ReadyToResolve)
+        {
+            session.ToResolve.Add(step.Issue);
+        }
+        session.CurrentIndex++;
+        ProgressValue = session.CurrentIndex;
+
+        if (_closed)
+        {
+            _autoFix = null;
+            IsAutoFixRunning = false;
+            IsAutoFixCancelling = false;
+            return;
+        }
+
+        if (session.CancelRequested || session.StoppedByDocumentChange || !_host.IsReportDocumentEditable)
+        {
+            session.Summary.Cancelled = true;
+            string? note = session.StoppedByDocumentChange || !_host.IsReportDocumentEditable
+                ? "Автоисправление остановлено: модель недоступна для редактирования."
+                : null;
+            FinishAutoFix(session, note);
+        }
+        else if (session.CurrentIndex >= session.Candidates.Count)
+        {
+            FinishAutoFix(session, null);
+        }
+        else
+        {
+            // Post so the current ExternalEvent finishes cleanly before raising the next step.
+            _host.Post(RaiseNextAutoFixStep);
+        }
+
+        UpdateProgress();
+    }
+
+    private void FinishAutoFix(AutoFixSession session, string? extraNote)
+    {
+        _autoFix = null;
+        IsAutoFixRunning = false;
+        IsAutoFixCancelling = false;
+
+        if (session.Summary.HasModelChanges && _host.IsReportDocumentActive && !_closed)
+        {
+            // Post so the current ExternalEvent finishes before raising the final view refresh.
+            _host.Post(() =>
+            {
+                if (!_closed && _autoFix is null && _host.IsReportDocumentActive)
+                {
+                    _ = _host.TryRaise(new ClashPaneRefreshView(), allowSupersedePreview: true);
+                }
+            });
+        }
+
+        if (session.ToResolve.Count > 0 && !_closed)
+        {
+            (ClashTest Test, ClashIssue Row)[] writes = CollectBatchResolutionWrites(session);
+            if (writes.Length > 0)
+            {
+                _resolving = true;
+                _savingBatchResolutions = true;
+                UpdateActions();
+                UpdateProgress();
+                _resolution = SaveAutoFixResolutionsAsync(session, writes, extraNote);
+                return;
+            }
+        }
+
+        CompleteAutoFixUi(session, extraNote);
+    }
+
+    private static (ClashTest Test, ClashIssue Row)[] CollectBatchResolutionWrites(AutoFixSession session)
+    {
+        var testByIssue = new Dictionary<ClashIssue, ClashTest>(new SameRow());
+        foreach (ClashTest test in session.ReportTests)
+        {
+            foreach (ClashIssue row in test.Issues)
+            {
+                testByIssue[row] = test;
+            }
+        }
+
+        var seen = new HashSet<ClashIssue>(new SameRow());
+        var writes = new List<(ClashTest Test, ClashIssue Row)>();
+        foreach (ClashIssue issue in session.ToResolve)
+        {
+            foreach (ClashIssue row in issue.Inner.Concat(new[] { issue }))
+            {
+                if (!row.HasStatusCell || row.MarkedResolved || (row.MarkedStatus is null && row.ReportStatus == ClashStatus.Resolved))
+                {
+                    continue;
+                }
+                if (seen.Add(row) && testByIssue.TryGetValue(row, out ClashTest? test))
+                {
+                    writes.Add((test, row));
+                }
+            }
+        }
+        return writes.ToArray();
+    }
+
+    private async Task SaveAutoFixResolutionsAsync(AutoFixSession session, (ClashTest Test, ClashIssue Row)[] writes, string? extraNote)
+    {
+        Exception? error = await Task.Run(() => SaveRows(session.ReportPath, writes, ClashStatus.Resolved)).ConfigureAwait(false);
+        var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _host.Post(() =>
+        {
+            try
+            {
+                _resolving = false;
+                _savingBatchResolutions = false;
+                if (_closed)
+                {
+                    return;
+                }
+
+                if (error is not null)
+                {
+                    session.Summary.HtmlSaveError = true;
+                    if (error is InvalidDataException)
+                    {
+                        _logger.LogWarning(error, "Auto-fix could not save resolved statuses: report {Path} changed since import", session.ReportPath);
+                    }
+                    else
+                    {
+                        _logger.LogError(error, "Auto-fix could not save resolved statuses to {Path}", session.ReportPath);
+                    }
+                }
+                else
+                {
+                    foreach ((_, ClashIssue row) in writes)
+                    {
+                        row.MarkedResolved = true;
+                    }
+                    session.Summary.MarkedResolved = session.ToResolve.Count;
+                    _logger.LogInformation("Auto-fix marked {Count} clash(es) ({Rows} row(s)) resolved in {Path}",
+                        session.ToResolve.Count, writes.Length, session.ReportPath);
+                }
+
+                CompleteAutoFixUi(session, extraNote);
+            }
+            finally
+            {
+                _ = completed.TrySetResult(true);
+            }
+        });
+        await completed.Task.ConfigureAwait(false);
+    }
+
+    private void CompleteAutoFixUi(AutoFixSession session, string? extraNote)
+    {
+        string summary = session.Summary.FormatSummary();
+        if (!string.IsNullOrWhiteSpace(extraNote))
+        {
+            summary = $"{extraNote} {summary}";
+        }
+        _logger.LogInformation("Auto-fix finished: {Summary}", summary);
+        _openingPreview = null;
+        _selectionPreviews.Clear();
+        RefreshIssues();
+        SetStatus(summary, session.Summary.Severity);
+        UpdateActions();
+        UpdateProgress();
     }
 
     private void OnLinkSearchRequested(ClashPaneRequest request, ClashElement[] missing, string?[] anchorPaths) =>
@@ -1696,7 +2065,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool ReportBusy(bool allowSupersedePreview = false)
     {
         bool canSupersede = allowSupersedePreview && _host.CanSupersedePending;
-        if (!_resolving && _linkSearch is null && (!_host.IsRequestQueued || canSupersede))
+        if (_autoFix is null && !_resolving && _linkSearch is null && (!_host.IsRequestQueued || canSupersede))
         {
             return false;
         }
@@ -1725,6 +2094,19 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     // Keep the window locked across consecutive steps, including requests that finish without a callback.
     private string? QueuedStageCaption()
     {
+        if (_autoFix is { } session)
+        {
+            if (session.CancelRequested)
+            {
+                return "Остановка автоисправления…";
+            }
+            int shownIndex = Math.Min(session.CurrentIndex, session.Candidates.Count - 1);
+            return $"Автоисправление: {shownIndex + 1} из {session.Candidates.Count} · {session.Candidates[shownIndex].Name}…";
+        }
+        if (_savingBatchResolutions)
+        {
+            return "Запись статусов в отчёт…";
+        }
         if (_readingReport is { } reading)
         {
             return reading;
@@ -1744,6 +2126,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             ClashPanePreview => "Подготовка предпросмотра…",
             ClashPaneExecute { ResolveOnly: true } => "Запись статуса коллизии…",
             ClashPaneExecute => "Размещение задания или отверстия…",
+            ClashPaneAutoFixStep step => $"Автоисправление: {step.Issue.Name}…",
+            ClashPaneRefreshView => "Обновление вида…",
             ClashPaneClearHighlight => "Снятие подсветки…",
             ClashPaneResolve => "Проверка коллизии…",
             _ when _host.IsRequestQueued => "Выполнение операции Revit…",
@@ -1798,5 +2182,17 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         /// <summary>The link handler has answered since the file was selected; before that "not missing" proves nothing.</summary>
         public bool LinksChecked;
+    }
+
+    private sealed class AutoFixSession(IReadOnlyList<ClashIssue> candidates, string reportPath, IReadOnlyList<ClashTest> reportTests)
+    {
+        public IReadOnlyList<ClashIssue> Candidates { get; } = candidates;
+        public string ReportPath { get; } = reportPath;
+        public IReadOnlyList<ClashTest> ReportTests { get; } = reportTests;
+        public ClashAutoFixSummary Summary { get; } = new(candidates.Count);
+        public List<ClashIssue> ToResolve { get; } = [];
+        public int CurrentIndex { get; set; }
+        public bool CancelRequested { get; set; }
+        public bool StoppedByDocumentChange { get; set; }
     }
 }

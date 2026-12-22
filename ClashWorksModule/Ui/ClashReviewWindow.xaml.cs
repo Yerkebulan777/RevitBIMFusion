@@ -48,7 +48,7 @@ public sealed partial class ClashReviewWindow : Window
     public ClashReviewWindow(UIApplication application)
     {
         InitializeComponent();
-        _host = new ClashReviewHost(application, _logger);
+        _host = new ClashReviewHost(application, _logger, this);
         _viewModel = new ClashReviewViewModel(_host, ClashOpeningSettings.Load(), _logger, ClashWallGroupSettings.Load());
         _viewModel.IssuesRefreshRequested += RefreshIssueView;
         _viewModel.ProjectIssuesChanged += ShowProjectIssues;

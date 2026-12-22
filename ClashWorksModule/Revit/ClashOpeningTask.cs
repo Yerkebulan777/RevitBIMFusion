@@ -24,6 +24,8 @@ internal sealed record ClashOpeningPreview(
 
 internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null);
 
+internal sealed record ClashAutoFixExecutionResult(ClashAutoFixOutcome Outcome, string Message, ElementId? ElementId = null);
+
 /// <summary>One clash whose task or opening is previewed.</summary>
 internal sealed record OpeningPreviewRequest(
     Document Document,
@@ -259,6 +261,74 @@ internal static class ClashOpeningTask
             ? null
             : ToPreview(singleIssue, plan, ElementIdHelper.GetRaw(id));
         return new ClashOpeningExecutionResult(true, message, updatedPreview, ElementId: id);
+    }
+
+    public static ClashAutoFixExecutionResult ExecuteAutoFix(Document document, OpeningPlanRequest request)
+    {
+        if (request.Pairs.Count != 1)
+        {
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Ожидалась одна коллизия.");
+        }
+
+        (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
+        if (!IsOpeningPair(first.Element, second.Element))
+        {
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Не инженерная коммуникация (требуется труба, воздуховод или лоток).");
+        }
+
+        ClashOpeningElement host = first.Element is Wall or Floor ? first : second;
+        if (host.Link is not null || host.Element is not Wall { WallType.Kind: WallKind.Basic })
+        {
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Конструкция не является базовой стеной текущей модели.");
+        }
+
+        OpeningPlan plan;
+        try
+        {
+            plan = BuildPlan(request);
+        }
+        catch (ClashOpeningException ex)
+        {
+            _logger.LogWarning(ex, "Clash {Clash}: auto-fix skipped: {Reason}", request.Clash, ex.Message);
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, ex.Message);
+        }
+
+        using (plan)
+        {
+            if (plan.Linked is { ReplacesOurs: true } linked)
+            {
+                return new ClashAutoFixExecutionResult(
+                    linked.Blocks ? ClashAutoFixOutcome.Skipped : ClashAutoFixOutcome.AlreadyCurrent,
+                    linked.Note);
+            }
+
+            if (plan.Action == ClashOpeningActionKind.AlreadyCurrent && plan.ExistingElement is { } current)
+            {
+                _logger.LogInformation(
+                    "Clash {Clash}: auto-fix {Mode} already current: id={Id}, host={HostId}",
+                    request.Clash,
+                    plan.Mode,
+                    ElementIdHelper.GetRaw(current.Id),
+                    ElementIdHelper.GetRaw(plan.Host.Element.Id));
+                string noun = plan.Mode == ClashOpeningMode.Opening ? "Отверстие" : "Задание";
+                return new ClashAutoFixExecutionResult(
+                    ClashAutoFixOutcome.AlreadyCurrent,
+                    $"{noun} уже актуально (ID {ElementIdHelper.GetRaw(current.Id)}).",
+                    current.Id);
+            }
+
+            (ElementId id, string message) = plan.Mode == ClashOpeningMode.Opening
+                ? ExecuteOpening(document, plan)
+                : ExecuteTask(document, plan);
+
+            ClashAutoFixOutcome outcome = plan.Action switch
+            {
+                ClashOpeningActionKind.Update => ClashAutoFixOutcome.Updated,
+                ClashOpeningActionKind.Merge => ClashAutoFixOutcome.Merged,
+                _ => ClashAutoFixOutcome.Created,
+            };
+            return new ClashAutoFixExecutionResult(outcome, message, id);
+        }
     }
 
     private static OpeningPlan BuildPlan(OpeningPlanRequest request)

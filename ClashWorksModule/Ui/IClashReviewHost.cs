@@ -38,6 +38,12 @@ internal sealed record ClashPaneExecute(IReadOnlyList<ClashIssue> Issues, ClashO
     public bool ResolveOnly { get; init; }
 }
 
+/// <summary>Runs one clash of a batch auto-fix session.</summary>
+internal sealed record ClashPaneAutoFixStep(ClashIssue Issue, ClashOpeningSettings Settings, bool IsFirstStep) : ClashPaneRequest;
+
+/// <summary>Refreshes the active view once after a batch auto-fix run modified the model.</summary>
+internal sealed record ClashPaneRefreshView : ClashPaneRequest;
+
 /// <summary>Loads the report's links, or the links that the disk search still has to find.</summary>
 internal sealed record ClashPaneLoadLinks(ClashElement[][] Links, string ReportPath, string Summary) : ClashPaneRequest;
 
@@ -52,6 +58,7 @@ internal sealed record ClashPaneUpdate(
     public ClashElement[]? MissingLinks { get; init; }
     public bool ReplaceMissingLinks { get; init; }
     public ClashMessageSeverity Severity { get; init; }
+    public ClashAutoFixStepResult? AutoFixStep { get; init; }
 }
 
 /// <summary>The task or opening preview that the panel shows, without Revit objects.</summary>
@@ -109,6 +116,7 @@ internal interface IClashReviewHost
     public bool TryRaiseWallScan();
     public bool TryResolve(ClashIssue issue, Func<bool> save);
     public void ForgetUnresolvedLinks();
+    public bool ConfirmAutoFix(ClashAutoFixPlan plan);
     public void SaveSettings(ClashOpeningSettings settings);
     public void SaveWallGroupSettings(ClashWallGroupSettings settings);
 

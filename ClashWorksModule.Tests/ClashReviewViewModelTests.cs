@@ -61,6 +61,13 @@ internal sealed class FakeHost : IClashReviewHost
     public bool HasPendingClear { get; set; }
     public bool TryResolve(ClashIssue issue, Func<bool> save) => save();
     public void ForgetUnresolvedLinks() { }
+    public bool ConfirmAutoFixResult { get; set; } = true;
+    public ClashAutoFixPlan? LastConfirmedAutoFixPlan { get; private set; }
+    public bool ConfirmAutoFix(ClashAutoFixPlan plan)
+    {
+        LastConfirmedAutoFixPlan = plan;
+        return ConfirmAutoFixResult;
+    }
     public void SaveSettings(ClashOpeningSettings settings) => Saved.Add(settings);
     public void SaveWallGroupSettings(ClashWallGroupSettings settings) => SavedWallGroups.Add(settings);
     public Action<Action> Dispatch { get; set; } = action => action();

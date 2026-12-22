@@ -19,6 +19,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
 {
     private readonly UIApplication _application;
     private readonly ILogger _logger;
+    private readonly System.Windows.Window? _ownerWindow;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly ClashFocusHandler _focusHandler;
     private readonly ExternalEvent _focusEvent;
@@ -31,10 +32,11 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     private Document? _reportDocument;
     private bool _closed;
 
-    public ClashReviewHost(UIApplication application, ILogger logger)
+    public ClashReviewHost(UIApplication application, ILogger logger, System.Windows.Window? ownerWindow = null)
     {
         _application = application;
         _logger = logger;
+        _ownerWindow = ownerWindow;
         // The command runs after the model is already active, and no ViewActivated fires before the window's first press: seed the active document.
         _activeDocument = application.ActiveUIDocument?.Document is { IsValidObject: true, IsFamilyDocument: false } active ? active : null;
         _focusHandler = new ClashFocusHandler(OnFocusUpdate, OnLinkSearchRequested);
@@ -200,6 +202,16 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
 
     public void ForgetUnresolvedLinks() => _focusHandler.ForgetUnresolvedLinks();
 
+    public bool ConfirmAutoFix(ClashAutoFixPlan plan)
+    {
+        string message = plan.FormatConfirmationMessage();
+        const string caption = "Автоисправление коллизий";
+        System.Windows.MessageBoxResult answer = _ownerWindow is not null
+            ? System.Windows.MessageBox.Show(_ownerWindow, message, caption, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question)
+            : System.Windows.MessageBox.Show(message, caption, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+        return answer == System.Windows.MessageBoxResult.Yes;
+    }
+
     public void SaveSettings(ClashOpeningSettings settings)
     {
         try
@@ -294,6 +306,9 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         ClashPanePreview preview when _reportDocument is { } report => new ClashOpeningPreviewRequest(report, preview.Issue, preview.Settings),
         ClashPaneExecute execute when _reportDocument is { } report =>
             new ClashOpeningExecuteRequest(report, execute.Issues, execute.Settings) { ResolveOnly = execute.ResolveOnly },
+        ClashPaneAutoFixStep step when _reportDocument is { } report =>
+            new ClashAutoFixStepRequest(report, step.Issue, step.Settings, step.IsFirstStep),
+        ClashPaneRefreshView when _activeDocument is { } active => new ClashRefreshViewRequest(active),
         ClashPaneLoadLinks links when _reportDocument is { } report =>
             new ClashLoadLinksRequest(report, links.Links, links.ReportPath, links.Summary) { LinkFiles = links.LinkFiles },
         _ => null,
@@ -306,6 +321,8 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         ClashFocusRequest focus => new ClashPaneFocus(focus.Issue, focus.ReportPath, focus.OpeningSettings) { LinkFiles = focus.LinkFiles, ResolvedNeighbourIds = focus.ResolvedNeighbourIds },
         ClashOpeningPreviewRequest preview => new ClashPanePreview(preview.Issue, preview.OpeningSettings),
         ClashOpeningExecuteRequest execute => new ClashPaneExecute(execute.Issues, execute.OpeningSettings) { ResolveOnly = execute.ResolveOnly },
+        ClashAutoFixStepRequest step => new ClashPaneAutoFixStep(step.Issue, step.OpeningSettings, step.IsFirstStep),
+        ClashRefreshViewRequest => new ClashPaneRefreshView(),
         ClashLoadLinksRequest links => new ClashPaneLoadLinks(links.Links, links.ReportPath, links.Summary) { LinkFiles = links.LinkFiles },
         _ => null,
     };
@@ -317,6 +334,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
             MissingLinks = update.MissingLinks,
             ReplaceMissingLinks = update.ReplaceMissingLinks,
             Severity = update.Severity,
+            AutoFixStep = update.AutoFixStep,
         };
 
     private static ClashOpeningPanelState? ToPanelState(ClashOpeningPreview? preview) => preview is null
