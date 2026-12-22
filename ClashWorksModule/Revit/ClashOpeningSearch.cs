@@ -153,18 +153,18 @@ internal static class ClashOpeningSearch
             {
                 return null;
             }
-            LogTaggedOutOfContext(query, tagged.Element);
-            Box3D? box = ReadTaskBox(tagged.Element, query.Frame, toOpening, query.IsWall);
-            return new Candidate(tagged.Element, box, TaggedForClash: true, HasOtherPairs: tagged.HasOtherPairs);
+            LogTaggedOutOfContext(query, tagged);
+            Box3D? box = ReadTaskBox(tagged, query.Frame, toOpening, query.IsWall);
+            return new Candidate(tagged, box, TaggedForClash: true);
         }
 
         if (FindTaggedOpening(query, schema, keySet) is not { } taggedOpening)
         {
             return null;
         }
-        LogTaggedOutOfContext(query, taggedOpening.Element);
-        Box3D? openingBox = ReadExistingOpeningBox(taggedOpening.Element, query.Frame, toOpening, query.Depth, query.IsWall);
-        return new Candidate(taggedOpening.Element, openingBox, TaggedForClash: true, HasOtherPairs: taggedOpening.HasOtherPairs);
+        LogTaggedOutOfContext(query, taggedOpening);
+        Box3D? openingBox = ReadExistingOpeningBox(taggedOpening, query.Frame, toOpening, query.Depth, query.IsWall);
+        return new Candidate(taggedOpening, openingBox, TaggedForClash: true);
     }
 
     private static void LogTaggedOutOfContext(ExistingTargetQuery query, Element element)
@@ -182,7 +182,7 @@ internal static class ClashOpeningSearch
             option);
     }
 
-    private static (FamilyInstance Element, bool HasOtherPairs)? FindTaggedTask(Document document, Schema schema, ElementId? taskFamily, HashSet<string> keySet)
+    private static FamilyInstance? FindTaggedTask(Document document, Schema schema, ElementId? taskFamily, HashSet<string> keySet)
     {
         if (taskFamily is null)
         {
@@ -194,7 +194,7 @@ internal static class ClashOpeningSearch
         return FindTaggedElement(candidates, schema, keySet);
     }
 
-    private static (Element Element, bool HasOtherPairs)? FindTaggedOpening(ExistingTargetQuery query, Schema schema, HashSet<string> keySet)
+    private static Element? FindTaggedOpening(ExistingTargetQuery query, Schema schema, HashSet<string> keySet)
     {
         IEnumerable<Element> candidates = CollectTagged(query.Document, schema).Where(element => IsOpeningOnHost(element, query));
         return FindTaggedElement(candidates, schema, keySet);
@@ -464,31 +464,8 @@ internal static class ClashOpeningSearch
         return null;
     }
 
-    private static (T Element, bool HasOtherPairs)? FindTaggedElement<T>(IEnumerable<T> candidates, Schema schema, HashSet<string> pairKeys) where T : Element
-    {
-        foreach (T candidate in candidates)
-        {
-            IReadOnlyList<string> storedKeys = ReadStoredPairKeys(candidate, schema);
-            bool matched = false;
-            bool hasOther = false;
-            foreach (string storedKey in storedKeys)
-            {
-                if (pairKeys.Contains(storedKey))
-                {
-                    matched = true;
-                }
-                else
-                {
-                    hasOther = true;
-                }
-            }
-            if (matched)
-            {
-                return (candidate, hasOther);
-            }
-        }
-        return null;
-    }
+    private static T? FindTaggedElement<T>(IEnumerable<T> candidates, Schema schema, HashSet<string> pairKeys) where T : Element =>
+        candidates.FirstOrDefault(candidate => ReadStoredPairKeys(candidate, schema).Any(pairKeys.Contains));
 
     public static IReadOnlyList<string> ReadStoredPairKeys(Element element, Schema schema)
     {
@@ -505,8 +482,8 @@ internal static class ClashOpeningSearch
         return schema is null ? [] : ReadStoredPairKeys(element, schema);
     }
 
-    /// <summary>The openings already cut for one pair, in the opening axes.</summary>
-    public static Box3D[] ReadOwnOpenings(Document document, string pairKey, Transform frame, (double Min, double Max) depth, bool isWall)
+    /// <summary>The openings ClashWorks already cut in one host, in the opening axes.</summary>
+    public static Box3D[] ReadOwnOpenings(Document document, string hostKey, Transform frame, (double Min, double Max) depth, bool isWall)
     {
         using Schema? schema = Schema.Lookup(_schemaId);
         if (schema is null)
@@ -515,32 +492,48 @@ internal static class ClashOpeningSearch
         }
         using Transform toOpening = frame.Inverse;
         return [.. CollectTagged(document, schema)
-            .Where(element => ReadStoredPairKeys(element, schema).Contains(pairKey))
+            .Where(element => ReadStoredPairKeys(element, schema).Any(key => IsPairOf(key, hostKey)))
             .Select(element => ReadExistingOpeningBox(element, frame, toOpening, depth, isWall))
             .OfType<Box3D>()];
     }
 
     public static string PairKey(ClashOpeningElement source, ClashOpeningElement host) => source.Key + "\n" + host.Key;
 
-    /// <summary>
-    /// The service of a stored pair (see <see cref="ClashOpeningElement.Key"/>); null when it is gone, its link is not
-    /// loaded, or the pair is about another host.
-    /// </summary>
-    public static ClashOpeningElement? FindStoredSource(Document document, string pairKey, string hostKey)
+    public static bool IsPairOf(string pairKey, string hostKey) => pairKey.EndsWith("\n" + hostKey, StringComparison.Ordinal);
+
+    /// <summary>The pipes, ducts and trays of the model and its loaded links whose bounds reach a box given in the opening axes.</summary>
+    public static List<(ClashOpeningElement Source, ClashOpeningServiceKind Kind)> FindServices(Document document, Transform frame, Box3D box)
     {
-        if (pairKey.Split('\n') is not [string sourceKey, string storedHost] || storedHost != hostKey)
+        List<(ClashOpeningElement Source, ClashOpeningServiceKind Kind)> found = [];
+        foreach ((Element element, ClashOpeningServiceKind kind) in CollectServices(document, frame, box))
         {
-            return null;
+            found.Add((new ClashOpeningElement(element), kind));
         }
-        if (sourceKey.Split('/') is not [string linkKey, string elementKey])
+        foreach ((RevitLinkInstance link, Document linked) in LinkHelper.EnumerateLoadedLinks(document))
         {
-            return document.GetElement(sourceKey) is { } local ? new ClashOpeningElement(local) : null;
+            using Transform toProject = link.GetTotalTransform();
+            using Transform toLink = toProject.Inverse;
+            using Transform frameInLink = toLink.Multiply(frame);
+            foreach ((Element element, ClashOpeningServiceKind kind) in CollectServices(linked, frameInLink, box))
+            {
+                found.Add((new ClashOpeningElement(element, link, link.GetTotalTransform()), kind));
+            }
         }
-        return document.GetElement(linkKey) is RevitLinkInstance link
-            && link.GetLinkDocument() is { IsValidObject: true } linked
-            && linked.GetElement(elementKey) is { } element
-                ? new ClashOpeningElement(element, link, link.GetTotalTransform())
-                : null;
+        return found;
+    }
+
+    private static IEnumerable<(Element Element, ClashOpeningServiceKind Kind)> CollectServices(Document document, Transform frame, Box3D box)
+    {
+        using Outline outline = ClashOpeningGeometry.BuildSearchOutline(frame, box, 0);
+        using var bboxFilter = new BoundingBoxIntersectsFilter(outline);
+        using var collector = new FilteredElementCollector(document);
+        foreach (Element element in collector.WhereElementIsNotElementType().WherePasses(bboxFilter))
+        {
+            if (element.DesignOption is null or { IsPrimary: true } && ClashOpeningGeometry.TryGetServiceKind(element, out ClashOpeningServiceKind kind))
+            {
+                yield return (element, kind);
+            }
+        }
     }
 
     public static Schema GetOrCreateSchema() => Schema.Lookup(_schemaId) ?? CreateSchema();

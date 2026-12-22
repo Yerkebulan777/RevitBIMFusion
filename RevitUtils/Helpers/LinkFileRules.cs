@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace RevitUtils.Helpers;
 
 public enum LinkFileStatus
@@ -133,46 +135,20 @@ public static class LinkFileRules
     }
 
     /// <summary>
-    /// Selects loaded top-level links in <paramref name="links"/> that are not needed by <paramref name="requiredLinks"/>.
-    /// Keeps a top-level root link when a nested link under it matches a required link via <paramref name="findRootIndex"/>.
+    /// The top-level links of the building section the model belongs to, by the common start of their names:
+    /// 3343_01_01_S2 for 3343_01_01_S2_KJ01_01_M3. All of them when the model is not named so: none can be ruled out then.
     /// </summary>
-    public static int[] SelectLinksToUnload(
-        IReadOnlyList<LinkEntry> links,
-        IReadOnlyList<(string? ReportPath, string? ReportName)> requiredLinks,
-        Func<int, int>? findRootIndex = null)
+    public static LinkEntry[] SelectSectionLinks(IReadOnlyList<LinkEntry> links, string modelName)
     {
-        bool[] kept = new bool[links.Count];
-        foreach ((string? reportPath, string? reportName) in requiredLinks)
-        {
-            (string? targetPath, string? pathModelName, string? targetName) = ParseTarget(reportPath, reportName);
-            if (targetPath is null && targetName is null)
-            {
-                continue;
-            }
-
-            for (int index = 0; index < links.Count; index++)
-            {
-                if (!MatchesPath(links[index], targetPath) && !MatchesName(links[index], targetName, pathModelName))
-                {
-                    continue;
-                }
-
-                kept[index] = true;
-                if (links[index].IsNested && findRootIndex is not null)
-                {
-                    int root = findRootIndex(index);
-                    if ((uint)root < (uint)kept.Length)
-                    {
-                        kept[root] = true;
-                    }
-                }
-            }
-        }
-
-        return Enumerable.Range(0, links.Count)
-            .Where(i => links[i].IsLoaded && !links[i].IsNested && !kept[i])
+        string section = ReadSection(modelName);
+        return links
+            .Where(link => !link.IsNested && (section.Length == 0
+                || string.Equals(ReadSection(link.TypeName ?? link.Name), section, StringComparison.OrdinalIgnoreCase)))
             .ToArray();
     }
+
+    // Three number fields and the section, a letter with or without a number: 3343_01_01_S2, 3343_02_01_P.
+    private static string ReadSection(string name) => Regex.Match(name, @"^\d+_\d+_\d+_\p{L}\d*(?=_)").Value;
 
     private static (string? TargetPath, string? PathModelName, string? TargetName) ParseTarget(string? reportPath, string? reportName)
     {

@@ -998,7 +998,7 @@ public sealed class ClashReviewViewModelTests
         host.QueuedRequest = new ClashPaneLoadLinks(Array.Empty<ClashElement[]>(), "report.html", "summary");
         vm.UpdateProgress();
         Assert.True(vm.ProgressActive);
-        Assert.Equal("Выгрузка лишних связей…", vm.ProgressText);
+        Assert.Equal("Загрузка связей секции…", vm.ProgressText);
 
         host.QueuedRequest = new ClashPaneLoadLinks([[new ClashElement(1, "AR")]], "report.html", "summary");
         vm.UpdateProgress();

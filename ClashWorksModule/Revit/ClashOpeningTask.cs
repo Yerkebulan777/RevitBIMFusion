@@ -63,20 +63,19 @@ internal static class ClashOpeningTask
         bool Cached,
         PreExtractedClashSolids? PreExtracted)
     {
-        // What is already cut for a pair: its service runs through it without meeting the host.
-        public Func<ResolvedPair, Box3D[]>? OwnOpenings { get; init; }
+        // What is already cut in the host: a service runs through it without meeting the host.
+        public Box3D[]? OwnOpenings { get; init; }
     }
 
     // The host and the clashes, measured in the opening axes. The extracted host solids are disposed once the plan is built.
     private sealed record PlanMeasurements(
         HostContext Host,
-        (double Min, double Max) Depth,
-        double OverhangFeet,
         Box3D? HostBox,
         Box3D Required,
         Box3D[] Bodies,
         string[] PairKeys,
         double ClearanceFeet,
+        string[] UnloadedLinks,
         ExtractedElementGeometry? ExtractedHost);
 
     // The types the bundled task family offers, by name, and the one the plan chose.
@@ -120,7 +119,7 @@ internal static class ClashOpeningTask
         SymbolChoice Symbols,
         Element? ExistingElement,
         Element[] Absorbed,
-        string? HostBoundsWarning,
+        string? Warning,
         HostedOpeningFamily? OpeningFamily,
         LinkedPlan? Linked,
         string Clash) : IDisposable
@@ -305,6 +304,16 @@ internal static class ClashOpeningTask
             string? warning = decision.Linked is { ReplacesOurs: true }
                 ? null
                 : ClashOpeningGeometry.CheckHostBoundsWarning(measured.HostBox, resolution.Sized);
+            // Only the links of the report are named to the user; the log names these.
+            if (measured.UnloadedLinks.Length > 0 && decision.Linked is not { ReplacesOurs: true }
+                && (decision.Match is not null || decision.Absorbed.Length > 0))
+            {
+                warning = $"Загружены не все связи секции, поэтому размер существующего не уменьшается. {warning}".TrimEnd();
+            }
+            if (resolution.LeftOversized && decision.Linked is not { ReplacesOurs: true })
+            {
+                warning = $"Существующее больше нужного более чем на {ClashOpeningSizing.MaxCorrectionMm} мм и не корректируется. {warning}".TrimEnd();
+            }
             string levelText = FormattableString.Invariant($"{level.Name} ({UnitManager.FootToWholeMm(level.ProjectElevation):0} mm)");
             // One line per plan, preview included: it answers why the button offers what it does.
             _logger.LogInformation(
@@ -319,9 +328,9 @@ internal static class ClashOpeningTask
                 resolution.Action,
                 scope.IsWall,
                 frame,
-                measured.Depth,
+                measured.Host.Depth,
                 level,
-                measured.OverhangFeet,
+                measured.Host.OverhangFeet,
                 measured.ClearanceFeet,
                 resolution.EffectiveRequired,
                 resolution.Sized,
@@ -400,20 +409,19 @@ internal static class ClashOpeningTask
             var host = new HostContext(scope.Frame, depth, overhangFeet, hostSolids, hostCached, request.PreExtracted)
             {
                 OwnOpenings = scope.Mode == ClashOpeningMode.Opening
-                    ? pair => ClashOpeningSearch.ReadOwnOpenings(scope.Document, pair.Key, scope.Frame, depth, scope.IsWall)
+                    ? ClashOpeningSearch.ReadOwnOpenings(scope.Document, scope.Primary.Host.Key, scope.Frame, depth, scope.IsWall)
                     : null,
             };
             (Box3D required, Box3D[] bodies, double maxClearanceMm) = MeasureRequired(pairs, settings, host);
             using Transform toOpening = scope.Frame.Inverse;
             return new PlanMeasurements(
                 host,
-                depth,
-                overhangFeet,
                 ClashGeometryBounds.MeasureSolids(hostSolids, toOpening),
                 required,
                 bodies,
                 [.. pairs.Select(pair => pair.Key)],
                 UnitManager.MmToFoot(maxClearanceMm),
+                [.. LinkHelper.FindSectionLinks(scope.Document).Where(link => !link.IsLoaded).Select(link => link.TypeName ?? link.Name)],
                 hostCached ? null : extracted);
         }
         catch
@@ -437,20 +445,21 @@ internal static class ClashOpeningTask
                 throw new ClashOpeningException($"Диагональ коллизии превышает {ClashOpeningSizing.MaxClashDiagonalMm} мм.");
             }
             bodies.Add(body);
-            double clearanceMm = settings.GetClearanceMm(pair.Kind);
-            maxClearanceMm = Math.Max(maxClearanceMm, clearanceMm);
-            double minDepth = host.Depth.Min - host.OverhangFeet;
-            double maxDepth = host.Depth.Max + host.OverhangFeet;
-            Box3D singleRequired = ClashOpeningSizing.ExpandWithClearance(body, UnitManager.MmToFoot(clearanceMm), minDepth, maxDepth);
+            maxClearanceMm = Math.Max(maxClearanceMm, settings.GetClearanceMm(pair.Kind));
+            Box3D singleRequired = WithClearance(body, pair.Kind, settings, host);
             combined = combined is { } current ? current.Union(singleRequired) : singleRequired;
         }
         return (combined!.Value, [.. bodies], maxClearanceMm);
     }
 
+    private static Box3D WithClearance(Box3D body, ClashOpeningServiceKind kind, ClashOpeningSettings settings, HostContext host) =>
+        ClashOpeningSizing.ExpandWithClearance(body, UnitManager.MmToFoot(settings.GetClearanceMm(kind)),
+            host.Depth.Min - host.OverhangFeet, host.Depth.Max + host.OverhangFeet);
+
     // The zoom's solids of a source are used only when it extracted the host as well; then their intersection is known too.
     private static SourceMeasurementContext SourceContext(ResolvedPair pair, HostContext host)
     {
-        var context = new SourceMeasurementContext(pair.Kind, host.Frame, host.Depth, host.Solids, OwnOpenings: host.OwnOpenings?.Invoke(pair));
+        var context = new SourceMeasurementContext(pair.Kind, host.Frame, host.Depth, host.Solids, OwnOpenings: host.OwnOpenings);
         return host.Cached && host.PreExtracted is { } preExtracted
             && preExtracted.TryGet(pair.Source.Element, out IReadOnlyList<Solid> solids, out bool hasMeshes)
             ? context with
@@ -468,7 +477,7 @@ internal static class ClashOpeningTask
         ElementId? taskFamily = scope.Mode == ClashOpeningMode.Task ? ClashOpeningSearch.FindTaskFamily(scope.Document) : null;
         double mergeGap = UnitManager.MmToFoot(settings.MergeGapMm);
         var query = new ExistingTargetQuery(
-            scope.Clash, scope.Document, scope.Primary.Host, scope.Mode, taskFamily, measured.PairKeys, scope.Frame, measured.Depth,
+            scope.Clash, scope.Document, scope.Primary.Host, scope.Mode, taskFamily, measured.PairKeys, scope.Frame, measured.Host.Depth,
             measured.Required, mergeGap, measured.HostBox);
         var sizing = new ClashOpeningDecision.Sizing(
             level.ProjectElevation, UnitManager.MmToFoot(settings.SizeStepMm), ElevationStep(scope, settings), scope.IsWall);
@@ -480,17 +489,16 @@ internal static class ClashOpeningTask
         {
             query = query with { Required = WithLinkedTasks(query.Required, links) };
         }
-        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, sizing);
+        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, UnitManager.MmToFoot(ClashOpeningSizing.MaxCorrectionMm), sizing);
 
         // The type a task gets, found or new: the choice saved for this host kind, else the model's discipline.
         SymbolChoice symbols = choice.TypeNames.Length > 0
             ? choice with { SelectedName = ResolveSelectedName(choice.TypeNames, scope, settings) }
             : choice;
+        IEnumerable<Candidate> candidates = ClashOpeningSearch.FindCandidates(query)
+            .Select(found => found with { Needed = Recheck(found, scope, measured, query, settings) });
         (Candidate? match, ClashOpeningDecision.Resolution resolution, IReadOnlyList<Candidate> absorbed) =
-            ClashOpeningDecision.Plan(
-                requirements,
-                ClashOpeningSearch.FindCandidates(query).Select(found => found with { Needed = Recheck(found, scope, measured, query, settings) }),
-                CheckTaskTypeAndLevel);
+            ClashOpeningDecision.Plan(requirements, candidates, CheckTaskTypeAndLevel);
 
         // A task of ours that only neighbours the clash does not come before a link's.
         bool hasOwn = match is not null && (cutsOpening || match.TaggedForClash
@@ -527,44 +535,46 @@ internal static class ClashOpeningTask
     private static Box3D WithLinkedTasks(Box3D required, ClashOpeningDecision.LinkedMatch<LinkedTask> links) =>
         links.Tasks.Aggregate(required, (box, task) => box.Union(task.Box with { MinZ = box.MinZ, MaxZ = box.MaxZ }));
 
-    // What the other services of an existing task or opening need now, by the same rules as a new one. Null when it has
-    // none or one of them cannot be judged: then it keeps its size, so no service loses its opening.
+    // What the clash and everything else running through an existing task or opening need now, by the same rules as a new
+    // one. Null when that cannot be judged: then it keeps its size, so no service loses its opening.
     private static Box3D? Recheck(Candidate found, PlanScope scope, PlanMeasurements measured, ExistingTargetQuery query, ClashOpeningSettings settings)
     {
-        string[] keys = [.. ClashOpeningSearch.ReadStoredPairKeys(found.Element).Except(measured.PairKeys)];
-        if (keys.Length == 0 || found.Box is not { } opened)
+        IReadOnlyList<string> keys = ClashOpeningSearch.ReadStoredPairKeys(found.Element);
+        if (keys.Count == 0 || found.Box is not { } opened)
         {
             return null;
         }
+        if (measured.UnloadedLinks.Length > 0)
+        {
+            return Kept($"section links are not loaded: {string.Join(", ", measured.UnloadedLinks)}");
+        }
+        if (!keys.All(key => ClashOpeningSearch.IsPairOf(key, scope.Primary.Host.Key)))
+        {
+            return Kept("it also serves another host");
+        }
 
-        List<ResolvedPair> served = [];
+        Box3D searched = opened with { MinZ = query.Depth.Min, MaxZ = query.Depth.Max };
+        List<(ClashOpeningElement Source, ClashOpeningServiceKind Kind)> services = ClashOpeningSearch.FindServices(scope.Document, scope.Frame, searched);
         try
         {
-            foreach (string key in keys)
+            Box3D needed = query.Required;
+            List<Box3D> bodies = [];
+            foreach ((ClashOpeningElement source, ClashOpeningServiceKind kind) in services)
             {
-                if (ClashOpeningSearch.FindStoredSource(scope.Document, key, scope.Primary.Host.Key) is not { } source)
+                var pair = new ResolvedPair(scope.Primary.Host, source, kind);
+                if (!measured.PairKeys.Contains(pair.Key) && MeasureStanding(pair, measured.Host, opened) is { } body)
                 {
-                    return Kept("a service is gone or its link is not loaded");
+                    bodies.Add(body);
+                    needed = needed.Union(WithClearance(body, kind, settings, measured.Host));
                 }
-                if (!ClashOpeningGeometry.TryGetServiceKind(source.Element, out ClashOpeningServiceKind kind))
-                {
-                    source.ToProject?.Dispose();
-                    return Kept("not a pipe, duct or tray");
-                }
-                served.Add(new ResolvedPair(scope.Primary.Host, source, kind));
             }
-
-            (Box3D needed, Box3D[] bodies, _) = MeasureRequired(served, settings, measured.Host with { OwnOpenings = _ => [opened] });
-            if (!bodies.All(body => ClashOpeningDecision.StandsIn(body, opened)))
+            if (scope.Mode == ClashOpeningMode.Opening && bodies.Count > 0)
             {
-                return Kept("a service has moved out of it");
+                ClashOpeningDecision.LinkedMatch<LinkedTask> links = MatchLinkedTasks(query with { Required = needed }, [.. bodies]);
+                needed = WithLinkedTasks(needed, links);
             }
-            if (scope.Mode == ClashOpeningMode.Opening)
-            {
-                needed = WithLinkedTasks(needed, MatchLinkedTasks(query with { Required = needed }, bodies));
-            }
-            _logger.LogInformation("Clash {Clash}: existing {Id} rechecked: services={Services}, opened={Opened}, needed={Needed} (mm)",
-                scope.Clash, ElementIdHelper.GetRaw(found.Element.Id), served.Count,
+            _logger.LogInformation("Clash {Clash}: existing {Id} rechecked: other services={Services}, opened={Opened}, needed={Needed} (mm)",
+                scope.Clash, ElementIdHelper.GetRaw(found.Element.Id), bodies.Count,
                 ClashGeometryBounds.DescribeMm(opened), ClashGeometryBounds.DescribeMm(needed));
             return needed;
         }
@@ -574,10 +584,7 @@ internal static class ClashOpeningTask
         }
         finally
         {
-            foreach (ResolvedPair pair in served)
-            {
-                pair.Source.ToProject?.Dispose();
-            }
+            services.ForEach(service => service.Source.ToProject?.Dispose());
         }
 
         Box3D? Kept(string reason)
@@ -586,6 +593,15 @@ internal static class ClashOpeningTask
                 scope.Clash, ElementIdHelper.GetRaw(found.Element.Id), reason);
             return null;
         }
+    }
+
+    // The body of a service that runs through an opening; null for one that only passes near it.
+    private static Box3D? MeasureStanding(ResolvedPair pair, HostContext host, Box3D opened)
+    {
+        // Whether it also meets the host does not matter here, so that costly test is skipped.
+        SourceMeasurementContext context = SourceContext(pair, host) with { PreComputedIntersection = true };
+        Box3D? body = ClashOpeningGeometry.MeasureBody(pair.Source, context, out _);
+        return body is { } measured && ClashOpeningDecision.StandsIn(measured, opened) ? measured : null;
     }
 
     // A floor opening is cut through the slab: nothing to snap its elevation to.
@@ -625,7 +641,7 @@ internal static class ClashOpeningTask
         string? absorbedNote = plan.Absorbed.Length > 0 && !appliedElementId.HasValue
             ? $"Будут объединены и удалены: ID {DescribeIds(plan.Absorbed)}."
             : null;
-        string?[] notes = [plan.Linked?.Note, plan.HostBoundsWarning, absorbedNote];
+        string?[] notes = [plan.Linked?.Note, plan.Warning, absorbedNote];
         string warnings = string.Join(" ", notes.Where(text => text is not null));
         var summaryInfo = new ClashOpeningSummaryInfo(
             displayAction,
@@ -647,7 +663,7 @@ internal static class ClashOpeningTask
         // clash can be marked resolved. The same state right after a placement leaves nothing to do, so the button stays off.
         bool resolveOnly = !appliedElementId.HasValue && displayAction == ClashOpeningActionKind.AlreadyCurrent;
 
-        ClashMessageSeverity severity = plan.Linked is not { Blocks: true } && string.IsNullOrWhiteSpace(plan.HostBoundsWarning)
+        ClashMessageSeverity severity = plan.Linked is not { Blocks: true } && string.IsNullOrWhiteSpace(plan.Warning)
             ? ClashMessageSeverity.Info
             : ClashMessageSeverity.Warning;
 

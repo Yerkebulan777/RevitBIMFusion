@@ -175,72 +175,27 @@ public sealed class LinkFileRulesTests
     public void DetachedCopyIsRecognizedByModelNameEnding(string input, bool expected) =>
         Assert.Equal(expected, IsDetachedCopy(input));
 
-    [Fact]
-    public void SelectLinksToUnloadKeepsRequiredAndUnloadedLinksAndUnloadsRest()
+    [Theory]
+    [InlineData("3343_01_01_S2_KJ01_01_M3_y", new[] { 0, 1 })]
+    [InlineData("3343_01_01_s2_KJ01_01_M3", new[] { 0, 1 })]
+    [InlineData("3343_02_01_P_KJ01_01_M3", new[] { 6 })]
+    [InlineData("3343_02_01_P1_KJ01_01_M3", new[] { 7 })]
+    // Without a section in the name of the model no link can be ruled out.
+    [InlineData("Tower_KJ01", new[] { 0, 1, 2, 3, 4, 6, 7 })]
+    public void SectionLinksShareTheStartOfTheModelName(string modelName, int[] expected)
     {
         LinkEntry[] links =
         [
-            new(@"Z:\proj\AR.rvt", "AR", true),
-            new(@"Z:\proj\KR.rvt", "KR", true),
-            new("BIM 360://guid/model.rvt", "model.rvt", true) { TypeName = "OV.rvt" },
-            new(null, "LocalCopy", true) { DocumentPath = @"C:\local\VK_user.rvt", CentralPath = @"\\server\proj\VK.rvt" },
-            new(@"Z:\proj\EL.rvt", "EL", false),
-            new(@"Z:\proj\TX.rvt", "TX", true),
+            new(@"B:\VK\3343_01_01_S2_VK01_01_M3.rvt", "VK", false) { TypeName = "3343_01_01_S2_VK01_01_M3.rvt" },
+            new(null, "3343_01_01_S2_OV01_01_M3", true),
+            new(null, "3343_01_01_S1_OV01_01_M3", true),
+            new(null, "3343_01_01_S21_OV01_01_M3", true),
+            new(null, "3343_02_01_S2_AR01_01_M3", true),
+            new(null, "3343_01_01_S2_EL01_01_M3", true) { IsNested = true },
+            new(null, "3343_02_01_P_VK01_01_M3", true),
+            new(null, "3343_02_01_P1_VK01_01_M3", true),
         ];
 
-        int[] unload = SelectLinksToUnload(links,
-        [
-            (@"z:/PROJ/ar.rvt", "AR"),
-            (null, "OV"),
-            (@"\\server\proj\VK.rvt", null),
-        ]);
-
-        Assert.Equal([1, 5], unload);
-    }
-
-    [Fact]
-    public void SelectLinksToUnloadUnloadsAllLoadedTopLevelLinksWhenNoLinksAreRequired()
-    {
-        LinkEntry[] links =
-        [
-            Link(@"Z:\proj\AR.rvt", loaded: true),
-            Link(@"Z:\proj\KR.rvt", loaded: false),
-            new(null, "Nested", true) { IsNested = true },
-        ];
-
-        Assert.Equal([0], SelectLinksToUnload(links, []));
-    }
-
-    [Fact]
-    public void SelectLinksToUnloadKeepsTopLevelRootWhenNestedLinkIsRequired()
-    {
-        LinkEntry[] links =
-        [
-            new(@"Z:\proj\HostAR.rvt", "HostAR", true),
-            new(null, "NestedEL", true) { TypeName = "NestedEL.rvt", IsNested = true },
-            new(@"Z:\proj\Unused.rvt", "Unused", true),
-            new(null, "NestedUnused", true) { TypeName = "NestedUnused.rvt", IsNested = true },
-        ];
-
-        int FindRoot(int index) => index switch
-        {
-            1 => 0,
-            3 => 2,
-            _ => -1,
-        };
-
-        Assert.Equal([2], SelectLinksToUnload(links, [(null, "NestedEL")], FindRoot));
-        Assert.Equal([0, 2], SelectLinksToUnload(links, [], FindRoot));
-    }
-
-    [Fact]
-    public void SelectLinksToUnloadIgnoresUnidentifiedRequiredTargets()
-    {
-        LinkEntry[] links =
-        [
-            Link(@"Z:\proj\AR.rvt", loaded: true),
-        ];
-
-        Assert.Equal([0], SelectLinksToUnload(links, [(null, " "), ("", null)]));
+        Assert.Equal(expected.Select(index => links[index]), SelectSectionLinks(links, modelName));
     }
 }

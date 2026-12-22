@@ -279,9 +279,8 @@ internal sealed class ClashFocusHandler(
             return (null, []);
         }
 
-        int unloaded = 0;
         int removed = 0;
-        string?[] preUnloadAnchors = [];
+        LinkEntry[] sectionLinks = [];
         if (request.LinkFiles is null)
         {
             _review.InvalidateFocus(document);
@@ -291,24 +290,22 @@ internal sealed class ClashFocusHandler(
             {
                 uiDocument.RefreshActiveView();
             }
-            // Keep pre-unload link paths as search anchors so disk lookup still finds 01_PROJECT when all links are unloaded.
-            preUnloadAnchors = LinkHelper.EnumerateLoadedLinks(document)
-                .SelectMany(link => new[] { FilePathHelper.TryGetCentralModelPath(link.LinkedDocument, _logger), link.LinkedDocument.PathName })
-                .ToArray();
             removed = LinkHelper.RemoveDetachedAndDuplicateLinks(document, _logger);
-            (string? ReportPath, string? ReportName)[] requiredLinks = request.Links
-                .Select(group => (group[0].RevitPath, group[0].SourceModel))
-                .ToArray();
-            unloaded = LinkHelper.UnloadUnneededLinks(document, requiredLinks, _logger, "report switch");
+            // Any service of the section may run through an opening, so all its links are loaded with those of the report.
+            sectionLinks = LinkHelper.FindSectionLinks(document, _logger);
         }
 
         var checks = request.Links
             .Select(group => (Item: group[0], Group: group, Check: LinkHelper.EnsureLinkLoaded(document, group[0].RevitPath, group[0].SourceModel, _logger, "report import")))
             .ToArray();
+        // The user is told about the links of the report only; what became of the others is in the log.
+        foreach (LinkEntry link in sectionLinks.Where(link => !link.IsLoaded))
+        {
+            _ = LinkHelper.EnsureLinkLoaded(document, link.Path, link.TypeName ?? link.Name, _logger, "section");
+        }
         int loaded = checks.Count(pair => pair.Check.Status == LinkFileStatus.LoadedNow);
         string summary = request.Summary
             + (removed > 0 ? $"\nУдалено связей: {removed}" : "")
-            + (unloaded > 0 ? $"\nВыгружено связей: {unloaded}" : "")
             + (loaded > 0 ? $"\nСвязей загружено: {loaded}" : "");
         var notInProject = checks.Where(pair => pair.Check.Status == LinkFileStatus.NotInProject).ToArray();
         if (notInProject.Length > 0 && request.LinkFiles is null)
@@ -318,7 +315,7 @@ internal sealed class ClashFocusHandler(
             try
             {
                 searchLinks(request with { Summary = summary }, notInProject.Select(pair => pair.Item).ToArray(),
-                    GetAnchorPaths(request.ReportPath, modelPath, centralPath, links).Concat(preUnloadAnchors).ToArray());
+                    GetAnchorPaths(request.ReportPath, modelPath, centralPath, links));
             }
             finally
             {
@@ -383,13 +380,13 @@ internal sealed class ClashFocusHandler(
         }
         if (names.Length == 0)
         {
-            _logger.LogInformation("Report links: checked={Count}, unloaded={Unloaded}, loaded={Loaded}, added={Added}, missing=none",
-                checks.Length, unloaded, loaded + loadedInPass2, added);
+            _logger.LogInformation("Report links: checked={Count}, loaded={Loaded}, added={Added}, missing=none",
+                checks.Length, loaded + loadedInPass2, added);
         }
         else
         {
-            _logger.LogWarning("Report links: checked={Count}, unloaded={Unloaded}, loaded={Loaded}, added={Added}, missing=[{Missing}], placed=[{Placed}]",
-                checks.Length, unloaded, loaded + loadedInPass2, added, string.Join(", ", names),
+            _logger.LogWarning("Report links: checked={Count}, loaded={Loaded}, added={Added}, missing=[{Missing}], placed=[{Placed}]",
+                checks.Length, loaded + loadedInPass2, added, string.Join(", ", names),
                 placedNames.Length == 0 ? "none" : string.Join(", ", placedNames));
         }
 
@@ -403,7 +400,7 @@ internal sealed class ClashFocusHandler(
         // Always: a link loaded by the first pass shows as already loaded here, yet the list was grouped before it.
         return (new ClashHandlerUpdate(status, null, false)
         {
-            RegroupList = removed > 0 || unloaded > 0 || request.Links.Length > 0,
+            RegroupList = removed > 0 || request.Links.Length > 0,
             MissingLinks = missing,
             ReplaceMissingLinks = true,
             Severity = names.Length > 0 ? ClashMessageSeverity.Warning : ClashMessageSeverity.Info,

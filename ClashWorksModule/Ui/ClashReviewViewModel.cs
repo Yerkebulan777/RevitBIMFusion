@@ -667,7 +667,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             severity = ClashMessageSeverity.Warning;
         }
 
-        // Unload unneeded links and load (or locate on disk) the links this report needs; a pending request leaves them to the first zoom.
+        // Load (or locate on disk) the links this report needs and the others of the section; a pending request leaves them to the first zoom.
         if (_host.IsReportDocumentActive && (!_host.IsRequestQueued || _host.CanSupersedePending) && _linkSearch is null)
         {
             _host.ForgetUnresolvedLinks();
@@ -1713,7 +1713,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         return _host.QueuedRequest switch
         {
-            ClashPaneLoadLinks { LinkFiles: null, Links.Length: 0 } => "Выгрузка лишних связей…",
+            ClashPaneLoadLinks { LinkFiles: null, Links.Length: 0 } => "Загрузка связей секции…",
             ClashPaneLoadLinks { LinkFiles: null } links => $"Обновление связей: {links.Links.Length}…",
             ClashPaneLoadLinks => "Подключение связей…",
             ClashPaneFocus => "Показ коллизии в 3D…",

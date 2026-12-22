@@ -114,8 +114,8 @@ public sealed class ClashOpeningDecisionTests
     {
         Box3D larger = new(-52.5, -60, -10, 97.5, 90, 10);
 
-        var exact = PlanWall(Sized, tagged: true);
-        var tooLarge = PlanWall(larger, tagged: true);
+        var exact = PlanWall(Sized, tagged: true, needed: Required);
+        var tooLarge = PlanWall(larger, tagged: true, needed: Required);
 
         Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.AlreadyCurrent, Required, Sized), exact);
         Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), tooLarge);
@@ -126,17 +126,17 @@ public sealed class ClashOpeningDecisionTests
     {
         Box3D tooSmall = new(-2.5, 0, -10, 47.5, 30, 10);
 
-        var resolution = PlanWall(tooSmall, tagged: true);
+        var resolution = PlanWall(tooSmall, tagged: true, needed: Required);
 
         Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), resolution);
     }
 
     [Fact]
-    public void TaskSharedWithOtherClashesKeepsWhatItAlreadyOpens()
+    public void TaskOfUnknownUseKeepsWhatItAlreadyOpens()
     {
         Box3D larger = new(-52.5, -60, -10, 97.5, 90, 10);
 
-        var resolution = PlanWall(larger, tagged: true, hasOtherPairs: true);
+        var resolution = PlanWall(larger, tagged: true);
 
         Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.AlreadyCurrent, larger, larger), resolution);
     }
@@ -253,19 +253,53 @@ public sealed class ClashOpeningDecisionTests
         Assert.Empty(kept.Absorbed);
     }
 
-    // The opening was cut 200 wide; the service it was made for needs 0..45 today, exactly what the clash needs.
+    // The opening was cut 150 wide and high; the clash needs 50 today, so it is off by the 100 still corrected.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void OversizedOpeningIsCutBackToWhatItsServicesNeed(bool sharedWithThisClash)
     {
-        var oversized = new ClashOpeningDecision.Candidate<string>("old", new Box3D(-80, -60, -10, 120, 140, 10),
-            TaggedForClash: sharedWithThisClash, HasOtherPairs: true, Needed: Required);
+        var oversized = new ClashOpeningDecision.Candidate<string>("old", new Box3D(-52.5, -60, -10, 97.5, 90, 10),
+            TaggedForClash: sharedWithThisClash, Needed: Required);
 
         var plan = ClashOpeningDecision.Plan(WallRequirements, [oversized], _ => false);
 
         Assert.Same(oversized, plan.Match);
         Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), plan.Resolution);
+    }
+
+    // Another service runs through the opening at 60..80; the one the clash is about needs 0..45.
+    [Fact]
+    public void OpeningIsNotCutBackOverAnotherServiceInIt()
+    {
+        var inUse = new Box3D(0, 0, -10, 80, 30, 10);
+
+        var resolution = PlanWall(new Box3D(-50, -60, -10, 100, 90, 10), tagged: true, needed: inUse);
+
+        Assert.Equal(ClashOpeningActionKind.Update, resolution.Action);
+        Assert.Equal(inUse, resolution.EffectiveRequired);
+        Assert.True(ClashOpeningSizing.Covers(resolution.Sized, inUse));
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    public void OpeningLargerByMoreThanTheLimitIsLeftAlone(double extraWidth, double extraHeight)
+    {
+        Box3D oversized = new(-52.5, -60, -10, 97.5 + extraWidth, 90 + extraHeight, 10);
+
+        var resolution = PlanWall(oversized, tagged: true, needed: Required);
+
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.AlreadyCurrent, oversized, oversized, LeftOversized: true), resolution);
+    }
+
+    // The service has moved away from its opening: it still has to be opened, however far that is.
+    [Fact]
+    public void OpeningThatMissesTheClashIsCorrectedWhateverTheDifference()
+    {
+        var resolution = PlanWall(new Box3D(300, 300, -10, 600, 600, 10), tagged: true, needed: Required);
+
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.Update, Required, Sized), resolution);
     }
 
     [Fact]
@@ -316,13 +350,13 @@ public sealed class ClashOpeningDecisionTests
     public void TaskBelongsToTheHostItsMiddleIsIn(double minZ, double maxZ, bool expected) =>
         Assert.Equal(expected, ClashOpeningSizing.IsCentredInDepth(new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10)));
 
-    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, 50, Wall);
+    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, MergeGap: 50, MaxCorrection: 100, Wall);
 
     private static ClashOpeningDecision.Resolution PlanWall(
-        Box3D? box = null, bool tagged = false, bool hasOtherPairs = false, bool needsCorrection = false)
+        Box3D? box = null, bool tagged = false, bool needsCorrection = false, Box3D? needed = null)
     {
         ClashOpeningDecision.Candidate<string>[] candidates = box.HasValue
-            ? [new("existing", box, TaggedForClash: tagged, HasOtherPairs: hasOtherPairs)]
+            ? [new("existing", box, TaggedForClash: tagged, Needed: needed)]
             : [];
         return ClashOpeningDecision.Plan(WallRequirements, candidates, _ => needsCorrection).Resolution;
     }
