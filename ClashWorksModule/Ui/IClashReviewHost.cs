@@ -79,7 +79,6 @@ internal sealed record ClashOpeningPanelState(
 internal interface IClashReviewHost
 {
     public event Action<ClashPaneUpdate>? FocusUpdated;
-    public event Action<IReadOnlyList<ClashTest>>? ListPlacementCompleted;
     public event Action<ClashWallScanSnapshot?>? WallScanCompleted;
     public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested;
     public event Action? ActiveDocumentChanged;
@@ -113,7 +112,7 @@ internal interface IClashReviewHost
     public void OpenLog(ClashDocumentRole role);
     public bool TryRaise(ClashPaneRequest request, bool allowSupersedePreview);
     public bool TryRaiseGrouping(IReadOnlyList<ClashTest> tests, (string ModelName, string ModelPath, string? CentralPath) projectKey);
-    public bool TryRaiseWallScan();
+    public bool TryRaiseWallScan(ClashWallScanScope scope);
     public bool TryResolve(ClashIssue issue, Func<bool> save);
     public void ForgetUnresolvedLinks();
     public bool ConfirmAutoFix(ClashAutoFixPlan plan);

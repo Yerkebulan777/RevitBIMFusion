@@ -78,15 +78,34 @@ internal sealed record ClashIssue(
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private static readonly PropertyChangedEventArgs _isLinkMissingChanged = new(nameof(IsLinkMissing));
+    private static readonly PropertyChangedEventArgs _hostKindChanged = new(nameof(HostKind));
     private static readonly PropertyChangedEventArgs _wallCommentPrefixChanged = new(nameof(WallCommentPrefix));
     private static readonly PropertyChangedEventArgs _wallGroupChanged = new(nameof(WallGroup));
     private static readonly PropertyChangedEventArgs _wallGroupLabelChanged = new(nameof(WallGroupLabel));
     private static readonly PropertyChangedEventArgs _wallGroupToolTipChanged = new(nameof(WallGroupToolTip));
     private bool _isLinkMissing;
+    private ClashHostKind _hostKind;
     private string? _wallCommentPrefix;
     private ClashWallGroup _wallGroup;
 
-    /// <summary>Normalized leading-letter prefix of the local basic wall's instance comment; null when not a local basic wall.</summary>
+    /// <summary>Kind of local host (basic wall or floor) for this clash; None for other elements.</summary>
+    public ClashHostKind HostKind
+    {
+        get => _hostKind;
+        set
+        {
+            if (_hostKind == value)
+            {
+                return;
+            }
+
+            _hostKind = value;
+            PropertyChanged?.Invoke(this, _hostKindChanged);
+            PropertyChanged?.Invoke(this, _wallGroupToolTipChanged);
+        }
+    }
+
+    /// <summary>Normalized prefix of the instance mark, or null without a local basic wall or floor.</summary>
     public string? WallCommentPrefix
     {
         get => _wallCommentPrefix;
@@ -129,11 +148,13 @@ internal sealed record ClashIssue(
         _ => "",
     };
 
-    public string? WallGroupToolTip => _wallCommentPrefix switch
+    public string? WallGroupToolTip => (_hostKind, _wallCommentPrefix) switch
     {
-        null => null,
-        "" => $"Базовая стена без префикса → {WallGroupLabel}",
-        var prefix => $"Префикс стены: {prefix} → {WallGroupLabel}",
+        (_, null) => null,
+        (ClashHostKind.Floor, "") => $"Перекрытие без префикса → {WallGroupLabel}",
+        (ClashHostKind.Floor, var prefix) => $"Префикс перекрытия: {prefix} → {WallGroupLabel}",
+        (_, "") => $"Базовая стена без префикса → {WallGroupLabel}",
+        (_, var prefix) => $"Префикс стены: {prefix} → {WallGroupLabel}",
     };
 
     /// <summary>True after link resolution confirmed that a link model this clash needs could not be found or placed.</summary>

@@ -11,55 +11,68 @@ internal sealed class ClashWallScanHandler(Action<ClashWallScanSnapshot?> onComp
 {
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashWallScanHandler>();
 
-    public Document? Request { get; set; }
+    public (Document Document, ClashWallScanScope Scope)? Request { get; set; }
 
-    public static ClashWallScanSnapshot ScanActiveModel(Document document)
+    public static Element? ReadLocal(Document document, long rawId) =>
+        ElementIdHelper.TryCreate(rawId, out ElementId id) ? document.GetElement(id) : null;
+
+    public static ClashWallScanSnapshot ScanActiveModel(Document document, ClashWallScanScope scope, Func<long, Element?> readLocal)
     {
-        var entries = new List<(long WallId, string? Comment)>();
-        using var collector = new FilteredElementCollector(document);
-        foreach (Element element in collector.OfClass(typeof(Wall)).WhereElementIsNotElementType())
-        {
-            if (element is not Wall { WallType.Kind: WallKind.Basic } wall)
-            {
-                continue;
-            }
+        var entries = new List<(long ElementId, ClashHostKind Kind, string? Mark)>();
+        int wallCount = 0;
+        int floorCount = 0;
 
-            long rawId = ElementIdHelper.GetRaw(wall.Id);
-            string? comment = wall.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString();
-            entries.Add((rawId, comment));
+        foreach (long rawId in scope.LocalIds())
+        {
+            switch (readLocal(rawId))
+            {
+                case Wall { WallType.Kind: WallKind.Basic } wall:
+                    entries.Add((rawId, ClashHostKind.Wall, ReadMark(wall)));
+                    wallCount++;
+                    break;
+                case Floor floor:
+                    entries.Add((rawId, ClashHostKind.Floor, ReadMark(floor)));
+                    floorCount++;
+                    break;
+            }
         }
 
-        ClashWallScanSnapshot snapshot = ClashWallScanSnapshot.Build(document.Title, entries);
-        _logger.LogInformation("Basic wall scan in {Model}: walls={WallCount}, prefixes={PrefixCount}",
-            document.Title, entries.Count, snapshot.Prefixes.Length);
+        ClashWallScanSnapshot snapshot = ClashWallScanSnapshot.Build(document.Title, entries) with { SourceTests = scope.Tests };
+        _logger.LogInformation("Host scan in {Model}: walls={WallCount}, floors={FloorCount}, prefixes={PrefixCount}",
+            document.Title, wallCount, floorCount, snapshot.Prefixes.Length);
         return snapshot;
     }
+
+    private static string? ReadMark(Element instance) =>
+        instance.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
 
     public string GetName() => "RevitBIMFusion.ClashWorks.WallScan";
 
     public void Execute(UIApplication application)
     {
-        Document? document = Request;
+        var pending = Request;
         Request = null;
-        if (document is null)
+        if (pending is not { } request)
         {
             return;
         }
+        var (document, scope) = request;
         if (!document.IsValidObject)
         {
             onCompleted(null);
             return;
         }
 
+        ClashWallScanSnapshot? snapshot;
         try
         {
-            ClashWallScanSnapshot snapshot = ScanActiveModel(document);
-            onCompleted(snapshot);
+            snapshot = ScanActiveModel(document, scope, id => ReadLocal(document, id));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogWarning(ex, "Could not scan basic walls in {Model}", document.Title);
-            onCompleted(null);
+            _logger.LogWarning(ex, "Could not scan walls and floors in {Model}", document.Title);
+            snapshot = null;
         }
+        onCompleted(snapshot);
     }
 }

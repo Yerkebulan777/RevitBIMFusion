@@ -4,6 +4,13 @@ using System.Xml.Linq;
 
 namespace ClashWorksModule.Core;
 
+internal enum ClashHostKind
+{
+    None = 0,
+    Wall = 1,
+    Floor = 2,
+}
+
 internal enum ClashWallGroup
 {
     None = 0,
@@ -15,7 +22,7 @@ internal enum ClashWallGroup
 internal static class ClashWallPrefix
 {
     /// <summary>
-    /// Extracts leading letters from a wall instance comment, uppercases them, and maps the 12 Latin
+    /// Extracts leading letters from a wall or floor instance mark, uppercases them, and maps the 12 Latin
     /// homoglyphs to uppercase Cyrillic. Returns an empty string when the comment has no leading letters.
     /// </summary>
     public static string Extract(string? comment)
@@ -88,79 +95,139 @@ internal sealed class ClashWallGroupSettings
         "ClashWallGroups.xml");
 
     private const string RootName = "ClashWallGroupSettings";
+    private const string FloorsElementName = "Floors";
     private const string CutElementName = "Cut";
     private const string SkipElementName = "Skip";
     private const string PrefixElementName = "Prefix";
     private const string EmptyPrefixElementName = "EmptyPrefixGroup";
 
-    private readonly string[] _cutPrefixes;
-    private readonly string[] _skipPrefixes;
+    private sealed record Rules(string[] Cut, string[] Skip, ClashWallGroup Empty);
+    private readonly Rules _walls;
+    private readonly Rules _floors;
 
     public ClashWallGroupSettings(
         IEnumerable<string>? cutPrefixes = null,
         IEnumerable<string>? skipPrefixes = null,
-        ClashWallGroup emptyPrefixGroup = ClashWallGroup.Manual)
+        ClashWallGroup emptyPrefixGroup = ClashWallGroup.Manual,
+        IEnumerable<string>? floorCutPrefixes = null,
+        IEnumerable<string>? floorSkipPrefixes = null,
+        ClashWallGroup floorEmptyPrefixGroup = ClashWallGroup.Manual)
+        : this(CreateRules(cutPrefixes, skipPrefixes, emptyPrefixGroup),
+            CreateRules(floorCutPrefixes, floorSkipPrefixes, floorEmptyPrefixGroup),
+            ClashWallGroup.None, ClashWallGroup.None)
     {
-        string[] normalizedSkip = NormalizeList(skipPrefixes);
-        var skipSet = new HashSet<string>(normalizedSkip, StringComparer.Ordinal);
-        string[] normalizedCut = NormalizeList(cutPrefixes)
-            .Where(prefix => !skipSet.Contains(prefix))
-            .ToArray();
-
-        _cutPrefixes = normalizedCut;
-        _skipPrefixes = normalizedSkip;
-        EmptyPrefixGroup = ClampGroup(emptyPrefixGroup);
     }
 
-    public IReadOnlyList<string> CutPrefixes => _cutPrefixes;
-    public IReadOnlyList<string> SkipPrefixes => _skipPrefixes;
-    public ClashWallGroup EmptyPrefixGroup { get; }
-
-    public ClashWallGroup ClassifyPrefix(string? normalizedPrefix)
+    private ClashWallGroupSettings(Rules walls, Rules floors, ClashWallGroup allWalls, ClashWallGroup allFloors)
     {
-        if (normalizedPrefix is null)
+        _walls = walls;
+        _floors = floors;
+        AllWalls = allWalls;
+        AllFloors = allFloors;
+    }
+
+    private static Rules CreateRules(IEnumerable<string>? cut, IEnumerable<string>? skip, ClashWallGroup empty)
+    {
+        string[] skipped = NormalizeList(skip);
+        string[] included = NormalizeList(cut, skipped);
+        return new Rules(included, skipped, ClampGroup(empty));
+    }
+
+    // Round-trip legacy XML values for older add-in versions. Only prefix rules classify clashes.
+    private ClashWallGroup AllWalls { get; }
+    private ClashWallGroup AllFloors { get; }
+
+    public IReadOnlyList<string> CutPrefixes => _walls.Cut;
+    public IReadOnlyList<string> SkipPrefixes => _walls.Skip;
+    public ClashWallGroup EmptyPrefixGroup => _walls.Empty;
+    public IReadOnlyList<string> FloorCutPrefixes => _floors.Cut;
+    public IReadOnlyList<string> FloorSkipPrefixes => _floors.Skip;
+    public ClashWallGroup FloorEmptyPrefixGroup => _floors.Empty;
+
+    public (int Cut, int Skip, int Manual) CountGroups(
+        IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int> counts)
+    {
+        int cut = 0;
+        int skip = 0;
+        int manual = 0;
+        foreach (var pair in counts)
+        {
+            switch (ClassifyPrefix(pair.Key.Kind, pair.Key.Prefix))
+            {
+                case ClashWallGroup.Cut: cut += pair.Value; break;
+                case ClashWallGroup.Skip: skip += pair.Value; break;
+                case ClashWallGroup.Manual: manual += pair.Value; break;
+            }
+        }
+        return (cut, skip, manual);
+    }
+
+    public ClashWallGroup ClassifyPrefix(ClashHostKind kind, string? normalizedPrefix)
+    {
+        if (kind == ClashHostKind.None || normalizedPrefix is null)
         {
             return ClashWallGroup.None;
         }
+
+        Rules rules = kind == ClashHostKind.Floor ? _floors : _walls;
         if (normalizedPrefix.Length == 0)
         {
-            return EmptyPrefixGroup;
+            return rules.Empty;
         }
-        if (Array.BinarySearch(_skipPrefixes, normalizedPrefix, StringComparer.Ordinal) >= 0)
+        if (Array.BinarySearch(rules.Skip, normalizedPrefix, StringComparer.Ordinal) >= 0)
         {
             return ClashWallGroup.Skip;
         }
-        if (Array.BinarySearch(_cutPrefixes, normalizedPrefix, StringComparer.Ordinal) >= 0)
+        if (Array.BinarySearch(rules.Cut, normalizedPrefix, StringComparer.Ordinal) >= 0)
         {
             return ClashWallGroup.Cut;
         }
         return ClashWallGroup.Manual;
     }
 
-    public ClashWallGroupSettings WithPrefixGroup(string? rawPrefix, ClashWallGroup group)
+    public ClashWallGroupSettings WithPrefixGroup(ClashHostKind kind, string? rawPrefix, ClashWallGroup group)
     {
+        if (kind == ClashHostKind.None)
+        {
+            return this;
+        }
+
         string normalized = ClashWallPrefix.Extract(rawPrefix);
         ClashWallGroup clamped = ClampGroup(group);
-        if (normalized.Length == 0)
+        if (ClassifyPrefix(kind, normalized) == clamped)
         {
-            return new ClashWallGroupSettings(_cutPrefixes, _skipPrefixes, clamped);
+            return this;
         }
 
-        var cut = new HashSet<string>(_cutPrefixes, StringComparer.Ordinal);
-        var skip = new HashSet<string>(_skipPrefixes, StringComparer.Ordinal);
-        cut.Remove(normalized);
-        skip.Remove(normalized);
+        bool isFloor = kind == ClashHostKind.Floor;
+        Rules rules = isFloor ? _floors : _walls;
+        Rules updated = normalized.Length == 0
+            ? rules with { Empty = clamped }
+            : new Rules(UpdateList(rules.Cut, normalized, clamped == ClashWallGroup.Cut),
+                UpdateList(rules.Skip, normalized, clamped == ClashWallGroup.Skip), rules.Empty);
 
-        if (clamped == ClashWallGroup.Cut)
+        return new ClashWallGroupSettings(isFloor ? _walls : updated, isFloor ? updated : _floors, AllWalls, AllFloors);
+    }
+
+    private static string[] UpdateList(string[] prefixes, string prefix, bool include)
+    {
+        int index = Array.BinarySearch(prefixes, prefix, StringComparer.Ordinal);
+        if ((index >= 0) == include)
         {
-            cut.Add(normalized);
-        }
-        else if (clamped == ClashWallGroup.Skip)
-        {
-            skip.Add(normalized);
+            return prefixes;
         }
 
-        return new ClashWallGroupSettings(cut, skip, EmptyPrefixGroup);
+        // Keep ordinal order for ClassifyPrefix without sorting or normalizing unchanged entries.
+        int position = include ? ~index : index;
+        var result = new string[prefixes.Length + (include ? 1 : -1)];
+        Array.Copy(prefixes, result, position);
+        if (include)
+        {
+            result[position] = prefix;
+        }
+        int source = include ? position : position + 1;
+        Array.Copy(prefixes, source, result, include ? position + 1 : position, prefixes.Length - source);
+        return result;
     }
 
     public static ClashWallGroupSettings Load(string? path = null)
@@ -180,10 +247,9 @@ internal sealed class ClashWallGroupSettings
                 return new ClashWallGroupSettings();
             }
 
-            string[] cut = ReadPrefixes(root, CutElementName);
-            string[] skip = ReadPrefixes(root, SkipElementName);
-            ClashWallGroup emptyGroup = ReadGroup(root, EmptyPrefixElementName, ClashWallGroup.Manual);
-            return new ClashWallGroupSettings(cut, skip, emptyGroup);
+            return new ClashWallGroupSettings(ReadRules(root), ReadRules(root.Element(FloorsElementName)),
+                ReadGroup(root, nameof(AllWalls), ClashWallGroup.None),
+                ReadGroup(root, nameof(AllFloors), ClashWallGroup.None));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
         {
@@ -202,13 +268,10 @@ internal sealed class ClashWallGroupSettings
 
         var root = new XElement(
             RootName,
-            new XElement(
-                CutElementName,
-                _cutPrefixes.Select(prefix => new XElement(PrefixElementName, prefix))),
-            new XElement(
-                SkipElementName,
-                _skipPrefixes.Select(prefix => new XElement(PrefixElementName, prefix))),
-            new XElement(EmptyPrefixElementName, EmptyPrefixGroup.ToString()));
+            new XElement(nameof(AllWalls), AllWalls),
+            new XElement(nameof(AllFloors), AllFloors),
+            WriteRules(_walls),
+            new XElement(FloorsElementName, WriteRules(_floors)));
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
         // Write a temp file and swap it in: a crash mid-save must not leave a cut-off settings file.
@@ -224,10 +287,10 @@ internal sealed class ClashWallGroupSettings
         }
     }
 
-    private static string[] NormalizeList(IEnumerable<string>? prefixes) =>
+    private static string[] NormalizeList(IEnumerable<string>? prefixes, string[]? excluded = null) =>
         prefixes?.Select(ClashWallPrefix.Extract)
             .Where(prefix => prefix.Length > 0)
-            .Distinct(StringComparer.Ordinal)
+            .Except(excluded ?? [], StringComparer.Ordinal)
             .OrderBy(prefix => prefix, StringComparer.Ordinal)
             .ToArray() ?? [];
 
@@ -236,8 +299,26 @@ internal sealed class ClashWallGroupSettings
             ? group
             : ClashWallGroup.Manual;
 
-    private static string[] ReadPrefixes(XElement root, string sectionName) =>
-        root.Element(sectionName)?.Elements(PrefixElementName).Select(element => element.Value).ToArray() ?? [];
+    private static Rules ReadRules(XElement? section)
+    {
+        if (section is null)
+        {
+            return new Rules([], [], ClashWallGroup.Manual);
+        }
+
+        return CreateRules(ReadPrefixes(CutElementName), ReadPrefixes(SkipElementName),
+            ReadGroup(section, EmptyPrefixElementName, ClashWallGroup.Manual));
+
+        IEnumerable<string>? ReadPrefixes(string name) =>
+            section.Element(name)?.Elements(PrefixElementName).Select(element => element.Value);
+    }
+
+    private static XElement[] WriteRules(Rules rules) =>
+    [
+        new XElement(CutElementName, rules.Cut.Select(prefix => new XElement(PrefixElementName, prefix))),
+        new XElement(SkipElementName, rules.Skip.Select(prefix => new XElement(PrefixElementName, prefix))),
+        new XElement(EmptyPrefixElementName, rules.Empty.ToString()),
+    ];
 
     private static ClashWallGroup ReadGroup(XElement root, string elementName, ClashWallGroup fallback)
     {
@@ -248,38 +329,98 @@ internal sealed class ClashWallGroupSettings
     }
 }
 
-internal sealed record ClashWallPrefixStats(string Prefix, int WallCount, string[] SampleComments);
+internal sealed record ClashWallPrefixStats(
+    string Prefix,
+    string[] SampleComments,
+    ClashHostKind HostKind = ClashHostKind.Wall);
+
+internal sealed record ClashWallScanScope(
+    IReadOnlyList<ClashTest> Tests,
+    (string ModelName, string ModelPath, string? CentralPath) ProjectKey)
+{
+    public HashSet<long> LocalIds()
+    {
+        var ids = new HashSet<long>();
+        foreach (ClashIssue issue in Tests.SelectMany(test => test.Issues))
+        {
+            if (!issue.IsInner)
+            {
+                Add(issue.FirstElement);
+                Add(issue.SecondElement);
+            }
+        }
+        return ids;
+
+        void Add(ClashElement? element)
+        {
+            if (element?.MatchesProject(ProjectKey.ModelName, ProjectKey.ModelPath, ProjectKey.CentralPath) == true)
+            {
+                ids.Add(element.Id);
+            }
+        }
+    }
+}
 
 internal sealed record ClashWallScanSnapshot(
     string ModelName,
     ClashWallPrefixStats[] Prefixes,
-    IReadOnlyDictionary<long, string> WallPrefixById)
+    IReadOnlyDictionary<long, (ClashHostKind Kind, string Prefix)> HostById)
 {
+    public IReadOnlyList<ClashTest>? SourceTests { get; init; }
+    public bool IncludesListPlacement { get; init; }
+
     private const int MaxSampleCount = 3;
 
-    private sealed class PrefixBucket
+    private sealed class PrefixBucket(string prefix)
     {
-        public int Count;
-        public HashSet<string> Samples { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public string Prefix { get; } = prefix;
+        public List<string> Samples { get; } = new(MaxSampleCount);
+
+        public void AddSample(string mark, StringComparer order)
+        {
+            // Keep only the first three distinct marks in display order.
+            int index = Samples.Count;
+            while (index > 0 && order.Compare(mark, Samples[index - 1]) < 0)
+            {
+                index--;
+            }
+            if (index == MaxSampleCount || Samples.Contains(mark, StringComparer.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            if (Samples.Count == MaxSampleCount)
+            {
+                Samples.RemoveAt(MaxSampleCount - 1);
+            }
+            Samples.Insert(index, mark);
+        }
     }
 
-    public static ClashWallScanSnapshot Build(string modelName, IEnumerable<(long WallId, string? Comment)> walls)
+    public static ClashWallScanSnapshot Build(string modelName, IEnumerable<(long WallId, string? Comment)> walls) =>
+        Build(modelName, walls.Select(wall => (wall.WallId, ClashHostKind.Wall, wall.Comment)));
+
+    public static ClashWallScanSnapshot Build(string modelName, IEnumerable<(long ElementId, ClashHostKind Kind, string? Comment)> elements)
     {
-        int capacity = walls is ICollection<(long WallId, string? Comment)> collection ? collection.Count : 0;
-        var prefixById = new Dictionary<long, string>(capacity);
-        var buckets = new Dictionary<string, PrefixBucket>(StringComparer.Ordinal);
+        int capacity = elements is ICollection<(long ElementId, ClashHostKind Kind, string? Comment)> collection ? collection.Count : 0;
+        var hostById = new Dictionary<long, (ClashHostKind Kind, string Prefix)>(capacity);
+        var buckets = new Dictionary<(ClashHostKind Kind, string Prefix), PrefixBucket>();
+        StringComparer sampleOrder = StringComparer.CurrentCultureIgnoreCase;
 
-        foreach ((long wallId, string? comment) in walls)
+        foreach ((long elementId, ClashHostKind kind, string? comment) in elements)
         {
-            string prefix = ClashWallPrefix.Extract(comment);
-            prefixById[wallId] = prefix;
-
-            if (!buckets.TryGetValue(prefix, out PrefixBucket? bucket))
+            if (kind == ClashHostKind.None)
             {
-                bucket = new PrefixBucket();
-                buckets[prefix] = bucket;
+                continue;
             }
-            bucket.Count++;
+
+            string prefix = ClashWallPrefix.Extract(comment);
+            var key = (kind, prefix);
+            if (!buckets.TryGetValue(key, out PrefixBucket? bucket))
+            {
+                bucket = new PrefixBucket(prefix);
+                buckets[key] = bucket;
+            }
+            hostById[elementId] = (kind, bucket.Prefix);
 
             if (!string.IsNullOrEmpty(comment))
             {
@@ -289,42 +430,37 @@ internal sealed record ClashWallScanSnapshot(
                     : text;
                 if (trimmed.Length > 0)
                 {
-                    bucket.Samples.Add(trimmed);
+                    bucket.AddSample(trimmed, sampleOrder);
                 }
             }
         }
 
         ClashWallPrefixStats[] prefixes = buckets
-            .OrderBy(pair => pair.Key.Length == 0 ? 1 : 0)
-            .ThenBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair =>
-            {
-                string[] topSamples = pair.Value.Samples
-                    .OrderBy(value => value, StringComparer.CurrentCultureIgnoreCase)
-                    .Take(MaxSampleCount)
-                    .ToArray();
-                return new ClashWallPrefixStats(pair.Key, pair.Value.Count, topSamples);
-            })
+            .OrderBy(pair => pair.Key.Kind)
+            .ThenBy(pair => pair.Key.Prefix.Length == 0 ? 1 : 0)
+            .ThenBy(pair => pair.Key.Prefix, StringComparer.Ordinal)
+            .Select(pair => new ClashWallPrefixStats(
+                pair.Key.Prefix, pair.Value.Samples.ToArray(), pair.Key.Kind))
             .ToArray();
 
-        return new ClashWallScanSnapshot(modelName, prefixes, prefixById);
+        return new ClashWallScanSnapshot(modelName, prefixes, hostById);
     }
 
-    public static string? FindWallPrefix(
+    public static (ClashHostKind Kind, string Prefix)? FindHost(
         ClashIssue issue,
         (string ModelName, string ModelPath, string? CentralPath) projectKey,
-        IReadOnlyDictionary<long, string> wallPrefixById)
+        IReadOnlyDictionary<long, (ClashHostKind Kind, string Prefix)> hostById)
     {
         return Lookup(issue.FirstElement) ?? Lookup(issue.SecondElement);
 
-        string? Lookup(ClashElement? element)
+        (ClashHostKind Kind, string Prefix)? Lookup(ClashElement? element)
         {
             if (element is null || !element.MatchesProject(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath))
             {
                 return null;
             }
 
-            return wallPrefixById.TryGetValue(element.Id, out string? prefix) ? prefix : null;
+            return hostById.TryGetValue(element.Id, out (ClashHostKind Kind, string Prefix) entry) ? entry : null;
         }
     }
 }

@@ -18,7 +18,8 @@ public sealed class ClashAutoFixTests
         ClashWallGroup wallGroup = ClashWallGroup.Cut,
         ClashStatus status = ClashStatus.New,
         bool isLinkMissing = false,
-        int listOrder = 0)
+        int listOrder = 0,
+        ClashHostKind? hostKind = null)
     {
         var issue = new ClashIssue(
             name,
@@ -29,6 +30,7 @@ public sealed class ClashAutoFixTests
             new ClashElement(linkId, "OV", @"C:\OV.rvt"),
             null)
         {
+            HostKind = hostKind ?? (wallGroup == ClashWallGroup.None ? ClashHostKind.None : ClashHostKind.Wall),
             WallGroup = wallGroup,
             IsLinkMissing = isLinkMissing,
             ListOrder = listOrder,
@@ -103,7 +105,8 @@ public sealed class ClashAutoFixTests
             NullLogger.Instance,
             wallGroupSettings ?? new ClashWallGroupSettings());
         await vm.ReadReportsAsync([reportPath]);
-        host.RaiseListPlacementCompleted([]);
+        host.RaiseListPlacementCompleted(Assert.Single(host.GroupedTests));
+        Assert.True(vm.HasListPlacement);
         if (wallGroupsByLocalId is not null)
         {
             foreach (ClashIssue issue in vm.ProjectIssues)
@@ -158,9 +161,64 @@ public sealed class ClashAutoFixTests
         string message = plan.FormatConfirmationMessage();
         Assert.Contains("Вырезание отверстий", message);
         Assert.Contains("Будет обработано коллизий (стены «Вырезать»): 4", message);
-        Assert.Contains("Стены «Пропустить»: 1", message);
-        Assert.Contains("Стены «Вручную»: 1", message);
+        Assert.Contains("Конструкции «Пропустить»: 1", message);
+        Assert.Contains("Конструкции «Вручную»: 1", message);
         Assert.Contains("«Исправлено»", message);
+    }
+
+    [Fact]
+    public void BuildPlanIncludesCutFloorsOrdersWallsThenFloorsAndFormatsConfirmation()
+    {
+        ClashIssue floorCut2 = MakeIssue("F2", localId: 300, wallGroup: ClashWallGroup.Cut, hostKind: ClashHostKind.Floor);
+        ClashIssue floorCut1 = MakeIssue("F1", localId: 150, wallGroup: ClashWallGroup.Cut, hostKind: ClashHostKind.Floor);
+        ClashIssue floorSkip = MakeIssue("FSkip", localId: 160, wallGroup: ClashWallGroup.Skip, hostKind: ClashHostKind.Floor);
+        ClashIssue floorManual = MakeIssue("FManual", localId: 170, wallGroup: ClashWallGroup.Manual, hostKind: ClashHostKind.Floor);
+        ClashIssue wallCut = MakeIssue("W1", localId: 500, wallGroup: ClashWallGroup.Cut, hostKind: ClashHostKind.Wall);
+
+        ClashAutoFixPlan mixed = ClashAutoFix.BuildPlan(
+            [floorCut2, floorCut1, floorSkip, floorManual, wallCut],
+            ProjectKey,
+            new ClashOpeningSettings(LocalHostMode: ClashOpeningMode.Opening, AutoFixMarkResolved: true));
+
+        Assert.Equal(["W1", "F1", "F2"], mixed.Candidates.Select(item => item.Name).ToArray());
+        Assert.Equal(1, mixed.WallCandidateCount);
+        Assert.Equal(2, mixed.FloorCandidateCount);
+        Assert.Equal(1, mixed.SkippedWallSkipCount);
+        Assert.Equal(1, mixed.SkippedWallManualCount);
+        Assert.Contains("Будет обработано коллизий («Вырезать»): 3 (стен: 1, перекрытий: 2)", mixed.FormatConfirmationMessage());
+
+        ClashAutoFixPlan floorsOnly = ClashAutoFix.BuildPlan(
+            [floorCut2, floorCut1],
+            ProjectKey,
+            new ClashOpeningSettings(LocalHostMode: ClashOpeningMode.Opening, AutoFixMarkResolved: true));
+        Assert.Contains("Будет обработано коллизий (перекрытия «Вырезать»): 2", floorsOnly.FormatConfirmationMessage());
+    }
+
+    [Fact]
+    public async Task AutoFixRunsOnCutFloorsAndBatchSavesResolvedStatus()
+    {
+        using var temp = new TempDirectory();
+        string path = WriteReport(temp.Create(), "floors.html", ("F1", ClashStatus.New, 20, 201));
+        var (vm, host) = await CreateLoadedVmAsync(path, new ClashOpeningSettings(AutoFixMarkResolved: true));
+        ClashIssue f1 = vm.ProjectIssues.Single();
+        f1.HostKind = ClashHostKind.Floor;
+        f1.WallGroup = ClashWallGroup.Cut;
+
+        host.RaisedRequests.Clear();
+        vm.AutoFixCommand.Execute(null);
+
+        Assert.True(vm.IsAutoFixRunning);
+        var step = Assert.IsType<ClashPaneAutoFixStep>(Assert.Single(host.RaisedRequests).Request);
+        Assert.Equal("F1", step.Issue.Name);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
+        {
+            AutoFixStep = new ClashAutoFixStepResult(step.Issue, ClashAutoFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 2001),
+        });
+        await vm.PendingResolution;
+
+        Assert.False(vm.IsAutoFixRunning);
+        Assert.True(f1.MarkedResolved);
+        Assert.Equal(ClashStatus.Resolved, ClashReportReader.Read(path)[0].Issues.Single().ReportStatus);
     }
 
     [Fact]
@@ -432,6 +490,68 @@ public sealed class ClashAutoFixTests
     }
 
     [Fact]
+    public async Task RunningBatchCannotChangeRulesOrRescanFromOpenGroupsWindow()
+    {
+        using var temp = new TempDirectory();
+        string path = WriteReport(temp.Create(), "report.html", ("C1", ClashStatus.New, 10, 101));
+        var (vm, host) = await CreateLoadedVmAsync(path,
+            wallGroupsByLocalId: new Dictionary<long, ClashWallGroup> { [10] = ClashWallGroup.Cut });
+        vm.AutoFixCommand.Execute(null);
+        Assert.True(vm.IsAutoFixRunning);
+        vm.ApplyWallGroupSettings(new ClashWallGroupSettings(skipPrefixes: ["ПМ"]));
+        vm.RequestWallScan();
+        Assert.Empty(host.SavedWallGroups);
+        Assert.Equal(0, host.WallScanRequests);
+        Assert.Equal(ClashWallGroup.Cut, vm.ProjectIssues[0].WallGroup);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AutoFixWaitsForCurrentHostClassification(bool grouping)
+    {
+        using var temp = new TempDirectory();
+        string path = WriteReport(temp.Create(), "report.html", ("C1", ClashStatus.New, 10, 101));
+        var (vm, host) = await CreateLoadedVmAsync(path,
+            wallGroupsByLocalId: new Dictionary<long, ClashWallGroup> { [10] = ClashWallGroup.Cut });
+        host.IsGroupingPending = grouping;
+        host.IsWallScanPending = !grouping;
+        vm.AutoFixCommand.Execute(null);
+        Assert.Null(host.LastConfirmedAutoFixPlan);
+        Assert.False(vm.IsAutoFixRunning);
+    }
+
+    [Fact]
+    public async Task ChangedMarkDuringConfirmationInvalidatesAutoFixPlan()
+    {
+        using var temp = new TempDirectory();
+        string path = WriteReport(temp.Create(), "report.html", ("C1", ClashStatus.New, 10, 101));
+        var host = new FakeHost
+        {
+            HasActiveDocument = true,
+            IsImportDocumentValid = true,
+            IsReportDocumentActive = true,
+            IsReportDocumentValid = true,
+            IsReportDocumentEditable = true,
+        };
+        void Scan(string mark) => host.RaiseWallScanCompleted(
+            ClashWallScanSnapshot.Build("Model", [(10, mark)]) with { SourceTests = Assert.Single(host.GroupedTests) });
+
+        var confirmingHost = new CallbackConfirmHost(host, () => Scan("Б-1"));
+        var vm = new ClashReviewViewModel(confirmingHost, new ClashOpeningSettings(), NullLogger.Instance,
+            new ClashWallGroupSettings(["А"], ["Б"]));
+        await vm.ReadReportsAsync([path]);
+        Scan("А-1");
+        Assert.Equal(ClashWallGroup.Cut, Assert.Single(vm.ProjectIssues).WallGroup);
+        host.RaisedRequests.Clear();
+        vm.AutoFixCommand.Execute(null);
+        Assert.Equal(ClashWallGroup.Skip, vm.ProjectIssues[0].WallGroup);
+        Assert.False(vm.IsAutoFixRunning);
+        Assert.DoesNotContain(host.RaisedRequests, request => request.Request is ClashPaneAutoFixStep);
+        Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
+    }
+
+    [Fact]
     public async Task ConfirmationModalInvalidatingStateAbortsStart()
     {
         using var temp = new TempDirectory();
@@ -508,7 +628,6 @@ public sealed class ClashAutoFixTests
     private sealed class CallbackConfirmHost(FakeHost inner, Action onConfirm) : IClashReviewHost
     {
         public event Action<ClashPaneUpdate>? FocusUpdated { add => inner.FocusUpdated += value; remove => inner.FocusUpdated -= value; }
-        public event Action<IReadOnlyList<ClashTest>>? ListPlacementCompleted { add => inner.ListPlacementCompleted += value; remove => inner.ListPlacementCompleted -= value; }
         public event Action<ClashWallScanSnapshot?>? WallScanCompleted { add => inner.WallScanCompleted += value; remove => inner.WallScanCompleted -= value; }
         public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested { add => inner.LinkSearchRequested += value; remove => inner.LinkSearchRequested -= value; }
         public event Action? ActiveDocumentChanged { add => inner.ActiveDocumentChanged += value; remove => inner.ActiveDocumentChanged -= value; }
@@ -533,7 +652,7 @@ public sealed class ClashAutoFixTests
         public void OpenLog(ClashDocumentRole role) => inner.OpenLog(role);
         public bool TryRaise(ClashPaneRequest request, bool allowSupersedePreview) => inner.TryRaise(request, allowSupersedePreview);
         public bool TryRaiseGrouping(IReadOnlyList<ClashTest> tests, (string ModelName, string ModelPath, string? CentralPath) projectKey) => inner.TryRaiseGrouping(tests, projectKey);
-        public bool TryRaiseWallScan() => inner.TryRaiseWallScan();
+        public bool TryRaiseWallScan(ClashWallScanScope scope) => inner.TryRaiseWallScan(scope);
         public bool TryResolve(ClashIssue issue, Func<bool> save) => inner.TryResolve(issue, save);
         public void ForgetUnresolvedLinks() => inner.ForgetUnresolvedLinks();
         public bool ConfirmAutoFix(ClashAutoFixPlan plan) { onConfirm(); return true; }

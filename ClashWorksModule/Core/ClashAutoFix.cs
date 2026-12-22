@@ -14,6 +14,8 @@ internal enum ClashAutoFixOutcome
 
 internal sealed record ClashAutoFixPlan(
     IReadOnlyList<ClashIssue> Candidates,
+    int WallCandidateCount,
+    int FloorCandidateCount,
     int SkippedWallSkipCount,
     int SkippedWallManualCount,
     int SkippedNonWallCount,
@@ -31,10 +33,15 @@ internal sealed record ClashAutoFixPlan(
             ? "Создание заданий"
             : "Вырезание отверстий";
         text.AppendLine($"Режим: {modeLabel}");
-        text.AppendLine($"Будет обработано коллизий (стены «Вырезать»): {Candidates.Count}");
+        string candidatesLine = WallCandidateCount > 0 && FloorCandidateCount > 0
+            ? $"Будет обработано коллизий («Вырезать»): {Candidates.Count} (стен: {WallCandidateCount}, перекрытий: {FloorCandidateCount})"
+            : FloorCandidateCount > 0
+                ? $"Будет обработано коллизий (перекрытия «Вырезать»): {Candidates.Count}"
+                : $"Будет обработано коллизий (стены «Вырезать»): {Candidates.Count}";
+        text.AppendLine(candidatesLine);
 
-        AppendSkip(text, "Стены «Пропустить»", SkippedWallSkipCount);
-        AppendSkip(text, "Стены «Вручную»", SkippedWallManualCount);
+        AppendSkip(text, "Конструкции «Пропустить»", SkippedWallSkipCount);
+        AppendSkip(text, "Конструкции «Вручную»", SkippedWallManualCount);
         AppendSkip(text, "Прочие конструкции", SkippedNonWallCount);
         AppendSkip(text, "Активные / проверенные / утверждённые", SkippedBlockedStatusCount);
         AppendSkip(text, "Без связи", SkippedMissingLinkCount);
@@ -216,13 +223,19 @@ internal static class ClashAutoFix
             candidates.Add(issue);
         }
 
+        int floorCandidates = candidates.Count(issue => issue.HostKind == ClashHostKind.Floor);
+        int wallCandidates = candidates.Count - floorCandidates;
+
         ClashIssue[] ordered = candidates
-            .OrderBy(issue => LocalElementId(issue, projectKey))
+            .OrderBy(issue => issue.HostKind)
+            .ThenBy(issue => LocalElementId(issue, projectKey))
             .ThenBy(issue => issue.ListOrder)
             .ToArray();
 
         return new ClashAutoFixPlan(
             ordered,
+            wallCandidates,
+            floorCandidates,
             skippedWallSkip,
             skippedWallManual,
             skippedNonWall,

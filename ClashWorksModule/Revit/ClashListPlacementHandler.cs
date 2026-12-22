@@ -8,9 +8,7 @@ using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
 
-internal sealed class ClashListPlacementHandler(
-    Action<IReadOnlyList<ClashTest>> onCompleted,
-    Action<ClashWallScanSnapshot>? onWallScanned = null) : IExternalEventHandler
+internal sealed class ClashListPlacementHandler(Action<ClashWallScanSnapshot> onCompleted) : IExternalEventHandler
 {
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashListPlacementHandler>();
 
@@ -35,15 +33,25 @@ internal sealed class ClashListPlacementHandler(
             var (modelName, modelPath, centralPath) = projectKey;
             bool? bySystem = ClashListPlacement.GroupBySystem(modelName);
             var placements = new Dictionary<long, ClashListPlacement?>();
-            wallScan = ClashWallScanHandler.ScanActiveModel(document);
+            // Reuse local elements only within this read-only ExternalEvent.
+            var elements = new Dictionary<long, Element?>();
+            MergeLayers(document, tests, projectKey, ReadLocal);
+            wallScan = ClashWallScanHandler.ScanActiveModel(document, new ClashWallScanScope(tests, projectKey), ReadLocal);
 
             foreach (ClashIssue issue in tests.SelectMany(test => test.Issues))
             {
                 issue.ListPlacement = FindLocalPlacement(issue.FirstElement) ?? FindLocalPlacement(issue.SecondElement) ?? ClashListPlacement.Missing;
-                issue.WallCommentPrefix = ClashWallScanSnapshot.FindWallPrefix(issue, projectKey, wallScan.WallPrefixById);
             }
 
-            MergeLayers(document, tests, projectKey);
+            Element? ReadLocal(long rawId)
+            {
+                if (!elements.TryGetValue(rawId, out Element? element))
+                {
+                    element = ClashWallScanHandler.ReadLocal(document, rawId);
+                    elements.Add(rawId, element);
+                }
+                return element;
+            }
 
             ClashListPlacement? FindLocalPlacement(ClashElement? item)
             {
@@ -53,7 +61,7 @@ internal sealed class ClashListPlacementHandler(
                 }
                 if (!placements.TryGetValue(item.Id, out ClashListPlacement? placement))
                 {
-                    placement = ReadPlacement(document, item.Id, bySystem);
+                    placement = ReadPlacement(document, ReadLocal(item.Id), item.Id, bySystem);
                     placements.Add(item.Id, placement);
                 }
                 return placement;
@@ -65,15 +73,14 @@ internal sealed class ClashListPlacementHandler(
             return;
         }
 
-        onWallScanned?.Invoke(wallScan);
-        onCompleted(tests);
+        onCompleted(wallScan with { IncludesListPlacement = true });
     }
 
     private readonly record struct LinkedModel(Document Document, string Name, string Path, string? Central, string? TypeName);
 
     // Insulation lives in the model of its service, usually a link: only loaded models can tell which rows belong together.
     private static void MergeLayers(Document document, IReadOnlyList<ClashTest> tests,
-        (string ModelName, string ModelPath, string? CentralPath) project)
+        (string ModelName, string ModelPath, string? CentralPath) project, Func<long, Element?> readLocal)
     {
         var linkedModels = new List<LinkedModel>();
         var indexByDocument = new Dictionary<Document, int>();
@@ -107,14 +114,9 @@ internal sealed class ClashListPlacementHandler(
 
         (long HostId, ClashLayer Layer)? ReadLayer(ClashElement item)
         {
-            if (!ElementIdHelper.TryCreate(item.Id, out ElementId id))
-            {
-                return null;
-            }
-
             Element? element = item.MatchesProject(project.ModelName, project.ModelPath, project.CentralPath)
-                ? id.ToElementOrDefault(document)
-                : FindInLinkedModels(id, item, linkedModels);
+                ? readLocal(item.Id)
+                : ElementIdHelper.TryCreate(item.Id, out ElementId id) ? FindInLinkedModels(id, item, linkedModels) : null;
 
             return element is InsulationLiningBase layer
                 ? (ElementIdHelper.GetRaw(layer.HostElementId), layer is DuctLining ? ClashLayer.Lining : ClashLayer.Insulation)
@@ -156,10 +158,9 @@ internal sealed class ClashListPlacementHandler(
         return null;
     }
 
-    private static ClashListPlacement? ReadPlacement(Document document, long rawId, bool? bySystem)
+    private static ClashListPlacement? ReadPlacement(Document document, Element? candidate, long rawId, bool? bySystem)
     {
-        if (!ElementIdHelper.TryCreate(rawId, out ElementId id) || document.GetElement(id) is not { } candidate
-            || candidate is RevitLinkInstance or ElementType)
+        if (candidate is null or RevitLinkInstance or ElementType)
         {
             return null;
         }

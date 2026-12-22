@@ -114,8 +114,14 @@ public sealed partial class ClashReviewWindow : Window
             onRefreshFromModel: () => _viewModel.RequestWallScan(),
             onSave: settings =>
             {
-                _viewModel.ApplyWallGroupSettings(settings);
-                window?.Close();
+                if (_viewModel.ApplyWallGroupSettings(settings))
+                {
+                    window?.Close();
+                }
+                else if (window?.DataContext is ClashWallGroupsViewModel groups)
+                {
+                    groups.ShowSaveError(_viewModel.StatusText);
+                }
             },
             onCancel: () => window?.Close());
 
@@ -125,7 +131,7 @@ public sealed partial class ClashReviewWindow : Window
         window.Show();
     }
 
-    private void OnWallScanUpdated(ClashWallScanSnapshot? snapshot, IReadOnlyDictionary<string, int>? clashCounts, bool isScanning) =>
+    private void OnWallScanUpdated(ClashWallScanSnapshot? snapshot, IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int>? clashCounts, bool isScanning) =>
         (_wallGroupsWindow?.DataContext as ClashWallGroupsViewModel)?.UpdateFromScan(snapshot, clashCounts, isScanning);
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
@@ -153,6 +159,10 @@ public sealed partial class ClashReviewWindow : Window
 
     private void OnIssueSelectionChanged(object sender, SelectionChangedEventArgs args) =>
         _viewModel.SetSelection(Issues.SelectedItems.OfType<ClashIssue>().ToArray(), Issues.SelectedItem as ClashIssue);
+
+    private void OnAutoFixOpened(object sender, RoutedEventArgs args) => _viewModel.IsSettingsOpen = false;
+
+    private void OnSettingsOpened(object sender, RoutedEventArgs args) => AutoFixPanelToggle.IsChecked = false;
 
     private void OnSettingsLostFocus(object sender, RoutedEventArgs args) => _viewModel.CommitSettingsCommand.Execute(null);
 

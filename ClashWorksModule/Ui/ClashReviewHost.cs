@@ -41,15 +41,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         _activeDocument = application.ActiveUIDocument?.Document is { IsValidObject: true, IsFamilyDocument: false } active ? active : null;
         _focusHandler = new ClashFocusHandler(OnFocusUpdate, OnLinkSearchRequested);
         _focusEvent = ExternalEvent.Create(_focusHandler);
-        _listPlacementHandler = new ClashListPlacementHandler(
-            tests =>
-            {
-                if (!_closed)
-                {
-                    ListPlacementCompleted?.Invoke(tests);
-                }
-            },
-            OnWallScanCompleted);
+        _listPlacementHandler = new ClashListPlacementHandler(OnWallScanCompleted);
         _listPlacementEvent = ExternalEvent.Create(_listPlacementHandler);
         _wallScanHandler = new ClashWallScanHandler(OnWallScanCompleted);
         _wallScanEvent = ExternalEvent.Create(_wallScanHandler);
@@ -68,7 +60,6 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     }
 
     public event Action<ClashPaneUpdate>? FocusUpdated;
-    public event Action<IReadOnlyList<ClashTest>>? ListPlacementCompleted;
     public event Action<ClashWallScanSnapshot?>? WallScanCompleted;
     public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested;
     public event Action? ActiveDocumentChanged;
@@ -178,14 +169,14 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         return false;
     }
 
-    public bool TryRaiseWallScan()
+    public bool TryRaiseWallScan(ClashWallScanScope scope)
     {
-        if (_activeDocument is not { IsValidObject: true } document)
+        if (!IsReportDocumentActive || _reportDocument is not { IsValidObject: true } document)
         {
             return false;
         }
 
-        _wallScanHandler.Request = document;
+        _wallScanHandler.Request = (document, scope);
         ExternalEventRequest status = _wallScanEvent.Raise();
         if (status is ExternalEventRequest.Accepted or ExternalEventRequest.Pending)
         {
@@ -224,17 +215,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         }
     }
 
-    public void SaveWallGroupSettings(ClashWallGroupSettings settings)
-    {
-        try
-        {
-            settings.Save();
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
-        {
-            _logger.LogWarning(ex, "Could not save ClashWallGroups settings");
-        }
-    }
+    public void SaveWallGroupSettings(ClashWallGroupSettings settings) => settings.Save();
 
     public void Post(Action action) => _ = _dispatcher.BeginInvoke(action);
 

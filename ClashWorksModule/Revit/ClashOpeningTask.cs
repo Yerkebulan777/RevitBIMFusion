@@ -277,9 +277,9 @@ internal static class ClashOpeningTask
         }
 
         ClashOpeningElement host = first.Element is Wall or Floor ? first : second;
-        if (host.Link is not null || host.Element is not Wall { WallType.Kind: WallKind.Basic })
+        if (host.Link is not null || host.Element is not (Wall { WallType.Kind: WallKind.Basic } or Floor))
         {
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Конструкция не является базовой стеной текущей модели.");
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Конструкция не является базовой стеной или перекрытием текущей модели.");
         }
 
         OpeningPlan plan;
