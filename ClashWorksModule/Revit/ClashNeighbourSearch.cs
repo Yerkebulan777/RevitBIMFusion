@@ -197,7 +197,7 @@ internal static class ClashNeighbourSearch
         {
             for (int i = first; i < linked.Count; i++)
             {
-                if (Penetrates(solid, linked[i]))
+                if (!Apart(solid, linked[i], 0) && Penetrates(solid, linked[i]))
                 {
                     return true;
                 }
@@ -280,12 +280,21 @@ internal static class ClashNeighbourSearch
         }
     }
 
+    // Solids whose boxes are farther apart than the tolerance can neither overlap nor touch: skip the costly exact tests.
+    private static bool Apart(Solid first, Solid second, double tolerance) =>
+        ClashGeometryBounds.FromSolid(first) is { } a && ClashGeometryBounds.FromSolid(second) is { } b
+        && !a.Intersects(b, tolerance);
+
     private static bool Touches(List<Solid> candidate, List<Solid> local, double tolerance)
     {
         foreach (Solid current in local)
         {
             foreach (Solid solid in candidate)
             {
+                if (Apart(solid, current, tolerance))
+                {
+                    continue;
+                }
                 if (Penetrates(solid, current) || EdgesNearFaces(solid, current, tolerance) || EdgesNearFaces(current, solid, tolerance))
                 {
                     return true;
