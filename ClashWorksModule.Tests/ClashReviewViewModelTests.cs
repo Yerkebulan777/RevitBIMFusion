@@ -823,6 +823,38 @@ public sealed class ClashReviewViewModelTests
         }
     }
 
+    [Fact]
+    public async Task StatusFilterRefreshesTheListAfterResolvingAClash()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WriteReport(temp.Create(), "report.html", ("First clash", ""), ("Second clash", ""));
+        var (vm, host) = await ImportReportsAsync(report);
+        host.IsReportDocumentActive = true;
+        host.CanResolveResult = true;
+        ClashIssue resolved = vm.ProjectIssues[0];
+        ClashIssue active = vm.ProjectIssues[1];
+        ClashIssue[] visible = vm.ProjectIssues.Where(vm.IsListed).ToArray();
+        vm.IssuesRefreshRequested += () => visible = vm.ProjectIssues.Where(vm.IsListed).ToArray();
+
+        Assert.Equal(2, visible.Length);
+        Assert.False(vm.ShowResolved);
+        vm.SetSelection([resolved], resolved);
+        vm.ResolveCommand.Execute(null);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false, resolved));
+        await vm.PendingResolution;
+
+        Assert.Same(active, Assert.Single(visible));
+        Assert.Equal("Нерешённых: 1 из 2 · в списке: 1", vm.IssueCountText);
+
+        vm.ShowResolved = true;
+        Assert.Equal(2, visible.Length);
+        vm.ShowActive = false;
+        Assert.Same(resolved, Assert.Single(visible));
+        vm.ShowResolved = false;
+        Assert.Empty(visible);
+        Assert.Equal("Нерешённых: 1 из 2 · в списке: 0", vm.IssueCountText);
+    }
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 0)]
