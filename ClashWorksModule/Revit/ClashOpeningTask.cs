@@ -20,7 +20,8 @@ internal sealed record ClashOpeningPreview(
     string[] AvailableSymbols,
     OverlaySegment[] PreviewSegments,
     ClashMessageSeverity Severity = ClashMessageSeverity.Info,
-    bool ResolveOnly = false);
+    bool ResolveOnly = false,
+    bool IsHostPair = false);
 
 internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null);
 
@@ -159,12 +160,16 @@ internal static class ClashOpeningTask
     private static readonly string[] _bundledHeight = ["Высота проема"];
     private static readonly string[] _bundledThickness = ["Толщина"];
 
-    public static bool IsOpeningPair(Element first, Element second) =>
+    private static bool IsOpeningPair(Element first, Element second) =>
         (first is Wall or Floor && ClashOpeningGeometry.TryGetServiceKind(second, out _))
         || (second is Wall or Floor && ClashOpeningGeometry.TryGetServiceKind(first, out _));
 
     public static ClashOpeningPreview? TryBuildPreview(OpeningPreviewRequest request)
     {
+        if (IsWallFixPair(request.First, request.Second))
+        {
+            return WallFixPreview(request.Issue, "Стена с конструкцией · геометрия объединится или стена будет подрезана");
+        }
         if (!IsOpeningPair(request.First.Element, request.Second.Element))
         {
             return null;
@@ -209,6 +214,11 @@ internal static class ClashOpeningTask
     public static ClashOpeningExecutionResult Execute(UIDocument uiDocument, OpeningPlanRequest request, ClashIssue? singleIssue, bool resolveOnly)
     {
         Document document = uiDocument.Document;
+        if (singleIssue is not null && request.Pairs.Count == 1 && IsWallFixPair(request.Pairs[0].First, request.Pairs[0].Second))
+        {
+            return ExecuteWallFix(uiDocument, request, singleIssue);
+        }
+
         using OpeningPlan plan = BuildPlan(request);
 
         // A link is read-only: its tasks are reported or refused, never replaced by ours.
@@ -270,6 +280,35 @@ internal static class ClashOpeningTask
     private static bool IsLocalBasicWall(ClashOpeningElement item) =>
         item is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } };
 
+    // Two constructions, one of them a wall that can be joined or trimmed.
+    private static bool IsWallFixPair(ClashOpeningElement first, ClashOpeningElement second) =>
+        first.Element is Wall or Floor && second.Element is Wall or Floor
+        && (IsLocalBasicWall(first) || IsLocalBasicWall(second));
+
+    private static ClashOpeningPreview WallFixPreview(
+        ClashIssue issue, string summary, bool canExecute = true, ClashMessageSeverity severity = ClashMessageSeverity.Info) =>
+        new(issue, IsWall: true, summary, "Исправить стену", canExecute, [], [], severity, IsHostPair: true);
+
+    private static ClashOpeningExecutionResult ExecuteWallFix(UIDocument uiDocument, OpeningPlanRequest request, ClashIssue issue)
+    {
+        // The user picked this clash, so the auto-fix groups do not apply, as with a single opening.
+        ClashAutoFixExecutionResult result = ClashWallJoinTask.Execute(
+            uiDocument.Document, request.Pairs[0].First, request.Pairs[0].Second, groups: null, request.Settings.Sanitize(), request.Clash);
+        bool succeeded = result.Outcome is not (ClashAutoFixOutcome.Skipped or ClashAutoFixOutcome.Failed);
+        _logger.Log(succeeded ? LogLevel.Information : LogLevel.Warning,
+            "Clash {Clash}: single wall fix outcome={Outcome}, message={Message}", request.Clash, result.Outcome, result.Message);
+        if (result.ElementId is { } id)
+        {
+            uiDocument.Selection.SetElementIds([id]);
+        }
+        uiDocument.RefreshActiveView();
+
+        ClashMessageSeverity severity = succeeded ? ClashMessageSeverity.Info
+            : result.Outcome == ClashAutoFixOutcome.Failed ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning;
+        return new ClashOpeningExecutionResult(succeeded, result.Message,
+            WallFixPreview(issue, result.Message, canExecute: !succeeded, severity), ElementId: result.ElementId);
+    }
+
     public static ClashAutoFixExecutionResult ExecuteAutoFix(
         Document document,
         OpeningPlanRequest request,
@@ -281,8 +320,7 @@ internal static class ClashOpeningTask
         }
 
         (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
-        if (first.Element is Wall or Floor && second.Element is Wall or Floor
-            && (IsLocalBasicWall(first) || IsLocalBasicWall(second)))
+        if (IsWallFixPair(first, second))
         {
             return ClashWallJoinTask.Execute(document, first, second, wallGroupSettings, request.Settings.Sanitize(), request.Clash);
         }

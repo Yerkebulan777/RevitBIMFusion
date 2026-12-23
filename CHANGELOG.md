@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **ClashWorks** fixes a single clash of a basic wall with a wall or floor from **Исправить → Исправить стену**: the same join and trim as in auto-fix, regardless of the group. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** auto-fix resolves a clash of two basic walls of the active model by joining their geometry; no opening is made. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** wall and floor group «Вырезать» is renamed to «Авто»; saved rules are kept. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** rechecks the size of existing openings and tasks: it finds every pipe, duct and tray running through one, in the model and its links, and offers **Обновить** when the opening is smaller than they need, or larger by up to 150 mm on each side; a larger one is never made smaller, merging included. All links of the model's building section are now loaded with the report for that, and links are no longer unloaded when a report is chosen; while one is not loaded, no opening is made smaller, and the preview names it. [ClashWorks](Docs/ClashWorks.md).

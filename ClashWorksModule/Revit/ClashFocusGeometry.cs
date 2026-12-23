@@ -166,11 +166,6 @@ internal static class ClashFocusGeometry
             // The solids stay keyed by the elements they were read from, so a swapped insulation host is measured afresh.
             ClashOpeningElement firstService = first.Opening.ForOpening();
             ClashOpeningElement secondService = second.Opening.ForOpening();
-            if (!ClashOpeningTask.IsOpeningPair(firstService.Element, secondService.Element))
-            {
-                return null;
-            }
-
             var preExtracted = new PreExtractedClashSolids(
                 first.Opening.Element, first.Solids, first.HasMeshes,
                 second.Opening.Element, second.Solids, second.HasMeshes,

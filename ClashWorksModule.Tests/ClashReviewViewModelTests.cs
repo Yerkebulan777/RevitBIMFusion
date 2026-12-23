@@ -341,6 +341,31 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task WallPairIsFixedOnlyOneAtATime()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "first.html", "Файл &gt; AR.rvt &gt; Стены");
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
+        await vm.ReadReportsAsync([report]);
+
+        var first = new ClashIssue("A", "", ClashStatus.New, "", new ClashElement(1, "Model"), new ClashElement(2, "Model"), null);
+        ClashIssue second = first with { Name = "B" };
+        var state = new ClashOpeningPanelState(first, true, "Стена", "Исправить стену", true, [], IsHostPair: true);
+        vm.SetSelection([first], first);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, state, true));
+        Assert.Equal("Исправить стену", vm.OpeningButtonText);
+        Assert.True(vm.OpeningCommand.CanExecute(null));
+        vm.OpeningCommand.Execute(null);
+        Assert.Same(first, Assert.Single(Assert.IsType<ClashPaneExecute>(host.RaisedRequests.Last().Request).Issues));
+
+        vm.SetSelection([first, second], second);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, state with { Issue = second }, true));
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        Assert.Contains("по одной", vm.OpeningSummaryText);
+    }
+
+    [Fact]
     public void OpeningPreviewTracksInfoWarningAndErrorSeverities()
     {
         var (vm, host) = Create();

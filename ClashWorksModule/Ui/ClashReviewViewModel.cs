@@ -1230,7 +1230,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 ? $"Общее задание ({selected.Length})"
                 : $"Общее задание / отверстие ({selected.Length})";
             _openingEnabled = false;
-            if (_selectionPreviews.FirstOrDefault(state => !state.CanExecute && !state.ResolveOnly) is { } blocked)
+            if (_selectionPreviews.FirstOrDefault(state => state.IsHostPair) is { } pair)
+            {
+                OpeningSummaryText = $"{pair.Issue.Name} · Стену с конструкцией исправляйте по одной коллизии.";
+                OpeningSummarySeverity = ClashMessageSeverity.Warning;
+            }
+            else if (_selectionPreviews.FirstOrDefault(state => !state.CanExecute && !state.ResolveOnly) is { } blocked)
             {
                 OpeningSummaryText = $"{blocked.Issue.Name} · {blocked.SummaryText}";
                 OpeningSummarySeverity = blocked.Severity;
@@ -2234,7 +2239,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             ClashPanePreview when _pendingSelectionPreview is not null => null,
             ClashPanePreview => "Подготовка предпросмотра…",
             ClashPaneExecute { ResolveOnly: true } => "Запись статуса коллизии…",
-            ClashPaneExecute => "Размещение задания или отверстия…",
+            ClashPaneExecute => "Исправление коллизии…",
             ClashPaneAutoFixStep step => $"Автоисправление: {step.Issue.Name}…",
             ClashPaneRefreshView => "Обновление вида…",
             ClashPaneClearHighlight => "Снятие подсветки…",
