@@ -12,7 +12,7 @@ internal static class ClashWallJoinTask
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallJoinTask));
 
     public static ClashAutoFixExecutionResult Execute(
-        Document document, Wall first, Wall second, ClashWallGroupSettings? settings, string clash)
+        Document document, Wall first, Wall second, ClashWallGroupSettings? settings, ClashOpeningSettings limits, string clash)
     {
         if (first.IsStackedWallMember || second.IsStackedWallMember)
         {
@@ -29,7 +29,7 @@ internal static class ClashWallJoinTask
             {
                 return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Стены уже не пересекаются.");
             }
-            if (ClashWallJoinRules.IsDuplicate(volumes.Common, volumes.First, volumes.Second))
+            if (ClashWallJoinRules.IsDuplicate(volumes.Common, volumes.First, volumes.Second, limits.DuplicatePercent))
             {
                 return Skipped("Дубликат стены: удалите лишнюю вручную.");
             }

@@ -4,16 +4,8 @@ internal static class ClashOpeningSizing
 {
     public const double Tolerance = 1e-6;
 
-    public const int MaxClashDiagonalMm = 1500;
-
-    // The opening or task that gets placed: clearance, rounding, merging and a link's task are all in it.
-    public const int MaxOpeningDiagonalMm = 3000;
-
-    // An opening larger than needed by more than this on any side is left as it is.
-    public const int MaxCorrectionMm = 150;
-
     /// <summary>The diagonal in the opening plane; the depth through the host does not count.</summary>
-    public static bool ExceedsDiagonal(Box3D box, int maxMm, double feetPerMm)
+    public static bool ExceedsDiagonal(Box3D box, double maxMm, double feetPerMm)
     {
         double width = box.MaxX - box.MinX;
         double height = box.MaxY - box.MinY;

@@ -352,7 +352,7 @@
                                 <TextBox ToolTip="Лотки и короба" Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}" />
                             </StackPanel>
                         </UniformGrid>
-                        <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Округление и объединение, мм" />
+                        <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Округление, мм" />
                         <UniformGrid Rows="1">
                             <StackPanel Margin="0,2,6,0">
                                 <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Шаг размера" />
@@ -362,9 +362,36 @@
                                 <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Шаг отметки" />
                                 <TextBox ToolTip="Шаг привязки отметки" Text="{Binding ElevationStepText, UpdateSourceTrigger=PropertyChanged}" />
                             </StackPanel>
+                        </UniformGrid>
+                        <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Ограничения, мм" />
+                        <UniformGrid Columns="3">
+                            <StackPanel Margin="0,2,6,0">
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Подрезка стены" />
+                                <TextBox ToolTip="Наибольшая глубина подрезки стены" Text="{Binding MaxTrimText, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                            <StackPanel Margin="3,2,3,0">
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Диагональ коллизии" />
+                                <TextBox ToolTip="Наибольшая диагональ коллизии" Text="{Binding MaxClashDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                            <StackPanel Margin="6,2,0,0">
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Диагональ проёма" />
+                                <TextBox ToolTip="Наибольшая диагональ проёма или задания" Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                            <StackPanel Margin="0,2,6,0">
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Избыток проёма" />
+                                <TextBox ToolTip="Проём больше нужного сильнее этого не уменьшается" Text="{Binding MaxCorrectionText, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                            <StackPanel Margin="3,2,3,0">
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Мин. толщина" />
+                                <TextBox ToolTip="Тоньше этого проём не нужен" Text="{Binding MinHostThicknessText, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
                             <StackPanel Margin="6,2,0,0">
                                 <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Порог объединения" />
                                 <TextBox ToolTip="Порог объединения соседних отверстий" Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                            <StackPanel Margin="0,2,6,0">
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Дубликат стены, %" />
+                                <TextBox ToolTip="Доля общего объёма, при которой стена считается дубликатом" Text="{Binding DuplicatePercentText, UpdateSourceTrigger=PropertyChanged}" />
                             </StackPanel>
                         </UniformGrid>
                     </StackPanel>

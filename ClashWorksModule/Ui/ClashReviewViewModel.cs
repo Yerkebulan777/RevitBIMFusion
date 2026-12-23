@@ -27,7 +27,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     // The tooltip while the opening button only marks the report entry: a press resolves the clash.
     private const string ResolvedInPlaceToolTip = "Уже на месте — нажатие запишет статус «Исправлено»";
     private const string ImportFailedStatus = "Не удалось загрузить отчёт. См. журнал.";
-    private const string SettingsRangeMessage = "Зазоры, отметка, объединение: 0..10000 мм; размер: 1..10000 мм.";
+    private const string SettingsRangeMessage = "Значения в мм: 0..10000; шаг размера: 1..10000; дубликат: 50..100 %.";
     private const string ZoneZoomToolTip = "Доступно после приближения зоны коллизии: откройте строку ещё раз";
     private const string MarkActiveText = "Сделать активной";
     private const string UnmarkActiveText = "Снять активность";
@@ -124,6 +124,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private string _sizeStepText = "";
     private string _elevationStepText = "";
     private string _mergeGapText = "";
+    private string _maxTrimText = "";
+    private string _maxClashDiagonalText = "";
+    private string _maxOpeningDiagonalText = "";
+    private string _maxCorrectionText = "";
+    private string _minHostThicknessText = "";
+    private string _duplicatePercentText = "";
     private bool _hasSettingsError;
     private string _settingsErrorText = "";
     private string[] _symbolChoices = [AutoSymbolLabel];
@@ -332,6 +338,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     public string SizeStepText { get => _sizeStepText; set => Set(ref _sizeStepText, value); }
     public string ElevationStepText { get => _elevationStepText; set => Set(ref _elevationStepText, value); }
     public string MergeGapText { get => _mergeGapText; set => Set(ref _mergeGapText, value); }
+    public string MaxTrimText { get => _maxTrimText; set => Set(ref _maxTrimText, value); }
+    public string MaxClashDiagonalText { get => _maxClashDiagonalText; set => Set(ref _maxClashDiagonalText, value); }
+    public string MaxOpeningDiagonalText { get => _maxOpeningDiagonalText; set => Set(ref _maxOpeningDiagonalText, value); }
+    public string MaxCorrectionText { get => _maxCorrectionText; set => Set(ref _maxCorrectionText, value); }
+    public string MinHostThicknessText { get => _minHostThicknessText; set => Set(ref _minHostThicknessText, value); }
+    public string DuplicatePercentText { get => _duplicatePercentText; set => Set(ref _duplicatePercentText, value); }
     public bool HasSettingsError { get => _hasSettingsError; private set => Set(ref _hasSettingsError, value); }
     public string SettingsErrorText { get => _settingsErrorText; private set => Set(ref _settingsErrorText, value); }
 
@@ -1461,6 +1473,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             SizeStepText = FormatMm(_openingSettings.SizeStepMm);
             ElevationStepText = FormatMm(_openingSettings.ElevationStepMm);
             MergeGapText = FormatMm(_openingSettings.MergeGapMm);
+            MaxTrimText = FormatMm(_openingSettings.MaxTrimMm);
+            MaxClashDiagonalText = FormatMm(_openingSettings.MaxClashDiagonalMm);
+            MaxOpeningDiagonalText = FormatMm(_openingSettings.MaxOpeningDiagonalMm);
+            MaxCorrectionText = FormatMm(_openingSettings.MaxCorrectionMm);
+            MinHostThicknessText = FormatMm(_openingSettings.MinHostThicknessMm);
+            DuplicatePercentText = FormatMm(_openingSettings.DuplicatePercent);
             AutoFixMarkResolved = _openingSettings.AutoFixMarkResolved;
         }
         finally
@@ -1482,6 +1500,13 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             || !TryReadLength(SizeStepText, out double sizeStep)
             || !TryReadLength(ElevationStepText, out double elevationStep)
             || !TryReadLength(MergeGapText, out double mergeGap)
+            || !TryReadLength(MaxTrimText, out double maxTrim)
+            || !TryReadLength(MaxClashDiagonalText, out double maxClash)
+            || !TryReadLength(MaxOpeningDiagonalText, out double maxOpening)
+            || !TryReadLength(MaxCorrectionText, out double maxCorrection)
+            || !TryReadLength(MinHostThicknessText, out double minHost)
+            || !TryReadLength(DuplicatePercentText, out double duplicate)
+            || duplicate is < 50 or > 100
             || sizeStep < 1)
         {
             SettingsErrorText = SettingsRangeMessage;
@@ -1499,6 +1524,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             SizeStepMm = sizeStep,
             ElevationStepMm = elevationStep,
             MergeGapMm = mergeGap,
+            MaxTrimMm = maxTrim,
+            MaxClashDiagonalMm = maxClash,
+            MaxOpeningDiagonalMm = maxOpening,
+            MaxCorrectionMm = maxCorrection,
+            MinHostThicknessMm = minHost,
+            DuplicatePercent = duplicate,
             LocalHostMode = localMode,
             AutoFixMarkResolved = _autoFixMarkResolved,
         }).Sanitize();

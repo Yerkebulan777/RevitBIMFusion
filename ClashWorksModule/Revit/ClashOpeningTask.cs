@@ -135,8 +135,6 @@ internal static class ClashOpeningTask
     private const double Tolerance = ClashOpeningSizing.Tolerance;
 
     // Thin partitions and finishes are cut on site without a task.
-    private const int MinHostThicknessMm = 100;
-
     // A task in a wall or slab reaches 100 mm beyond each face of its host.
     private const double OverhangMm = 100;
 
@@ -277,7 +275,7 @@ internal static class ClashOpeningTask
         if (first is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } firstWall }
             && second is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } secondWall })
         {
-            return ClashWallJoinTask.Execute(document, firstWall, secondWall, wallGroupSettings, request.Clash);
+            return ClashWallJoinTask.Execute(document, firstWall, secondWall, wallGroupSettings, request.Settings.Sanitize(), request.Clash);
         }
 
         if (!IsOpeningPair(first.Element, second.Element))
@@ -391,11 +389,11 @@ internal static class ClashOpeningTask
             ClashOpeningDecision.Resolution resolution = decision.Resolution;
             // What is already in place cuts nothing new, so its size is not judged.
             if (resolution.Action != ClashOpeningActionKind.AlreadyCurrent && decision.Linked is not { ReplacesOurs: true }
-                && ClashOpeningSizing.ExceedsDiagonal(resolution.Sized, ClashOpeningSizing.MaxOpeningDiagonalMm, UnitManager.MmToFoot(1)))
+                && ClashOpeningSizing.ExceedsDiagonal(resolution.Sized, settings.MaxOpeningDiagonalMm, UnitManager.MmToFoot(1)))
             {
                 string noun = mode == ClashOpeningMode.Opening ? "проёма" : "задания";
                 throw new ClashOpeningException(
-                    $"Диагональ {noun} превышает {ClashOpeningSizing.MaxOpeningDiagonalMm} мм. Выполните вручную.");
+                    $"Диагональ {noun} превышает {settings.MaxOpeningDiagonalMm} мм. Выполните вручную.");
             }
 
             string levelText = FormattableString.Invariant($"{level.Name} ({UnitManager.FootToWholeMm(level.ProjectElevation):0} mm)");
@@ -422,7 +420,7 @@ internal static class ClashOpeningTask
                 decision.Symbols,
                 decision.Match?.Element,
                 decision.Absorbed,
-                DescribeWarnings(measured, decision),
+                DescribeWarnings(measured, decision, settings.MaxCorrectionMm),
                 decision.OpeningFamily,
                 decision.Linked,
                 scope.Clash);
@@ -439,14 +437,14 @@ internal static class ClashOpeningTask
     }
 
     // What the preview warns about. Where the link's tasks stand, nothing of ours is placed and none of it matters.
-    private static string? DescribeWarnings(PlanMeasurements measured, PlanDecision decision)
+    private static string? DescribeWarnings(PlanMeasurements measured, PlanDecision decision, double maxCorrectionMm)
     {
         if (decision.Linked is { ReplacesOurs: true })
         {
             return null;
         }
         string? oversized = decision.Resolution.LeftOversized
-            ? $"Существующее больше нужного более чем на {ClashOpeningSizing.MaxCorrectionMm} мм с одной из сторон, размер не уменьшается."
+            ? $"Существующее больше нужного более чем на {maxCorrectionMm} мм с одной из сторон, размер не уменьшается."
             : null;
         string? unloaded = measured.UnloadedLinks.Length > 0 && (decision.Match is not null || decision.Absorbed.Length > 0)
             ? $"Не загружены связи секции: {string.Join(", ", measured.UnloadedLinks)}. Размер существующего не уменьшается."
@@ -485,9 +483,9 @@ internal static class ClashOpeningTask
     private static PlanMeasurements Measure(PlanScope scope, OpeningPlanRequest request, List<ResolvedPair> pairs, ClashOpeningSettings settings)
     {
         (double Min, double Max) depth = ClashOpeningGeometry.MeasureHostDepth(scope.Primary.Host, scope.Frame);
-        if (depth.Max - depth.Min < UnitManager.MmToFoot(MinHostThicknessMm) - Tolerance)
+        if (depth.Max - depth.Min < UnitManager.MmToFoot(settings.MinHostThicknessMm) - Tolerance)
         {
-            throw new ClashOpeningException($"Толщина меньше {MinHostThicknessMm} мм — проём не нужен.");
+            throw new ClashOpeningException($"Толщина меньше {settings.MinHostThicknessMm} мм — проём не нужен.");
         }
         double overhangFeet = scope.Mode == ClashOpeningMode.Task ? UnitManager.MmToFoot(OverhangMm) : 0;
 
@@ -542,9 +540,9 @@ internal static class ClashOpeningTask
         foreach (ResolvedPair pair in pairs)
         {
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
-            if (ClashOpeningSizing.ExceedsDiagonal(body, ClashOpeningSizing.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
+            if (ClashOpeningSizing.ExceedsDiagonal(body, settings.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
             {
-                throw new ClashOpeningException($"Диагональ коллизии превышает {ClashOpeningSizing.MaxClashDiagonalMm} мм.");
+                throw new ClashOpeningException($"Диагональ коллизии превышает {settings.MaxClashDiagonalMm} мм.");
             }
             bodies.Add(body);
             maxClearanceMm = Math.Max(maxClearanceMm, settings.GetClearanceMm(pair.Kind));
@@ -591,7 +589,7 @@ internal static class ClashOpeningTask
         {
             query = query with { Required = WithLinkedTasks(query.Required, links) };
         }
-        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, UnitManager.MmToFoot(ClashOpeningSizing.MaxCorrectionMm), sizing);
+        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, UnitManager.MmToFoot(settings.MaxCorrectionMm), sizing);
 
         // The type a task gets, found or new: the choice saved for this host kind, else the model's discipline.
         SymbolChoice symbols = choice.TypeNames.Length > 0

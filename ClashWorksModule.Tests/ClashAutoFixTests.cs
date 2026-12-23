@@ -74,7 +74,7 @@ public sealed class ClashAutoFixTests
     [InlineData(94, 100, 500, false)]
     [InlineData(95, 500, 100, true)]
     public void WallDuplicateIsMeasuredAgainstSmallerWall(double common, double first, double second, bool expected) =>
-        Assert.Equal(expected, ClashWallJoinRules.IsDuplicate(common, first, second));
+        Assert.Equal(expected, ClashWallJoinRules.IsDuplicate(common, first, second, 95));
 
     [Theory]
     [InlineData(0.4, 0.2, false, 2, 1, true)]   // thicker wins over the current order
@@ -85,6 +85,25 @@ public sealed class ClashAutoFixTests
     [InlineData(0.2, 0.2, null, 2, 1, false)]
     public void ThickerWallCuts(double first, double second, bool? already, long firstId, long secondId, bool expected) =>
         Assert.Equal(expected, ClashWallJoinRules.FirstCuts(first, second, already, firstId, secondId));
+
+    [Fact]
+    public void LimitsSurviveSaveAndLoad()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.xml");
+        try
+        {
+            Assert.Equal(1000, ClashOpeningSettings.Load(path).MaxTrimMm);
+            new ClashOpeningSettings(MaxTrimMm: 700, DuplicatePercent: 10).Save(path);
+
+            ClashOpeningSettings loaded = ClashOpeningSettings.Load(path);
+
+            Assert.Equal((700d, 50d, 1500d), (loaded.MaxTrimMm, loaded.DuplicatePercent, loaded.MaxClashDiagonalMm));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 
     [Fact]
     public void SummaryCountsJoinedWalls()

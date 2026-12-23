@@ -2,8 +2,6 @@ namespace ClashWorksModule.Core;
 
 internal static class ClashWallJoinRules
 {
-    private const double DuplicateRatio = 0.95;
-
     /// <summary>Feet; wall widths closer than this are equal.</summary>
     private const double WidthTolerance = 1e-6;
 
@@ -17,8 +15,8 @@ internal static class ClashWallJoinRules
     public static bool CanJoin(ClashWallGroup cutting, ClashWallGroup cut) =>
         cutting != ClashWallGroup.Skip && cut == ClashWallGroup.Cut;
 
-    public static bool IsDuplicate(double common, double firstVolume, double secondVolume) =>
-        common >= DuplicateRatio * Math.Min(firstVolume, secondVolume);
+    public static bool IsDuplicate(double common, double firstVolume, double secondVolume, double percent) =>
+        common >= percent / 100 * Math.Min(firstVolume, secondVolume);
 
     /// <summary>
     /// Whether the first wall keeps the common volume of the join.

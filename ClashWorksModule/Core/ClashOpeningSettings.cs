@@ -36,7 +36,13 @@ internal sealed record ClashOpeningSettings(
     ClashOpeningMode LocalHostMode = ClashOpeningMode.Opening,
     string WallSymbolName = "",
     string FloorSymbolName = "",
-    bool AutoFixMarkResolved = true)
+    bool AutoFixMarkResolved = true,
+    double MaxTrimMm = 1000,
+    double MaxClashDiagonalMm = 1500,
+    double MaxOpeningDiagonalMm = 3000,
+    double MaxCorrectionMm = 150,
+    double MinHostThicknessMm = 100,
+    double DuplicatePercent = 95)
 {
     internal static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
@@ -70,6 +76,12 @@ internal sealed record ClashOpeningSettings(
         SizeStepMm = Clamp(SizeStepMm, 1, 10_000),
         ElevationStepMm = Clamp(ElevationStepMm, 0, 10_000),
         MergeGapMm = Clamp(MergeGapMm, 0, 10_000),
+        MaxTrimMm = Clamp(MaxTrimMm, 0, 10_000),
+        MaxClashDiagonalMm = Clamp(MaxClashDiagonalMm, 0, 10_000),
+        MaxOpeningDiagonalMm = Clamp(MaxOpeningDiagonalMm, 0, 10_000),
+        MaxCorrectionMm = Clamp(MaxCorrectionMm, 0, 10_000),
+        MinHostThicknessMm = Clamp(MinHostThicknessMm, 0, 10_000),
+        DuplicatePercent = Clamp(DuplicatePercent, 50, 100),
         WallSymbolName = WallSymbolName ?? "",
         FloorSymbolName = FloorSymbolName ?? "",
     };
@@ -102,7 +114,13 @@ internal sealed record ClashOpeningSettings(
                 LocalHostMode: ReadMode(root, nameof(LocalHostMode), defaults.LocalHostMode),
                 WallSymbolName: root.Element(nameof(WallSymbolName))?.Value ?? defaults.WallSymbolName,
                 FloorSymbolName: root.Element(nameof(FloorSymbolName))?.Value ?? defaults.FloorSymbolName,
-                AutoFixMarkResolved: ReadBool(root, nameof(AutoFixMarkResolved), defaults.AutoFixMarkResolved));
+                AutoFixMarkResolved: ReadBool(root, nameof(AutoFixMarkResolved), defaults.AutoFixMarkResolved),
+                MaxTrimMm: ReadDouble(root, nameof(MaxTrimMm), defaults.MaxTrimMm),
+                MaxClashDiagonalMm: ReadDouble(root, nameof(MaxClashDiagonalMm), defaults.MaxClashDiagonalMm),
+                MaxOpeningDiagonalMm: ReadDouble(root, nameof(MaxOpeningDiagonalMm), defaults.MaxOpeningDiagonalMm),
+                MaxCorrectionMm: ReadDouble(root, nameof(MaxCorrectionMm), defaults.MaxCorrectionMm),
+                MinHostThicknessMm: ReadDouble(root, nameof(MinHostThicknessMm), defaults.MinHostThicknessMm),
+                DuplicatePercent: ReadDouble(root, nameof(DuplicatePercent), defaults.DuplicatePercent));
             return loaded.Sanitize();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
@@ -132,7 +150,13 @@ internal sealed record ClashOpeningSettings(
             new XElement(nameof(LocalHostMode), clean.LocalHostMode.ToString()),
             new XElement(nameof(WallSymbolName), clean.WallSymbolName),
             new XElement(nameof(FloorSymbolName), clean.FloorSymbolName),
-            new XElement(nameof(AutoFixMarkResolved), clean.AutoFixMarkResolved.ToString()));
+            new XElement(nameof(AutoFixMarkResolved), clean.AutoFixMarkResolved.ToString()),
+            new XElement(nameof(MaxTrimMm), clean.MaxTrimMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(MaxClashDiagonalMm), clean.MaxClashDiagonalMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(MaxOpeningDiagonalMm), clean.MaxOpeningDiagonalMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(MaxCorrectionMm), clean.MaxCorrectionMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(MinHostThicknessMm), clean.MinHostThicknessMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(DuplicatePercent), clean.DuplicatePercent.ToString(CultureInfo.InvariantCulture)));
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
         // Write a temp file and swap it in: a crash mid-save must not leave a cut-off settings file.
