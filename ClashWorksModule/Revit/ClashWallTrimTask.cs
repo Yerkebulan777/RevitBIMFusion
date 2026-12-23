@@ -83,7 +83,8 @@ internal static class ClashWallTrimTask
                         return Skipped(TooDeep(settings));
                     }
                     shapes.Add((facade, frontArea, Bounds(Points(piece))));
-                    faces.AddRange(Facing(piece, wall.Orientation));
+                    // The longer face covers a mitred end; the shorter one would leave a sliver.
+                    faces.AddRange(Facing(piece, backArea > frontArea ? wall.Orientation.Negate() : wall.Orientation));
                 }
 
                 FamilyInstance[] inserts = Inserts(document, wall);
@@ -103,7 +104,7 @@ internal static class ClashWallTrimTask
                     return IsAttached(wall)
                         ? Skipped("Верх или низ стены присоединён: исправьте вручную.")
                         : ClashWallProfileTask.Execute(
-                            document, wall, faces, () => IsTrimmed(wall, other, expected, volume), clash);
+                            document, wall, faces, () => IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.PrismTolerance), clash);
                 }
 
                 string? reason = null;
@@ -119,7 +120,7 @@ internal static class ClashWallTrimTask
                             return null;
                         }
                         document.Regenerate();
-                        if (IsTrimmed(wall, other, expected, volume))
+                        if (IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.SizeTolerance))
                         {
                             return wall.Id;
                         }
@@ -275,8 +276,8 @@ internal static class ClashWallTrimTask
         parameter.Set(parameter.AsDouble() + delta);
     }
 
-    // The clash is gone and the wall lost the overlap, no more: within 1 % of it.
-    private static bool IsTrimmed(Wall wall, ExtractedElementGeometry other, double expected, double overlapVolume)
+    // The clash is gone and the wall lost the overlap, no more: within the tolerance of it.
+    private static bool IsTrimmed(Wall wall, ExtractedElementGeometry other, double expected, double overlapVolume, double tolerance)
     {
         using ExtractedElementGeometry after = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(wall);
         if (ClashWallJoinTask.Overlap(after, other) is not { } left)
@@ -286,7 +287,7 @@ internal static class ClashWallTrimTask
         double common = left.Sum(solid => Math.Abs(solid.Volume));
         left.ForEach(solid => solid.Dispose());
         return common <= ClashOpeningGeometry.MinimumIntersectionVolume
-            && Math.Abs(after.Solids.Sum(solid => Math.Abs(solid.Volume)) - expected) <= 0.01 * overlapVolume;
+            && Math.Abs(after.Solids.Sum(solid => Math.Abs(solid.Volume)) - expected) <= tolerance * overlapVolume;
     }
 
     // A wall with an edited profile has a sketch; parameters no longer describe its outline.

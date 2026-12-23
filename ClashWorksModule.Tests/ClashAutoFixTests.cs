@@ -131,7 +131,8 @@ public sealed class ClashAutoFixTests
     [InlineData(2.1, 4.0, 4.4, 0.0, false)]  // faces 10 % apart
     [InlineData(1.2, 4.0, 4.0, 0.0, false)]  // part of the thickness
     [InlineData(2.0, 4.0, 0.0, 0.0, false)]  // does not reach the far face
-    [InlineData(2.0, 4.0, 4.0, 0.2, false)]  // crosses at an angle
+    [InlineData(2.0, 4.0, 4.0, 0.2, true)]   // mitred end, shift within half the width
+    [InlineData(2.0, 4.0, 4.0, 0.3, false)]  // crosses at an angle
     [InlineData(0.0, 0.0, 0.0, 0.0, false)]
     public void OverlapMustBeAStraightPrism(double volume, double front, double back, double shift, bool expected) =>
         Assert.Equal(expected, ClashWallJoinRules.IsPrism(volume, front, back, shift, 0.5));
