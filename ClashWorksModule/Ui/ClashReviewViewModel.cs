@@ -44,6 +44,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private ClashOpeningSettings _openingSettings;
     private ClashWallGroupSettings _wallGroupSettings;
     private ClashOpeningPanelState? _openingPreview;
+    // Outlives the preview, so the mode list and the button do not flicker while a changed limit recalculates the same clash.
+    private ClashOpeningPanelState? _wallFixPreview;
     private readonly List<ClashOpeningPanelState> _selectionPreviews = [];
     private ClashPanePreview? _pendingSelectionPreview;
     private bool _retrySelectionPreview;
@@ -1226,6 +1228,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _selectionPreviews.RemoveAll(state => !selected.Any(issue => ReferenceEquals(issue, state.Issue)));
         _openingPreview = _selectionPreviews.FirstOrDefault(state => ReferenceEquals(state.Issue, singleIssue));
         RefreshLocalHostMode();
+        string defaultButtonText = _wallFixPreview is { } wallFix && !LocalHostModeEnabled
+            ? wallFix.ButtonLabel
+            : ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode);
         bool zoneShown = IsAnyZoneZoomed(selected);
         OpeningToolTip = zoneShown ? DefaultOpeningToolTip : ZoneZoomToolTip;
         OpeningSummarySeverity = ClashMessageSeverity.Info;
@@ -1235,7 +1240,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             OpeningSummaryText = selected.Length > 1 ? $"{held.Name} · {BlockedText}" : BlockedText;
             OpeningSummarySeverity = ClashMessageSeverity.Warning;
             OpeningSummaryVisible = true;
-            OpeningButtonText = ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode);
+            OpeningButtonText = defaultButtonText;
             _openingEnabled = false;
             RefreshSymbolChoices(null);
             return;
@@ -1293,7 +1298,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         OpeningSummaryVisible = false;
         OpeningSummaryText = "";
-        OpeningButtonText = ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode);
+        OpeningButtonText = defaultButtonText;
         _openingEnabled = false;
         if (editableDocument && _autoFix is null && !_savingBatchResolutions && singleIssue is not null && CanPreview(singleIssue))
         {
@@ -1515,7 +1520,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void RefreshLocalHostMode()
     {
-        bool wallFix = _openingPreview?.Kind == ClashPreviewKind.WallFix;
+        if (_openingPreview is { } preview)
+        {
+            _wallFixPreview = preview.Kind == ClashPreviewKind.WallFix ? preview : null;
+        }
+        bool wallFix = _wallFixPreview is { } shown && _selected.Length == 1 && ReferenceEquals(_selected[0], shown.Issue);
         int modeIndex = _openingSettings.LocalHostMode == ClashOpeningMode.Task ? 1 : 0;
         // Written past the setter, which saves the user's choice.
         Set(ref _localHostModeIndex, wallFix ? 2 : modeIndex, nameof(LocalHostModeIndex));

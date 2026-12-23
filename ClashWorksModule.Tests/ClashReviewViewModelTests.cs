@@ -348,6 +348,7 @@ public sealed class ClashReviewViewModelTests
         var (vm, host) = Create();
         host.IsImportDocumentValid = host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
         await vm.ReadReportsAsync([report]);
+        vm.LocalHostModeIndex = 1;
 
         var first = new ClashIssue("A", "", ClashStatus.New, "", new ClashElement(1, "Model"), new ClashElement(2, "Model"), null);
         ClashIssue second = first with { Name = "B" };
@@ -357,6 +358,8 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal("Исправить стену", vm.OpeningButtonText);
         Assert.Equal(2, vm.LocalHostModeIndex);
         Assert.False(vm.LocalHostModeEnabled);
+        // Showing the trim must not save over the mode chosen for openings.
+        Assert.Equal(ClashOpeningMode.Task, Assert.Single(host.Saved).LocalHostMode);
         Assert.True(vm.OpeningCommand.CanExecute(null));
         vm.OpeningCommand.Execute(null);
         Assert.Same(first, Assert.Single(Assert.IsType<ClashPaneExecute>(host.RaisedRequests.Last().Request).Issues));
@@ -365,6 +368,35 @@ public sealed class ClashReviewViewModelTests
         vm.ApplyUpdate(new ClashPaneUpdate(null, state with { Issue = second, Kind = ClashPreviewKind.Placement }, true));
         Assert.False(vm.OpeningCommand.CanExecute(null));
         Assert.Contains("по одной", vm.OpeningSummaryText);
+        Assert.Equal(1, vm.LocalHostModeIndex);
+        Assert.True(vm.LocalHostModeEnabled);
+    }
+
+    [Fact]
+    public void WallPairKeepsItsModeAndButtonWhileRecalculatedOrMarkedActive()
+    {
+        var (vm, host) = Create();
+        host.IsReportDocumentEditable = true;
+        ClashIssue issue = Issue("A");
+        var state = new ClashOpeningPanelState(issue, true, "Стена", "Исправить стену", true, [], Kind: ClashPreviewKind.WallFix);
+        vm.SetSelection([issue], issue);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, state, true));
+
+        vm.MaxTrimText = "700";
+        vm.CommitSettingsCommand.Execute(null);
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        Assert.Equal(2, vm.LocalHostModeIndex);
+        Assert.Equal("Исправить стену", vm.OpeningButtonText);
+
+        vm.ApplyUpdate(new ClashPaneUpdate(null, state, true));
+        issue.MarkedStatus = ClashStatus.Active;
+        vm.SetSelection([issue], issue);
+        Assert.Equal(2, vm.LocalHostModeIndex);
+        Assert.Equal("Исправить стену", vm.OpeningButtonText);
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+
+        ClashIssue other = Issue("B");
+        vm.SetSelection([other], other);
         Assert.Equal(0, vm.LocalHostModeIndex);
         Assert.True(vm.LocalHostModeEnabled);
     }
