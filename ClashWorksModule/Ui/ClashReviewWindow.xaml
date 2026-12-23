@@ -257,6 +257,18 @@
                         </TextBlock.Style>
                     </TextBlock>
                 </DockPanel>
+                <TextBlock DockPanel.Dock="Top" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="{Binding WallGroupsSummaryText}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasUnassignedWallPrefixes}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <TextBlock DockPanel.Dock="Top" Margin="0,4,0,10" TextWrapping="Wrap"
                            Text="Стены и перекрытия группы «Вырезать» во всём текущем отчёте. Фильтры и выделение строк не ограничивают обработку." />
                 <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="Firebrick" TextWrapping="Wrap"
@@ -310,7 +322,6 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
                                        Text="Локальная конструкция" />
@@ -324,24 +335,6 @@
                                       ItemsSource="{Binding SymbolChoices}" SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
                                       IsEnabled="{Binding SymbolChoiceEnabled}"
                                       ToolTip="Тип задания («Авто» — по разделу модели)" />
-                            <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
-                                       Text="Группы конструкций" />
-                            <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,6">
-                                <Button DockPanel.Dock="Right" MinWidth="80" MinHeight="24" Height="26" Padding="8,0"
-                                        Command="{Binding OpenWallGroupsCommand}" Content="Настроить…" />
-                                <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"
-                                           Text="{Binding WallGroupsSummaryText}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasUnassignedWallPrefixes}" Value="True">
-                                                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </DockPanel>
                         </Grid>
 
                         <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Зазоры, мм" />
