@@ -928,7 +928,7 @@ internal sealed class ClashFocusHandler(
         }
 
         var planRequest = new OpeningPlanRequest(document, [pair], request.OpeningSettings, request.Issue.Name);
-        ClashAutoFixExecutionResult execution = ClashOpeningTask.ExecuteAutoFix(document, planRequest, request.WallGroupSettings, request.Issue.ElementTypeName);
+        ClashAutoFixExecutionResult execution = ClashOpeningTask.ExecuteAutoFix(document, planRequest, request.WallGroupSettings, request.Issue);
 
         // A wall join can move the clashing volume away: done only when every layer is verified clear, in task mode too.
         if (execution.NoIntersection)

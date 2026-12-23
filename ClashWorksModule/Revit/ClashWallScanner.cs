@@ -50,12 +50,11 @@ internal sealed class ClashWallScanHandler(Action<ClashWallScanSnapshot?> onComp
     /// Whether the rules still allow auto-fix for the elements about to change. The live type is checked besides the
     /// reported one: the report may name the insulation of a pipe, or an element replaced since the export.
     /// </summary>
-    internal static bool IsCut(ClashWallGroupSettings groups, ClashHostKind kind, Element host, ClashOpeningElement other, string reportedType)
+    internal static bool IsCut(ClashWallGroupSettings groups, ClashHostKind kind, Element host, ClashOpeningElement other, string reportedType, bool reportNamedLayer = false)
     {
         var key = new ClashGroupKey(kind, ClashWallPrefix.Extract(ReadMark(host)), reportedType);
-        return groups.Classify(key) == ClashWallGroup.Cut
-            && (other.Link is null
-                || !groups.ExcludesType(key with { ElementType = ClashGroupKey.NormalizeType(other.Element.Name) }));
+        string? liveType = other.Link is null ? null : ClashGroupKey.NormalizeType(other.Element.Name);
+        return groups.AllowsAutoFix(key, liveType, reportNamedLayer);
     }
 
     public string GetName() => "RevitBIMFusion.ClashWorks.WallScan";

@@ -486,7 +486,6 @@ public sealed class ClashWallGroupsTests
         var rules = new ClashWallGroupSettings(["СЖМ"]).WithGroup(pipe, ClashWallGroup.Manual);
         Assert.Equal(ClashWallGroup.Manual, rules.Classify(pipe));
         Assert.Equal(ClashWallGroup.Manual, rules.Classify(duct));
-        Assert.False(rules.ExcludesType(duct));
         Assert.Equal(ClashWallGroup.Cut, rules.Classify(pipe with { ElementType = "" }));
         Assert.Equal(ClashWallGroup.Manual, rules.Classify(pipe with { Kind = ClashHostKind.Floor }));
 
@@ -502,7 +501,8 @@ public sealed class ClashWallGroupsTests
         ClashWallGroupSettings loaded = ClashWallGroupSettings.Load(path);
         Assert.Equal(ClashWallGroup.Manual, loaded.Classify(pipe));
         Assert.Equal(ClashWallGroup.Skip, loaded.Classify(duct));
-        Assert.True(loaded.ExcludesType(pipe));
+        // The stored «Вручную» survives the reload: it blocks even where an unset type passes.
+        Assert.False(loaded.WithGroup(duct, ClashWallGroup.Cut).AllowsAutoFix(duct, pipe.ElementType, reportNamedLayer: true));
         Assert.Equal(["СЖМ"], loaded.CutPrefixes);
     }
 
@@ -526,6 +526,29 @@ public sealed class ClashWallGroupsTests
         Assert.Contains("Авто — 2 · Пропустить — 3 · Вручную — 0", vm.SummaryText);
     }
 
+    [Theory]
+    [InlineData("Труба", null, false, true)]       // element of the project model
+    [InlineData("Труба", "Труба", false, true)]    // unchanged
+    [InlineData("Труба", "Новый", false, false)]   // retyped since the export
+    [InlineData("Труба", "Короб", false, false)]   // retyped to an excluded type
+    [InlineData("Труба", "Лоток", false, true)]    // retyped to another «Авто» type
+    [InlineData("Труба", "Новый", true, true)]     // the report named the insulation
+    [InlineData("Труба", "Короб", true, false)]
+    [InlineData(ClashGroupKey.UnreadType, "Новый", false, true)]
+    [InlineData(ClashGroupKey.UnreadType, "Короб", false, false)]
+    [InlineData("Новый", "Новый", false, false)]   // nobody chose this type
+    public void AutoFixNeedsTheUsersChoiceForTheTypeAsItIsNow(string reported, string? live, bool layer, bool allowed)
+    {
+        var key = new ClashGroupKey(ClashHostKind.Wall, "ПМ");
+        ClashWallGroupSettings rules = new ClashWallGroupSettings()
+            .WithGroup(key with { ElementType = "Труба" }, ClashWallGroup.Cut)
+            .WithGroup(key with { ElementType = "Лоток" }, ClashWallGroup.Cut)
+            .WithGroup(key with { ElementType = ClashGroupKey.UnreadType }, ClashWallGroup.Cut)
+            .WithGroup(key with { ElementType = "Короб" }, ClashWallGroup.Skip);
+
+        Assert.Equal(allowed, rules.AllowsAutoFix(key with { ElementType = reported }, live, layer));
+    }
+
     [Fact]
     public void ElementTypeComesFromTheLinkedSideOnly()
     {
@@ -538,6 +561,7 @@ public sealed class ClashWallGroupsTests
         Assert.Equal("Труба", Find(local, linked));
         Assert.Equal("Труба", Find(linked, local));
         Assert.Equal("", Find(local, local with { Id = 3 }));
+        Assert.Equal(ClashGroupKey.UnreadType, Find(local, linked with { TypeName = "" }));
     }
 
     [Theory]

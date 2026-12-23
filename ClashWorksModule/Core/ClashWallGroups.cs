@@ -23,6 +23,9 @@ internal enum ClashWallGroup
 /// <summary>One row of the groups window. An empty element type: a clash with no type from a link.</summary>
 internal readonly record struct ClashGroupKey(ClashHostKind Kind, string Prefix, string ElementType = "")
 {
+    /// <summary>A linked element whose type the report path does not give: its own row, never the in-model one.</summary>
+    public const string UnreadType = "(тип не прочитан)";
+
     /// <summary>One line without the characters XML cannot store, so a saved rule finds its type again.</summary>
     public static string NormalizeType(string name) =>
         string.Join(" ", new string(name.Where(XmlConvert.IsXmlChar).ToArray()).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -188,9 +191,29 @@ internal sealed class ClashWallGroupSettings
         return _elementTypes.TryGetValue(key, out ClashWallGroup group) ? group : ClashWallGroup.Manual;
     }
 
-    /// <summary>True when the user set this type to anything but «Авто».</summary>
-    public bool ExcludesType(ClashGroupKey key) =>
-        _elementTypes.TryGetValue(key, out ClashWallGroup group) && group != ClashWallGroup.Cut;
+    /// <summary>Whether the rules still allow auto-fix right before the model changes.</summary>
+    /// <param name="liveType">Type of the linked element now; null for an element of the project model.</param>
+    /// <param name="reportNamedLayer">The report named the insulation or lining of this element, not the element.</param>
+    public bool AllowsAutoFix(ClashGroupKey reported, string? liveType, bool reportNamedLayer)
+    {
+        if (Classify(reported) != ClashWallGroup.Cut)
+        {
+            return false;
+        }
+        if (liveType is null || liveType == reported.ElementType)
+        {
+            return true;
+        }
+
+        ClashGroupKey live = reported with { ElementType = liveType };
+        // The report could not name this element's type: the user's choice stands unless the live type is excluded.
+        if (reportNamedLayer || reported.ElementType == ClashGroupKey.UnreadType)
+        {
+            return !_elementTypes.TryGetValue(live, out ClashWallGroup group) || group == ClashWallGroup.Cut;
+        }
+        // Otherwise the element was replaced since the export: the new type needs its own «Авто».
+        return Classify(live) == ClashWallGroup.Cut;
+    }
 
     public ClashWallGroupSettings WithGroup(ClashGroupKey key, ClashWallGroup group)
     {
@@ -210,7 +233,7 @@ internal sealed class ClashWallGroupSettings
             return this;
         }
 
-        // «Вручную» is stored too: ExcludesType must tell it from a type nobody has set.
+        // «Вручную» is stored too: AllowsAutoFix must tell it from a type nobody has set.
         var elementTypes = new Dictionary<ClashGroupKey, ClashWallGroup>(_elementTypes) { [key] = clamped };
         return new ClashWallGroupSettings(_walls, _floors, AllWalls, AllFloors, elementTypes);
     }
@@ -542,7 +565,9 @@ internal sealed record ClashWallScanSnapshot(
         return Linked(row.FirstElement) ?? Linked(row.SecondElement) ?? "";
 
         string? Linked(ClashElement? element) =>
-            element?.MatchesProject(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath) == false ? element.TypeName : null;
+            element?.MatchesProject(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath) != false ? null
+            : element.TypeName.Length > 0 ? element.TypeName
+            : ClashGroupKey.UnreadType;
     }
 
     /// <summary>The other side of a clash between a local basic wall and another local wall or floor.</summary>

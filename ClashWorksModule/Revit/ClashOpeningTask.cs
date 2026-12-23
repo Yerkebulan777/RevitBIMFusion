@@ -287,7 +287,7 @@ internal static class ClashOpeningTask
         Document document,
         OpeningPlanRequest request,
         ClashWallGroupSettings? wallGroupSettings,
-        string elementType)
+        ClashIssue issue)
     {
         if (request.Pairs.Count != 1)
         {
@@ -297,7 +297,7 @@ internal static class ClashOpeningTask
         (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
         if (ClashWallJoinTask.CanFix(first, second))
         {
-            var wallFix = new ClashWallFixRequest(document, first, second, wallGroupSettings, request.Settings.Sanitize(), request.Clash) { ElementType = elementType };
+            var wallFix = new ClashWallFixRequest(document, first, second, wallGroupSettings, request.Settings.Sanitize(), request.Clash) { ElementType = issue.ElementTypeName };
             return ClashWallJoinTask.Execute(wallFix);
         }
 
@@ -320,7 +320,9 @@ internal static class ClashOpeningTask
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Конструкция не является базовой стеной или перекрытием текущей модели.");
         }
         ClashOpeningElement service = ReferenceEquals(host, first) ? second : first;
-        if (wallGroupSettings is not null && !ClashWallScanHandler.IsCut(wallGroupSettings, hostKind, host.Element, service, elementType))
+        if (wallGroupSettings is not null && !ClashWallScanHandler.IsCut(wallGroupSettings, hostKind, host.Element, service, issue.ElementTypeName,
+                // With a row of the service itself, the reported type is the service's and must still match.
+                reportNamedLayer: service.FromLayer && issue.ServiceRow is null))
         {
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Марка конструкции или тип элемента в модели не относится к группе «Авто».");
         }

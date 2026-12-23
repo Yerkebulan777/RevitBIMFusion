@@ -705,7 +705,9 @@ public sealed class ClashAutoFixTests
 
         host.OnConfirmAutoFix = () => Scan("Б-1");
         var vm = new ClashReviewViewModel(host, new ClashOpeningSettings(), NullLogger.Instance,
-            new ClashWallGroupSettings(["А"], ["Б"]));
+            new ClashWallGroupSettings(["А"], ["Б"])
+                .WithGroup(new(ClashHostKind.Wall, "А", ClashGroupKey.UnreadType), ClashWallGroup.Cut)
+                .WithGroup(new(ClashHostKind.Wall, "Б", ClashGroupKey.UnreadType), ClashWallGroup.Skip));
         await vm.ReadReportsAsync([path]);
         Scan("А-1", includesListPlacement: true);
         Assert.Equal(ClashWallGroup.Cut, Assert.Single(vm.ProjectIssues).WallGroup);

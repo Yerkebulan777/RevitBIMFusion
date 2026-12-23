@@ -10,10 +10,13 @@ internal sealed record ClashOpeningElement(Element Element, RevitLinkInstance? L
 {
     public string Key => Link is null ? Element.UniqueId : $"{Link.UniqueId}/{Element.UniqueId}";
 
+    /// <summary>True when the report named the insulation or lining and this is the service under it.</summary>
+    public bool FromLayer { get; init; }
+
     // An opening is made for the service itself; MeasureSource adds its insulation to the size.
     public ClashOpeningElement ForOpening() =>
         Element is InsulationLiningBase layer && layer.HostElementId.ToElementOrDefault(Element.Document) is { } host
-            ? this with { Element = host }
+            ? this with { Element = host, FromLayer = true }
             : this;
 }
 
