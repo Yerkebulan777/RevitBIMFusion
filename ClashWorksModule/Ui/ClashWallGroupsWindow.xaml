@@ -153,7 +153,7 @@
                         </Style>
                     </DataGridTextColumn.ElementStyle>
                 </DataGridTextColumn>
-                <DataGridTextColumn Header="Примеры марок" Binding="{Binding SampleCommentsText}" Width="*">
+                <DataGridTextColumn Header="Марки" Binding="{Binding SampleCommentsText}" Width="*">
                     <DataGridTextColumn.ElementStyle>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource CellText}">
                             <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
