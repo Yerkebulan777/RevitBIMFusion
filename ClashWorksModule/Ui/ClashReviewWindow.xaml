@@ -101,27 +101,24 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.ColumnSpan="2" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ComboBox Height="34" VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
-                      ItemsSource="{Binding ReportFileChoices}"
-                      SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
-                      ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Файлы отчётов">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="12,0,0,0" Padding="8,0"
-                          Tag="&#xE71C;" Content="Фильтр по статусу" />
-            <ToggleButton Grid.Column="2" x:Name="GroupFilter" Margin="8,0,0,0" Padding="8,0"
-                          Tag="&#xE71C;" Content="Фильтр по группам" IsEnabled="{Binding HasWallClashes}" />
-        </Grid>
+        <ComboBox Height="34" Margin="0,0,0,8" VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
+                  ItemsSource="{Binding ReportFileChoices}"
+                  SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
+                  ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Файлы отчётов">
+            <ComboBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
+                </DataTemplate>
+            </ComboBox.ItemTemplate>
+        </ComboBox>
+        <UniformGrid Grid.Column="1" Columns="2" Height="34" Margin="12,0,0,8">
+            <ToggleButton x:Name="StatusFilter" Margin="0,0,4,0" Padding="6,0"
+                          Tag="&#xE71C;" Content="По статусу" ToolTip="Фильтр по статусу"
+                          AutomationProperties.Name="Фильтр по статусу" />
+            <ToggleButton x:Name="GroupFilter" Margin="4,0,0,0" Padding="6,0"
+                          Tag="&#xE71C;" Content="По группам" ToolTip="Фильтр по группам"
+                          AutomationProperties.Name="Фильтр по группам" IsEnabled="{Binding HasWallClashes}" />
+        </UniformGrid>
 
         <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
             <WrapPanel Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
