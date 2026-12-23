@@ -985,7 +985,7 @@ internal sealed class ClashFocusHandler(
         {
             _logger.LogWarning("Clash {Clash}: cannot be marked resolved: {Reason}",
                 request.Issue.Name, _review.WhyNotResolvable(request.Document, request.Issue));
-            throw new ClashOpeningException("Сейчас коллизию нельзя отметить решённой. Приблизьте её зону и повторите.");
+            throw new ClashOpeningException("Сейчас нельзя записать статус «Исправлено». Приблизьте зону коллизии и повторите.");
         }
 
         foreach (ClashIssue row in new[] { request.Issue }.Concat(request.Issue.Inner))

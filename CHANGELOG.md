@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ClashWorks** names statuses as Navisworks does (Новый, Активн., Проанализировано, Подтверждено, Исправлено). The «Без статуса» filter is gone: rows with an unrecognized status are always listed. [ClashWorks](Docs/ClashWorks.md).
+- **ClashWorks** no longer hides an unresolved duct or pipe row under an insulation row whose status is filtered out, and no longer drops a highlighted neighbour when Revit fails to compute its intersection with the link. [ClashWorks](Docs/ClashWorks.md).
 - **FAMVAL** says in the dialog and in `warningMessage` when no BI Design project, or more than one, matches the model code. The worker log is now `{model}_validation.log`, so models in one folder no longer overwrite each other's log, and a failed log copy no longer fails the task.
 - A **headless** Revit whose add-in fails to start writes a failed ResultFile and closes instead of staying open.
 

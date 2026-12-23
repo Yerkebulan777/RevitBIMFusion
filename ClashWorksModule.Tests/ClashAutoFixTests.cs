@@ -47,8 +47,8 @@ public sealed class ClashAutoFixTests
         static string StatusText(ClashStatus status) => status switch
         {
             ClashStatus.Active => "Активн.",
-            ClashStatus.Reviewed => "Проверено",
-            ClashStatus.Approved => "Утверждено",
+            ClashStatus.Reviewed => "Проанализировано",
+            ClashStatus.Approved => "Подтверждено",
             ClashStatus.Resolved => "Исправлено",
             _ => "Создать",
         };
@@ -348,7 +348,7 @@ public sealed class ClashAutoFixTests
         Assert.Contains("создано: 1", vm.StatusText);
         Assert.Contains("объединено: 1", vm.StatusText);
         Assert.Contains("уже актуально: 1", vm.StatusText);
-        Assert.Contains("помечено решёнными: 3", vm.StatusText);
+        Assert.Contains("статус «Исправлено»: 3", vm.StatusText);
         Assert.Contains("пропущено: 1", vm.StatusText);
         Assert.Contains("ошибок: 1", vm.StatusText);
 
@@ -403,7 +403,7 @@ public sealed class ClashAutoFixTests
         Assert.Single(host.RaisedRequests, r => r.Request is ClashPaneAutoFixStep);
         Assert.Contains("Автоисправление остановлено", vm.StatusText);
         Assert.Contains("обработано 1 из 2", vm.StatusText);
-        Assert.Contains("помечено решёнными: 1", vm.StatusText);
+        Assert.Contains("статус «Исправлено»: 1", vm.StatusText);
         Assert.Equal(ClashStatus.Resolved, ClashReportReader.Read(path)[0].Issues.Single(i => i.Name == "C1").ReportStatus);
         Assert.Equal(ClashStatus.New, ClashReportReader.Read(path)[0].Issues.Single(i => i.Name == "C2").ReportStatus);
     }
@@ -706,7 +706,7 @@ public sealed class ClashAutoFixTests
         Assert.False(vm.IsAutoFixRunning);
         Assert.Contains("Автоисправление остановлено", vm.StatusText);
         Assert.Contains("обработано 1 из 2", vm.StatusText);
-        Assert.Contains("помечено решёнными: 1", vm.StatusText);
+        Assert.Contains("статус «Исправлено»: 1", vm.StatusText);
         Assert.Equal(ClashStatus.Resolved, ClashReportReader.Read(path)[0].Issues.Single(i => i.Name == "C1").ReportStatus);
         Assert.Equal(ClashStatus.New, ClashReportReader.Read(path)[0].Issues.Single(i => i.Name == "C2").ReportStatus);
     }

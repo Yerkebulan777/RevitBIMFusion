@@ -43,14 +43,14 @@ internal sealed record ClashAutoFixPlan(
         AppendSkip(text, "Конструкции «Пропустить»", SkippedWallSkipCount);
         AppendSkip(text, "Конструкции «Вручную»", SkippedWallManualCount);
         AppendSkip(text, "Прочие конструкции", SkippedNonWallCount);
-        AppendSkip(text, "Активные / проверенные / утверждённые", SkippedBlockedStatusCount);
+        AppendSkip(text, "Активн. / Проанализировано / Подтверждено", SkippedBlockedStatusCount);
         AppendSkip(text, "Без связи", SkippedMissingLinkCount);
-        AppendSkip(text, "Уже решённые", SkippedResolvedCount);
+        AppendSkip(text, "Исправлено", SkippedResolvedCount);
         AppendSkip(text, "Неполные данные", SkippedIncompleteCount);
 
         text.AppendLine();
         text.AppendLine(MarkResolved
-            ? "После обработки подтверждённые коллизии будут помечены «Исправлено» в HTML (с проверкой пересечения для отверстий)."
+            ? "После обработки успешно исправленные коллизии получат статус «Исправлено» в HTML (с проверкой пересечения для отверстий)."
             : "Статусы в HTML-отчёте изменяться не будут.");
         text.AppendLine();
         text.Append("Запустить автоматическое исправление?");
@@ -140,7 +140,7 @@ internal sealed class ClashAutoFixSummary(int total)
         AddPart(parts, "обновлено", Updated);
         AddPart(parts, "объединено", Merged);
         AddPart(parts, "уже актуально", AlreadyCurrent);
-        AddPart(parts, "помечено решёнными", MarkedResolved);
+        AddPart(parts, "статус «Исправлено»", MarkedResolved);
         AddPart(parts, "не подтверждено пересечение", ResolutionCheckFailed);
         AddPart(parts, "пропущено", Skipped);
         AddPart(parts, "ошибок", Failed);

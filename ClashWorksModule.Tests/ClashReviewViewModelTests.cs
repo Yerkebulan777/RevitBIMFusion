@@ -141,7 +141,6 @@ public sealed class ClashReviewViewModelTests
         Assert.True(vm.ShowNew);
         Assert.True(vm.ShowActive);
         Assert.True(vm.ShowReviewed);
-        Assert.True(vm.ShowUnknown);
         Assert.False(vm.ShowApproved);
         Assert.False(vm.ShowResolved);
     }
@@ -842,7 +841,7 @@ public sealed class ClashReviewViewModelTests
         Assert.Contains(host.RaisedRequests, raised => raised.Request is ClashPaneClearHighlight);
 
         vm.ApplyUpdate(new ClashPaneUpdate("Связь заменена.", null, true));
-        Assert.Contains("отмечено решённым", vm.StatusText);
+        Assert.Contains("статус «Исправлено»", vm.StatusText);
         Assert.Contains("Связь заменена.", vm.StatusText);
     }
 
@@ -976,17 +975,7 @@ public sealed class ClashReviewViewModelTests
     {
         using var temp = new TestSupport.TempDirectory();
         string report = Path.Combine(temp.Create(), "merged.html");
-        static string Row(string name, string status, int service) =>
-            $"<tr><td>{name}</td><td>{status}</td>"
-            + @"<td class=""item1Content"">Element ID: 10</td><td class=""item1Content"">C:\Model.rvt</td>"
-            + $@"<td class=""item2Content"">Element ID: {service}</td><td class=""item2Content"">C:\Model.rvt</td></tr>";
-        File.WriteAllText(report,
-            "<table class=\"mainTable\"><tr class=\"headerRow\"><td>Clash Name</td><td>Status</td>"
-            + "<td class=\"item1Header\">Item ID</td><td class=\"item1Header\">Path</td>"
-            + "<td class=\"item2Header\">Item ID</td><td class=\"item2Header\">Path</td></tr>"
-            + Row("Duct", inner, 20) + Row("Insulation", outer, 21) + "</table>");
-        var (vm, host) = await ImportReportsAsync(report);
-        ClashIssue.MergeLayers(vm.ProjectIssues, item => item.Id == 21 ? (20L, ClashLayer.Insulation) : null);
+        var (vm, host) = await ImportMergedRowsAsync(report, outer, inner);
         ClashIssue listed = Assert.Single(vm.ProjectIssues, issue => !issue.IsInner);
         host.WasZoneZoomedResult = true;
         vm.SetSelection([listed], listed);
@@ -998,6 +987,94 @@ public sealed class ClashReviewViewModelTests
             .ToDictionary(issue => issue.Name, issue => issue.Status);
         Assert.Equal(Enum.Parse<ClashStatus>(outerAfter), saved["Insulation"]);
         Assert.Equal(Enum.Parse<ClashStatus>(innerAfter), saved["Duct"]);
+    }
+
+    // Approved rows are hidden by default, but an undecided duct under an approved insulation row must stay in sight.
+    [Theory]
+    [InlineData("Approved", "New", true)]
+    [InlineData("Approved", "Active", true)]
+    [InlineData("Approved", "Approved", false)]
+    [InlineData("Approved", "Resolved", false)]
+    [InlineData("Resolved", "Resolved", false)]
+    public async Task MergedRowIsListedWhileAHiddenLayerIsOpen(string outer, string inner, bool expected)
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var (vm, _) = await ImportMergedRowsAsync(Path.Combine(temp.Create(), "merged.html"), outer, inner);
+        ClashIssue listed = Assert.Single(vm.ProjectIssues, issue => !issue.IsInner);
+
+        Assert.Equal(expected, vm.IsListed(listed));
+    }
+
+    [Fact]
+    public async Task ResolvedHiddenLayerDoesNotListAnApprovedRow()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var (vm, _) = await ImportMergedRowsAsync(Path.Combine(temp.Create(), "merged.html"), "Approved", "Resolved");
+        vm.ShowResolved = true;
+
+        Assert.False(vm.IsListed(Assert.Single(vm.ProjectIssues, issue => !issue.IsInner)));
+    }
+
+    // The row's status is its first unresolved layer (Approved); the open layer after it must still count.
+    [Fact]
+    public async Task MergedRowIsListedWhenOnlyALaterHiddenLayerIsOpen()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var (vm, _) = await ImportMergedRowsAsync(Path.Combine(temp.Create(), "merged.html"), "Resolved", "Approved", lining: "New");
+        ClashIssue listed = Assert.Single(vm.ProjectIssues, issue => !issue.IsInner);
+
+        Assert.Equal(ClashStatus.Approved, listed.Status);
+        Assert.True(vm.IsListed(listed));
+    }
+
+    [Fact]
+    public async Task WallGroupFilterHidesAMergedRowWithAnOpenLayer()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var (vm, _) = await ImportMergedRowsAsync(Path.Combine(temp.Create(), "merged.html"), "Approved", "New");
+        ClashIssue listed = Assert.Single(vm.ProjectIssues, issue => !issue.IsInner);
+        listed.WallGroup = ClashWallGroup.Skip;
+        Assert.True(vm.IsListed(listed));
+
+        vm.ShowWallSkip = false;
+
+        Assert.False(vm.IsListed(listed));
+    }
+
+    [Fact]
+    public async Task RowWithAnUnrecognizedStatusIsAlwaysListed()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var (vm, _) = await ImportMergedRowsAsync(Path.Combine(temp.Create(), "merged.html"), "Черновик", "Resolved");
+        vm.ShowNew = vm.ShowActive = vm.ShowReviewed = vm.ShowApproved = vm.ShowResolved = false;
+
+        ClashIssue listed = Assert.Single(vm.ProjectIssues, issue => !issue.IsInner);
+        Assert.Equal(ClashStatus.Unknown, listed.Status);
+        Assert.True(vm.IsListed(listed));
+    }
+
+    // The insulation row (outer) hides the duct row (inner) and the optional lining row of the same wall.
+    private static async Task<(ClashReviewViewModel Vm, FakeHost Host)> ImportMergedRowsAsync(
+        string report, string outer, string inner, string? lining = null)
+    {
+        static string Row(string name, string status, int service) =>
+            $"<tr><td>{name}</td><td>{status}</td>"
+            + @"<td class=""item1Content"">Element ID: 10</td><td class=""item1Content"">C:\Model.rvt</td>"
+            + $@"<td class=""item2Content"">Element ID: {service}</td><td class=""item2Content"">C:\Model.rvt</td></tr>";
+        File.WriteAllText(report,
+            "<table class=\"mainTable\"><tr class=\"headerRow\"><td>Clash Name</td><td>Status</td>"
+            + "<td class=\"item1Header\">Item ID</td><td class=\"item1Header\">Path</td>"
+            + "<td class=\"item2Header\">Item ID</td><td class=\"item2Header\">Path</td></tr>"
+            + Row("Duct", inner, 20) + Row("Insulation", outer, 21)
+            + (lining is null ? "" : Row("Lining", lining, 22)) + "</table>");
+        var (vm, host) = await ImportReportsAsync(report);
+        ClashIssue.MergeLayers(vm.ProjectIssues, item => item.Id switch
+        {
+            21 => (20L, ClashLayer.Insulation),
+            22 => (20L, ClashLayer.Lining),
+            _ => null,
+        });
+        return (vm, host);
     }
 
     [Fact]

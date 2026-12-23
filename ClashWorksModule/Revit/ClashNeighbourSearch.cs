@@ -151,7 +151,7 @@ internal static class ClashNeighbourSearch
 
             ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate);
             _intersections.Add(id, geometry);
-            if (IntersectsLink(geometry.Solids, linked, first))
+            if (IntersectsLink(geometry.Solids, candidate, first))
             {
                 return geometry;
             }
@@ -159,6 +159,34 @@ internal static class ClashNeighbourSearch
             _intersections.Remove(id);
             geometry.Dispose();
             return null;
+        }
+
+        private bool IntersectsLink(List<Solid> solids, Element candidate, int first)
+        {
+            foreach (Solid solid in solids)
+            {
+                for (int i = first; i < linked.Count; i++)
+                {
+                    if (Apart(solid, linked[i], 0))
+                    {
+                        continue;
+                    }
+
+                    bool? penetrates = Penetrates(solid, linked[i]);
+                    // Revit's own filter decides when the boolean fails: a missed neighbour is worse than one that only touches the link.
+                    if (penetrates is null && _filters[i].PassesFilter(candidate))
+                    {
+                        _logger.LogWarning("Clash {Clash}: solid intersection failed for neighbour {Id}, accepted by the intersection filter",
+                            input.Clash, ElementIdHelper.GetRaw(candidate.Id));
+                        return true;
+                    }
+                    if (penetrates == true)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
     }
 
@@ -189,21 +217,6 @@ internal static class ClashNeighbourSearch
         var ids = new HashSet<ElementId>(collector.WhereElementIsNotElementType().WherePasses(nearby).ToElementIds());
         ids.UnionWith(connected);
         return ids;
-    }
-
-    private static bool IntersectsLink(List<Solid> solids, List<Solid> linked, int first)
-    {
-        foreach (Solid solid in solids)
-        {
-            for (int i = first; i < linked.Count; i++)
-            {
-                if (!Apart(solid, linked[i], 0) && Penetrates(solid, linked[i]))
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     // A side contact between crossed pipes can be far from every tessellated end edge.
@@ -267,7 +280,8 @@ internal static class ClashNeighbourSearch
         }
     }
 
-    private static bool Penetrates(Solid solid, Solid obstacle)
+    // Null when Revit cannot compute the intersection, which is not the same as no intersection.
+    private static bool? Penetrates(Solid solid, Solid obstacle)
     {
         try
         {
@@ -276,7 +290,7 @@ internal static class ClashNeighbourSearch
         }
         catch (Autodesk.Revit.Exceptions.InvalidOperationException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -295,7 +309,7 @@ internal static class ClashNeighbourSearch
                 {
                     continue;
                 }
-                if (Penetrates(solid, current) || EdgesNearFaces(solid, current, tolerance) || EdgesNearFaces(current, solid, tolerance))
+                if (Penetrates(solid, current) == true || EdgesNearFaces(solid, current, tolerance) || EdgesNearFaces(current, solid, tolerance))
                 {
                     return true;
                 }

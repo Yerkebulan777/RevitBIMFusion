@@ -25,13 +25,13 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private const string AutoSymbolLabel = "Авто";
     private const string DefaultOpeningToolTip = "Для пересечения со стеной или плитой";
     // The tooltip while the opening button only marks the report entry: a press resolves the clash.
-    private const string ResolvedInPlaceToolTip = "Уже на месте — нажатие пометит коллизию решённой";
+    private const string ResolvedInPlaceToolTip = "Уже на месте — нажатие запишет статус «Исправлено»";
     private const string ImportFailedStatus = "Не удалось загрузить отчёт. См. журнал.";
     private const string SettingsRangeMessage = "Зазоры, отметка, объединение: 0..10000 мм; размер: 1..10000 мм.";
     private const string ZoneZoomToolTip = "Доступно после приближения зоны коллизии: откройте строку ещё раз";
     private const string MarkActiveText = "Сделать активной";
     private const string UnmarkActiveText = "Снять активность";
-    private const string BlockedText = "Активная, проверенная или утверждённая коллизия — вставка отверстия и задания заблокирована.";
+    private const string BlockedText = "Статус «Активн.», «Проанализировано» или «Подтверждено» — вставка отверстия и задания заблокирована.";
     private const string IdleStatus = "Откройте модель и загрузите HTML-отчёт.";
 
     private readonly IClashReviewHost _host;
@@ -103,7 +103,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool _showReviewed = true;
     private bool _showApproved;
     private bool _showResolved;
-    private bool _showUnknown = true;
     private bool _showWallCut = true;
     private bool _showWallSkip = true;
     private bool _showWallManual = true;
@@ -242,7 +241,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     public bool ShowReviewed { get => _showReviewed; set => SetFilter(ref _showReviewed, value); }
     public bool ShowApproved { get => _showApproved; set => SetFilter(ref _showApproved, value); }
     public bool ShowResolved { get => _showResolved; set => SetFilter(ref _showResolved, value); }
-    public bool ShowUnknown { get => _showUnknown; set => SetFilter(ref _showUnknown, value); }
     public bool ShowWallCut { get => _showWallCut; set => SetFilter(ref _showWallCut, value); }
     public bool ShowWallSkip { get => _showWallSkip; set => SetFilter(ref _showWallSkip, value); }
     public bool ShowWallManual { get => _showWallManual; set => SetFilter(ref _showWallManual, value); }
@@ -357,9 +355,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>True when the issue belongs in the list: not an inner row of a merged clash, and its status and wall group are shown.</summary>
+    /// <summary>True when the issue belongs in the list: not an inner row of a merged clash, and its status (or that of an unresolved hidden layer) and wall group are shown.</summary>
     public bool IsListed(ClashIssue issue) =>
-        issue is { IsInner: false } && IsStatusSelected(issue.Status) && IsWallGroupSelected(issue.WallGroup);
+        issue is { IsInner: false } && IsWallGroupSelected(issue.WallGroup)
+        && (IsStatusSelected(issue.Status)
+            || issue.Inner.Any(row => row.OwnStatus != ClashStatus.Resolved && IsStatusSelected(row.OwnStatus)));
 
     /// <summary>Keeps the grid's selection as the window knows it; blocked rows are removed from it.</summary>
     public void SetSelection(IReadOnlyList<ClashIssue> selected, ClashIssue? current)
@@ -1053,7 +1053,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ClashStatus.Reviewed => ShowReviewed,
         ClashStatus.Approved => ShowApproved,
         ClashStatus.Resolved => ShowResolved,
-        _ => ShowUnknown,
+        // Not a Navisworks status, so it has no filter: hiding the row would lose the clash.
+        _ => true,
     };
 
     private bool IsWallGroupSelected(ClashWallGroup group) => group switch
@@ -1357,7 +1358,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                     }
                     string names = string.Join(", ", rows.Select(item => item.Row.Name));
                     _logger.LogInformation("Clash {Clash} marked {Status} in {Path}", names, status, reportPath);
-                    SetStatus($"{names}: {(status == ClashStatus.Active ? "отмечено активным." : "активность снята.")}");
+                    SetStatus($"{names}: {(status == ClashStatus.Active ? "статус «Активн.»." : "статус «Новый».")}");
                 }
                 RefreshIssues();
                 UpdateActions();
@@ -1659,7 +1660,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
             string names = string.Join(", ", new[] { issue }.Concat(issue.Inner).Select(row => row.Name));
             _logger.LogInformation("Clash {Clash} marked resolved in {Path}", names, reportPath);
-            string resolvedText = $"{names}: отмечено решённым.";
+            string resolvedText = $"{names}: статус «Исправлено».";
             _resolvedNotice = (string.IsNullOrWhiteSpace(prefixMessage) ? resolvedText : $"{prefixMessage} {resolvedText}", ClashMessageSeverity.Info);
             SetStatus(_resolvedNotice.Value.Text);
             _openingPreview = null;
@@ -1669,7 +1670,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             {
                 if (!_closed && _autoFix is null && !_savingBatchResolutions && _host.HasPendingClear)
                 {
-                    RaiseView(new ClashPaneClearHighlight(), "Отмечено решённым. Подсветка снимется при следующем действии.");
+                    RaiseView(new ClashPaneClearHighlight(), "Статус «Исправлено» записан. Подсветка снимется при следующем действии.");
                 }
             });
 

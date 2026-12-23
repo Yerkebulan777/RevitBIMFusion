@@ -115,12 +115,11 @@
 
         <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
             <WrapPanel>
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новые" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активные" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проверенные" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Утверждённые" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Решённые" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowUnknown}" Content="Без статуса" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новый" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активн." />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проанализировано" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Подтверждено" />
+                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Исправлено" />
             </WrapPanel>
             <WrapPanel Visibility="{Binding HasWallClashes, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,4" Text="Группы:" />
@@ -272,7 +271,7 @@
                     <Button Tag="&#xE769;" Margin="4,0,0,0" Padding="4,0"
                             Command="{Binding ActiveCommand}" Content="{Binding ActiveButtonText}"
                             ToolTipService.ShowOnDisabled="True"
-                            ToolTip="Активная коллизия не получает отверстие и задание. Статус записывается в отчёт; проверенные и утверждённые не меняются. Доступно после приближения зоны коллизии (повторного открытия строки)" />
+                            ToolTip="Коллизия со статусом «Активн.» не получает отверстие и задание. Статус записывается в отчёт; «Проанализировано» и «Подтверждено» не меняются. Доступно после приближения зоны коллизии (повторного открытия строки)" />
                     <Button Tag="&#xE73E;" Margin="4,0,0,0" Padding="4,0"
                             Command="{Binding ResolveCommand}" Content="Пометить решённым"
                             ToolTipService.ShowOnDisabled="True" ToolTip="Доступно после приближения зоны коллизии: откройте строку ещё раз" />
