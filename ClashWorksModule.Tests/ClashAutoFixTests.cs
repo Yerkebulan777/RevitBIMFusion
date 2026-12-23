@@ -127,6 +127,8 @@ public sealed class ClashAutoFixTests
 
     [Theory]
     [InlineData(2.0, 4.0, 4.0, 0.0, true)]   // prism through the whole wall
+    [InlineData(2.04, 4.0, 4.16, 0.0, true)] // faces within 5 %
+    [InlineData(2.1, 4.0, 4.4, 0.0, false)]  // faces 10 % apart
     [InlineData(1.2, 4.0, 4.0, 0.0, false)]  // part of the thickness
     [InlineData(2.0, 4.0, 0.0, 0.0, false)]  // does not reach the far face
     [InlineData(2.0, 4.0, 4.0, 0.2, false)]  // crosses at an angle
