@@ -48,7 +48,10 @@ internal static class ClashWallJoinTask
             : result.Outcome == ClashAutoFixOutcome.Failed ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning;
         // After a failed rollback the wall must be checked by hand before another try.
         return new ClashOpeningExecutionResult(succeeded, result.Message,
-            Preview(issue, result.Message, canExecute: !succeeded && !result.Abort, severity), ElementId: result.ElementId);
+            Preview(issue, result.Message, canExecute: !succeeded && !result.Abort, severity), ElementId: result.ElementId)
+        {
+            IntersectionRemoved = succeeded,
+        };
     }
 
     public static ClashAutoFixExecutionResult Execute(

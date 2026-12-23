@@ -190,6 +190,18 @@ internal static class ClashGeometryExtractor
         return new ClashOverlayGeometry(triangles, segments, bounds);
     }
 
+    /// <summary>The overlay once the clash is gone from the model: without the outline of the common volume.</summary>
+    public static ClashOverlayGeometry? WithoutIntersection(ClashOverlayGeometry? overlay)
+    {
+        if (overlay is null)
+        {
+            return null;
+        }
+
+        OverlaySegment[] segments = overlay.Segments.Where(segment => segment.Kind != OverlaySegmentKind.Intersection).ToArray();
+        return segments.Length == 0 && overlay.Triangles.Count == 0 ? null : overlay with { Segments = segments };
+    }
+
     public static ClashOverlayGeometry? WithPreviewSegments(ClashOverlayGeometry? baseOverlay, IReadOnlyList<OverlaySegment>? previewSegments)
     {
         if (previewSegments is null || previewSegments.Count == 0)

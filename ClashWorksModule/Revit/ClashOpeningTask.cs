@@ -23,7 +23,11 @@ internal sealed record ClashOpeningPreview(
     bool ResolveOnly = false,
     bool IsWallFix = false);
 
-internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null);
+internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null)
+{
+    /// <summary>The model no longer has the clashing volume; a placed task leaves it.</summary>
+    public bool IntersectionRemoved { get; init; }
+}
 
 internal sealed record ClashAutoFixExecutionResult(
     ClashAutoFixOutcome Outcome,
@@ -274,7 +278,10 @@ internal static class ClashOpeningTask
         ClashOpeningPreview? updatedPreview = singleIssue is null
             ? null
             : ToPreview(singleIssue, plan, ElementIdHelper.GetRaw(id));
-        return new ClashOpeningExecutionResult(true, message, updatedPreview, ElementId: id);
+        return new ClashOpeningExecutionResult(true, message, updatedPreview, ElementId: id)
+        {
+            IntersectionRemoved = plan.Mode == ClashOpeningMode.Opening,
+        };
     }
 
     public static ClashAutoFixExecutionResult ExecuteAutoFix(

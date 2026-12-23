@@ -842,6 +842,10 @@ internal sealed class ClashFocusHandler(
         ElementId? focusedViewId = _lastFocusedDocument is not null && _lastFocusedDocument.Equals(document) ? _lastFocusedViewId : null;
         if (result.Succeeded && focusedViewId is { } viewId)
         {
+            if (result.IntersectionRemoved)
+            {
+                _lastBaseOverlay = ClashGeometryExtractor.WithoutIntersection(_lastBaseOverlay);
+            }
             if (_lastBaseOverlay is not null)
             {
                 _overlayServer.SetScene(document, viewId, _lastBaseOverlay);
