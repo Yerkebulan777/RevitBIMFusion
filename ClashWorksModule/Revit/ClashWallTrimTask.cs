@@ -73,6 +73,12 @@ internal static class ClashWallTrimTask
                     double shift = (offset - (wall.Orientation * offset.DotProduct(wall.Orientation))).GetLength();
                     if (!ClashWallJoinRules.IsPrism(Math.Abs(piece.Volume), frontArea, backArea, shift, wall.Width))
                     {
+                        _logger.LogInformation(
+                            "Clash {Clash}: not a prism: wall={Wall}, width={Width:F0} mm, depth={Depth:F1} mm, "
+                            + "back/front={Ratio:F3}, shift={Shift:F1} mm, pieces={Pieces}",
+                            clash, ElementIdHelper.GetRaw(wall.Id), UnitManager.FootToMm(wall.Width),
+                            UnitManager.FootToMm(Math.Abs(piece.Volume) / frontArea), backArea / frontArea,
+                            UnitManager.FootToMm(shift), pieces.Count);
                         return Skipped("Пересечение не насквозь или под углом: исправьте вручную.");
                     }
 
