@@ -55,7 +55,7 @@ internal sealed class ClashWallScanHandler(Action<ClashWallScanSnapshot?> onComp
         var key = new ClashGroupKey(kind, ClashWallPrefix.Extract(ReadMark(host)), reportedType);
         return groups.Classify(key) == ClashWallGroup.Cut
             && (other.Link is null
-                || groups.Classify(key with { ElementType = ClashGroupKey.NormalizeType(other.Element.Name) }) == ClashWallGroup.Cut);
+                || !groups.ExcludesType(key with { ElementType = ClashGroupKey.NormalizeType(other.Element.Name) }));
     }
 
     public string GetName() => "RevitBIMFusion.ClashWorks.WallScan";

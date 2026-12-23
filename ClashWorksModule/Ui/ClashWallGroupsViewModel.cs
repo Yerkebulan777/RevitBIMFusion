@@ -20,7 +20,7 @@ internal sealed class ClashWallGroupRow(
     public ClashHostKind HostKind => Key.Kind;
     public string HostKindLabel => HostKind == ClashHostKind.Floor ? "Перекрытие" : "Стена";
     public string Prefix => Key.Prefix;
-    public string ElementTypeText => Key.ElementType.Length == 0 ? "Все типы" : Key.ElementType;
+    public string ElementTypeText => Key.ElementType.Length == 0 ? "Без типа из связи" : Key.ElementType;
     public string DisplayPrefix => string.IsNullOrEmpty(Prefix) ? "(без префикса)" : Prefix;
     public bool IsInModel { get; } = sampleComments is not null;
     public string ClashCountText { get; } = clashCount?.ToString() ?? "–";
@@ -54,7 +54,6 @@ internal sealed class ClashWallGroupRow(
     public bool IsManual => _group == ClashWallGroup.Manual;
     public bool IsNeedsAttention => IsInModel && _group == ClashWallGroup.Manual;
 
-    // Sent even for the shown group: that click drops a rule of a type that now equals its prefix.
     public ICommand SetCutCommand => field ??= new RelayCommand(() => onGroupChanged(this, ClashWallGroup.Cut));
     public ICommand SetSkipCommand => field ??= new RelayCommand(() => onGroupChanged(this, ClashWallGroup.Skip));
     public ICommand SetManualCommand => field ??= new RelayCommand(() => onGroupChanged(this, ClashWallGroup.Manual));
@@ -156,11 +155,7 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
     {
         _editedKeys.Add(row.Key);
         _settings = _settings.WithGroup(row.Key, group);
-        // Types without their own rule follow the prefix.
-        foreach (ClashWallGroupRow other in Rows)
-        {
-            other.Show(_settings.Classify(other.Key));
-        }
+        row.Show(_settings.Classify(row.Key));
         UpdateSummary();
     }
 
@@ -195,10 +190,7 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
         var statsByKey = _snapshot?.Prefixes.ToDictionary(stats => new ClashGroupKey(stats.HostKind, stats.Prefix)) ?? [];
         IEnumerable<ClashGroupKey> keys = _clashCounts?.Keys ?? SavedKeys().Union(_editedKeys).Union(statsByKey.Keys);
 
-        // Every prefix keeps its «Все типы» row: it sets the group for types without their own rule.
         var rowsByPrefix = keys
-            .SelectMany(key => new[] { PrefixKey(key), key })
-            .Distinct()
             .Select(CreateRow)
             .GroupBy(row => PrefixKey(row.Key));
 

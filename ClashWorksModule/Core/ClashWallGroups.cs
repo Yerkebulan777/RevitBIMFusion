@@ -20,7 +20,7 @@ internal enum ClashWallGroup
     Manual = 3,
 }
 
-/// <summary>One row of the groups window. An empty element type stands for the rule of the whole prefix.</summary>
+/// <summary>One row of the groups window. An empty element type: a clash with no type from a link.</summary>
 internal readonly record struct ClashGroupKey(ClashHostKind Kind, string Prefix, string ElementType = "")
 {
     /// <summary>One line without the characters XML cannot store, so a saved rule finds its type again.</summary>
@@ -178,9 +178,19 @@ internal sealed class ClashWallGroupSettings
         return (cut, skip, manual);
     }
 
-    /// <summary>Group of a clash: the rule set for its prefix and element type together, otherwise the rule of its prefix.</summary>
-    public ClashWallGroup Classify(ClashGroupKey key) =>
-        _elementTypes.TryGetValue(key, out ClashWallGroup group) ? group : ClassifyPrefix(key.Kind, key.Prefix);
+    /// <summary>A linked element type is automated only by its own rule; the prefix rule covers clashes without a type.</summary>
+    public ClashWallGroup Classify(ClashGroupKey key)
+    {
+        if (key.ElementType.Length == 0 || key.Kind == ClashHostKind.None)
+        {
+            return ClassifyPrefix(key.Kind, key.Prefix);
+        }
+        return _elementTypes.TryGetValue(key, out ClashWallGroup group) ? group : ClashWallGroup.Manual;
+    }
+
+    /// <summary>True when the user set this type to anything but «Авто».</summary>
+    public bool ExcludesType(ClashGroupKey key) =>
+        _elementTypes.TryGetValue(key, out ClashWallGroup group) && group != ClashWallGroup.Cut;
 
     public ClashWallGroupSettings WithGroup(ClashGroupKey key, ClashWallGroup group)
     {
@@ -191,22 +201,17 @@ internal sealed class ClashWallGroupSettings
 
         key = key with { Prefix = ClashWallPrefix.Extract(key.Prefix) };
         ClashWallGroup clamped = ClampGroup(group);
-        bool isPrefixGroup = ClassifyPrefix(key.Kind, key.Prefix) == clamped;
         if (key.ElementType.Length == 0)
         {
-            return isPrefixGroup ? this : WithPrefixGroup(key.Kind, key.Prefix, clamped);
+            return ClassifyPrefix(key.Kind, key.Prefix) == clamped ? this : WithPrefixGroup(key.Kind, key.Prefix, clamped);
+        }
+        if (_elementTypes.TryGetValue(key, out ClashWallGroup current) && current == clamped)
+        {
+            return this;
         }
 
-        // A type set back to the group of its prefix follows the prefix again.
-        var elementTypes = new Dictionary<ClashGroupKey, ClashWallGroup>(_elementTypes);
-        if (isPrefixGroup)
-        {
-            elementTypes.Remove(key);
-        }
-        else
-        {
-            elementTypes[key] = clamped;
-        }
+        // «Вручную» is stored too: ExcludesType must tell it from a type nobody has set.
+        var elementTypes = new Dictionary<ClashGroupKey, ClashWallGroup>(_elementTypes) { [key] = clamped };
         return new ClashWallGroupSettings(_walls, _floors, AllWalls, AllFloors, elementTypes);
     }
 

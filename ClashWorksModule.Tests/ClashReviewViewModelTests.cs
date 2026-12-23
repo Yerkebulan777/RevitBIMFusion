@@ -1386,7 +1386,9 @@ public sealed class ClashReviewViewModelTests
         host.IsReportDocumentActive = true;
         ClashWallScanSnapshot scan = ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "СЖМ-1")]);
         var pipe = new ClashGroupKey(ClashHostKind.Wall, "СЖМ", "Сталь");
-        vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ"]).WithGroup(pipe, ClashWallGroup.Skip));
+        vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ"])
+            .WithGroup(pipe, ClashWallGroup.Skip)
+            .WithGroup(pipe with { ElementType = "Пластик" }, ClashWallGroup.Cut));
 
         foreach ((int index, string type, ClashWallGroup expected) in new[] { (0, "Сталь", ClashWallGroup.Skip), (1, "Пластик", ClashWallGroup.Cut) })
         {

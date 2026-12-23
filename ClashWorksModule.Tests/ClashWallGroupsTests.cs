@@ -479,20 +479,22 @@ public sealed class ClashWallGroupsTests
     }
 
     [Fact]
-    public void ElementTypeRuleOverridesPrefixSurvivesSaveAndFollowsPrefixWhenReset()
+    public void LinkedTypeIsAutomatedOnlyByItsOwnRule()
     {
         var pipe = new ClashGroupKey(ClashHostKind.Wall, "СЖМ", "Сталь <ГОСТ> & t=2");
         var duct = pipe with { ElementType = "Воздуховод" };
         var rules = new ClashWallGroupSettings(["СЖМ"]).WithGroup(pipe, ClashWallGroup.Manual);
         Assert.Equal(ClashWallGroup.Manual, rules.Classify(pipe));
-        Assert.Equal(ClashWallGroup.Cut, rules.Classify(duct));
+        Assert.Equal(ClashWallGroup.Manual, rules.Classify(duct));
+        Assert.False(rules.ExcludesType(duct));
+        Assert.Equal(ClashWallGroup.Cut, rules.Classify(pipe with { ElementType = "" }));
         Assert.Equal(ClashWallGroup.Manual, rules.Classify(pipe with { Kind = ClashHostKind.Floor }));
 
         // The rule belongs to the prefix and type together: the same type under another prefix is untouched.
         var mixed = new ClashWallGroupSettings(skipPrefixes: ["СЖМ", "ПМ"]).WithGroup(pipe, ClashWallGroup.Cut);
         Assert.Equal(ClashWallGroup.Cut, mixed.Classify(pipe));
-        Assert.Equal(ClashWallGroup.Skip, mixed.Classify(duct));
-        Assert.Equal(ClashWallGroup.Skip, mixed.Classify(pipe with { Prefix = "ПМ" }));
+        Assert.Equal(ClashWallGroup.Manual, mixed.Classify(duct));
+        Assert.Equal(ClashWallGroup.Manual, mixed.Classify(pipe with { Prefix = "ПМ" }));
 
         using var temp = new TempDirectory();
         string path = Path.Combine(temp.Create(), "ClashWallGroups.xml");
@@ -500,13 +502,12 @@ public sealed class ClashWallGroupsTests
         ClashWallGroupSettings loaded = ClashWallGroupSettings.Load(path);
         Assert.Equal(ClashWallGroup.Manual, loaded.Classify(pipe));
         Assert.Equal(ClashWallGroup.Skip, loaded.Classify(duct));
+        Assert.True(loaded.ExcludesType(pipe));
         Assert.Equal(["СЖМ"], loaded.CutPrefixes);
-
-        Assert.Empty(rules.WithGroup(pipe, ClashWallGroup.Cut).ElementTypeKeys);
     }
 
     [Fact]
-    public void WindowSplitsPrefixByElementTypeAndPrefixRowMovesTypesWithoutOwnRule()
+    public void WindowShowsOneRowPerElementTypeAndEachIsSetSeparately()
     {
         var scan = ClashWallScanSnapshot.Build("Model", [(1, ClashHostKind.Wall, "ПМ-1")]);
         var counts = new Dictionary<ClashGroupKey, int>
@@ -515,13 +516,13 @@ public sealed class ClashWallGroupsTests
             [new(ClashHostKind.Wall, "ПМ", "Воздуховод")] = 2,
         };
         var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => { }, () => { });
-        Assert.Equal(["Все типы", "Воздуховод", "Труба"], vm.Rows.Select(row => row.ElementTypeText));
-        Assert.Equal(["0", "2", "3"], vm.Rows.Select(row => row.ClashCountText));
+        Assert.Equal(["Воздуховод", "Труба"], vm.Rows.Select(row => row.ElementTypeText));
+        Assert.Equal(["2", "3"], vm.Rows.Select(row => row.ClashCountText));
 
-        vm.Rows[2].SetSkipCommand.Execute(null);
+        vm.Rows[1].SetSkipCommand.Execute(null);
         vm.Rows[0].SetCutCommand.Execute(null);
-        Assert.True(vm.Rows[1].IsCut);
-        Assert.True(vm.Rows[2].IsSkip);
+        Assert.True(vm.Rows[0].IsCut);
+        Assert.True(vm.Rows[1].IsSkip);
         Assert.Contains("Авто — 2 · Пропустить — 3 · Вручную — 0", vm.SummaryText);
     }
 
@@ -537,22 +538,6 @@ public sealed class ClashWallGroupsTests
         Assert.Equal("Труба", Find(local, linked));
         Assert.Equal("Труба", Find(linked, local));
         Assert.Equal("", Find(local, local with { Id = 3 }));
-    }
-
-    [Fact]
-    public void ClickingTheShownGroupDropsARuleThatEqualsItsPrefix()
-    {
-        var counts = new Dictionary<ClashGroupKey, int> { [new(ClashHostKind.Wall, "ПМ", "Труба")] = 1 };
-        var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), null, counts, () => { }, _ => { }, () => { });
-        vm.Rows[1].SetCutCommand.Execute(null);
-        vm.Rows[0].SetCutCommand.Execute(null);
-        vm.Rows[0].SetSkipCommand.Execute(null);
-        Assert.True(vm.Rows[1].IsCut);
-
-        vm.Rows[0].SetCutCommand.Execute(null);
-        vm.Rows[1].SetCutCommand.Execute(null);
-        vm.Rows[0].SetSkipCommand.Execute(null);
-        Assert.True(vm.Rows[1].IsSkip);
     }
 
     [Theory]
