@@ -562,7 +562,10 @@ internal static class ClashOpeningTask
         {
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
             // After the measurement, so a clash that is gone still reports no intersection; before the diagonal a long run exceeds.
-            RefuseRunAlongSlab(pair);
+            if (LiesAlongSlab(pair))
+            {
+                throw new ClashOpeningException("Труба или воздуховод вдоль перекрытия: отверстие запрещено.");
+            }
             if (ClashOpeningSizing.ExceedsDiagonal(body, settings.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
             {
                 throw new ClashOpeningException($"Диагональ коллизии превышает {settings.MaxClashDiagonalMm} мм.");
@@ -575,18 +578,15 @@ internal static class ClashOpeningTask
         return (combined!.Value, [.. bodies], maxClearanceMm);
     }
 
-    // A straight pipe or duct lying along a slab would need a slot the length of its run: not an opening.
-    private static void RefuseRunAlongSlab(ResolvedPair pair)
+    // A pipe or duct lying along a slab would need a slot the length of its run: it takes no opening and widens none.
+    private static bool LiesAlongSlab(ResolvedPair pair)
     {
-        if (pair.Host.Element is Floor && pair.Kind is ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct
-            && pair.Source.Element is MEPCurve { Location: LocationCurve { Curve: Line axis } })
+        if (pair.Host.Element is not Floor || pair.Kind is not (ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct))
         {
-            XYZ direction = pair.Source.ToProjectVector(axis.Direction);
-            if (ClashOpeningDecision.RunsAlongSlab(direction.Z))
-            {
-                throw new ClashOpeningException("Труба или воздуховод вдоль перекрытия: отверстие запрещено.");
-            }
+            return false;
         }
+        double[] axesZ = [.. pair.Source.ServiceDirections().Select(direction => direction.Z)];
+        return ClashOpeningDecision.RunsAlongSlab(axesZ);
     }
 
     private static Box3D WithClearance(Box3D body, ClashOpeningServiceKind kind, ClashOpeningSettings settings, HostContext host) =>
@@ -703,7 +703,7 @@ internal static class ClashOpeningTask
             foreach ((ClashOpeningElement source, ClashOpeningServiceKind kind) in services)
             {
                 var pair = new ResolvedPair(scope.Primary.Host, source, kind);
-                if (!measured.PairKeys.Contains(pair.Key) && MeasureStanding(pair, measured.Host, searched) is { } body)
+                if (!measured.PairKeys.Contains(pair.Key) && !LiesAlongSlab(pair) && MeasureStanding(pair, measured.Host, searched) is { } body)
                 {
                     bodies.Add(body);
                     needed = needed.Union(WithClearance(body, kind, settings, measured.Host));

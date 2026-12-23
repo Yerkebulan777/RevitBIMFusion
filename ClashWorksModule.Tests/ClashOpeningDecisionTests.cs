@@ -19,6 +19,14 @@ public sealed class ClashOpeningDecisionTests
     public void ServiceRunningAlongASlabGetsNoOpening(double axisZ, bool expected) =>
         Assert.Equal(expected, ClashOpeningDecision.RunsAlongSlab(axisZ));
 
+    [Fact]
+    public void FittingLiesAlongASlabOnlyWithEveryEndLevel()
+    {
+        Assert.True(ClashOpeningDecision.RunsAlongSlab(0, 0)); // a level elbow
+        Assert.False(ClashOpeningDecision.RunsAlongSlab(0, -1)); // an elbow from a riser
+        Assert.False(ClashOpeningDecision.RunsAlongSlab()); // no direction known
+    }
+
     // Required spans X 0..45, Y 0..30; the host faces are at Z -10 and 10.
     [Theory]
     [InlineData(0, 45, -10, 10, nameof(ClashOpeningDecision.LinkedTaskFit.Fits))]

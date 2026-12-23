@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **ClashWorks** makes no opening or task for a straight pipe or duct running along a floor slab (within 5° of level). [ClashWorks](Docs/ClashWorks.md).
+- **ClashWorks** makes no opening or task for a pipe or duct, fitting and accessory included, running along a floor slab (within 5° of level), and does not widen an existing opening for one. [ClashWorks](Docs/ClashWorks.md).
 - **NWC, IFC and VRPACK export** hides Mechanical Equipment whose type name starts with `клапан_приточный` on the shared 3D service view. Elements cut off by the view's section box are now hidden too, and the export is cancelled when hiding fails. [Export](Docs/Export.md#не-листовые-форматы-nwc-ifc-data).
 - **ClashWorks** takes any element of the link that clashes with the local one at the clash point when the report names a family type that has no instance left in the link; auto-fix lists the clashes fixed with such a substitute, or any other, in its summary. Messages and tooltips are shorter and plainer. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** wall and floor groups are split by the type name of the linked element as well as by the mark prefix. The type is read from the report path; each type has its own row and stays in **Вручную** until a group is chosen. Saved prefix rules now apply only to clashes inside the model; linked elements without a readable type get their own **(тип не прочитан)** row, and an element retyped since the export is not fixed until the new type is in **Авто**. [ClashWorks](Docs/ClashWorks.md).

@@ -14,8 +14,12 @@ internal static class ClashOpeningDecision
     // sin 5°: drainage is laid to fall, so a run a few degrees off level still lies along the slab.
     private const double MaxAlongSlabAxisZ = 0.0872;
 
-    /// <summary>Whether a unit axis lies along a level slab instead of passing through it.</summary>
-    public static bool RunsAlongSlab(double axisZ) => Math.Abs(axisZ) <= MaxAlongSlabAxisZ;
+    /// <summary>
+    /// Whether a service lies along a level slab instead of passing through it, by the Z of its unit directions: every
+    /// one is level. An elbow from a riser or a tee with a vertical branch passes through.
+    /// </summary>
+    public static bool RunsAlongSlab(params double[] axesZ) =>
+        axesZ.Length > 0 && Array.TrueForAll(axesZ, axisZ => Math.Abs(axisZ) <= MaxAlongSlabAxisZ);
 
     /// <summary>
     /// The link families picked for the clashes: the smallest fitting one of every body that has any, how many bodies

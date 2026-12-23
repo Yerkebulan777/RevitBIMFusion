@@ -16,6 +16,32 @@ internal sealed record ClashOpeningElement(Element Element, RevitLinkInstance? L
     /// <summary>A direction of the element in the coordinates of the active model.</summary>
     public XYZ ToProjectVector(XYZ vector) => ToProject?.OfVector(vector) ?? vector;
 
+    /// <summary>The direction of a straight run; null for anything else.</summary>
+    public XYZ? RunAxis() =>
+        Element is MEPCurve { Location: LocationCurve { Curve: Line line } } ? ToProjectVector(line.Direction) : null;
+
+    /// <summary>The axis of a straight run, or where the ends of a fitting or accessory point; empty when neither is known.</summary>
+    public XYZ[] ServiceDirections()
+    {
+        if (RunAxis() is { } axis)
+        {
+            return [axis];
+        }
+        if (Element is not FamilyInstance { MEPModel.ConnectorManager: { } manager })
+        {
+            return [];
+        }
+        return [.. manager.Connectors.Cast<Connector>()
+            .Where(end => end.ConnectorType == ConnectorType.End && end.Domain is Domain.DomainHvac or Domain.DomainPiping)
+            .Select(EndDirection)];
+    }
+
+    private XYZ EndDirection(Connector end)
+    {
+        using Transform system = end.CoordinateSystem;
+        return ToProjectVector(system.BasisZ);
+    }
+
     // An opening is made for the service itself; MeasureSource adds its insulation to the size.
     public ClashOpeningElement ForOpening() =>
         Element is InsulationLiningBase layer && layer.HostElementId.ToElementOrDefault(Element.Document) is { } host
@@ -152,9 +178,8 @@ internal static class ClashOpeningGeometry
                 width = horizontal.Normalize();
             }
         }
-        else if (source.Element is MEPCurve { Location: LocationCurve { Curve: Line curve } })
+        else if (source.RunAxis() is { } direction)
         {
-            XYZ direction = source.ToProjectVector(curve.Direction);
             var horizontal = new XYZ(direction.X, direction.Y, 0);
             if (horizontal.GetLength() > Tolerance)
             {
