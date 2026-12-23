@@ -872,11 +872,13 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 issue.HostKind = host?.Kind ?? ClashHostKind.None;
                 issue.WallCommentPrefix = host?.Prefix;
                 issue.WallGroup = _wallGroupSettings.ClassifyPrefix(issue.HostKind, issue.WallCommentPrefix);
-                issue.SecondWallPrefix = ClashWallScanSnapshot.FindWallPair(issue, key, snapshot.HostById)?.Second;
-                issue.SecondWallGroup = _wallGroupSettings.ClassifyPrefix(ClashHostKind.Wall, issue.SecondWallPrefix);
+                var second = ClashWallScanSnapshot.FindHostPair(issue, key, snapshot.HostById);
+                issue.SecondHostKind = second?.Kind ?? ClashHostKind.None;
+                issue.SecondHostPrefix = second?.Prefix;
+                issue.SecondHostGroup = _wallGroupSettings.ClassifyPrefix(issue.SecondHostKind, issue.SecondHostPrefix);
                 if (!issue.IsInner && host is { } group)
                 {
-                    ClashWallScanSnapshot.CountClash(counts, group, issue.SecondWallPrefix);
+                    ClashWallScanSnapshot.CountClash(counts, group, second);
                 }
             }
             report.ClashCounts = counts;
@@ -964,7 +966,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         foreach (ClashIssue issue in _reports.SelectMany(report => report.ProjectIssues))
         {
             issue.WallGroup = updated.ClassifyPrefix(issue.HostKind, issue.WallCommentPrefix);
-            issue.SecondWallGroup = updated.ClassifyPrefix(ClashHostKind.Wall, issue.SecondWallPrefix);
+            issue.SecondHostGroup = updated.ClassifyPrefix(issue.SecondHostKind, issue.SecondHostPrefix);
         }
 
         _logger.LogInformation(

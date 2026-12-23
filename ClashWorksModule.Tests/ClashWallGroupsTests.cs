@@ -229,25 +229,30 @@ public sealed class ClashWallGroupsTests
     {
         var counts = new Dictionary<(ClashHostKind Kind, string Prefix), int>();
 
-        ClashWallScanSnapshot.CountClash(counts, (ClashHostKind.Wall, "СЖМ"), "ПМ");
-        ClashWallScanSnapshot.CountClash(counts, (ClashHostKind.Wall, "СЖМ"), "СЖМ");
+        ClashWallScanSnapshot.CountClash(counts, (ClashHostKind.Wall, "СЖМ"), (ClashHostKind.Floor, "ПМ"));
+        ClashWallScanSnapshot.CountClash(counts, (ClashHostKind.Wall, "СЖМ"), (ClashHostKind.Wall, "СЖМ"));
 
         Assert.Equal(2, counts[(ClashHostKind.Wall, "СЖМ")]);
-        Assert.Equal(0, counts[(ClashHostKind.Wall, "ПМ")]);
+        Assert.Equal(0, counts[(ClashHostKind.Floor, "ПМ")]);
     }
 
     [Fact]
-    public void FindWallPairNeedsTwoLocalWalls()
+    public void FindHostPairNeedsALocalWallAndAnotherHost()
     {
         ClashWallScanSnapshot snapshot = ClashWallScanSnapshot.Build("Model",
-            [(1, ClashHostKind.Wall, "СЖМ-1"), (2, ClashHostKind.Wall, "ПМ-2"), (3, ClashHostKind.Floor, "ПМ-3")]);
+            [(1, ClashHostKind.Wall, "СЖМ-1"), (2, ClashHostKind.Wall, "ПМ-2"), (3, ClashHostKind.Floor, "ПМ-3"), (4, ClashHostKind.Floor, "ПМ-4")]);
         (string, string, string?) key = ("Model", @"C:\Model.rvt", null);
         ClashElement Local(long id) => new(id, "Model", @"C:\Model.rvt");
-        (string, string)? Find(ClashElement first, ClashElement second) => ClashWallScanSnapshot.FindWallPair(
+        (ClashHostKind, string)? Find(ClashElement first, ClashElement second) => ClashWallScanSnapshot.FindHostPair(
             new ClashIssue("A", "G", ClashStatus.New, "", first, second, null), key, snapshot.HostById);
 
-        Assert.Equal(("СЖМ", "ПМ"), Find(Local(1), Local(2)));
-        Assert.Null(Find(Local(1), Local(3)));
+        Assert.Equal((ClashHostKind.Wall, "ПМ"), Find(Local(1), Local(2)));
+        Assert.Equal((ClashHostKind.Floor, "ПМ"), Find(Local(1), Local(3)));
+        Assert.Equal((ClashHostKind.Floor, "ПМ"), Find(Local(3), Local(1)));
+        Assert.Equal((ClashHostKind.Wall, "СЖМ"), ClashWallScanSnapshot.FindHost(
+            new ClashIssue("B", "G", ClashStatus.New, "", Local(3), Local(1), null), key, snapshot.HostById));
+        Assert.Null(Find(Local(3), Local(4)));
+        Assert.Null(Find(Local(1), new ClashElement(3, "OV", @"C:\OV.rvt")));
         Assert.Null(Find(Local(1), new ClashElement(2, "OV", @"C:\OV.rvt")));
         Assert.Null(Find(Local(1), Local(1)));
     }

@@ -5,9 +5,13 @@ internal static class ClashWallJoinRules
     /// <summary>Feet; wall widths closer than this are equal.</summary>
     private const double WidthTolerance = 1e-6;
 
-    /// <summary>Plan group of a wall pair: either wall can skip it, one wall in «Авто» is enough to try.</summary>
-    public static ClashWallGroup PairGroup(ClashWallGroup first, ClashWallGroup second) =>
+    /// <summary>
+    /// Plan group of a pair: either side can skip it. One wall of two in «Авто» is enough to try;
+    /// against a floor only the wall may change, so its group decides.
+    /// </summary>
+    public static ClashWallGroup PairGroup(ClashWallGroup first, ClashWallGroup second, ClashHostKind secondKind) =>
         first == ClashWallGroup.Skip || second == ClashWallGroup.Skip ? ClashWallGroup.Skip
+        : secondKind == ClashHostKind.Floor ? first
         : first == ClashWallGroup.Cut || second == ClashWallGroup.Cut ? ClashWallGroup.Cut
         : ClashWallGroup.Manual;
 

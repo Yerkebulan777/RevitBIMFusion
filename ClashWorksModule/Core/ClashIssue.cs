@@ -122,12 +122,17 @@ internal sealed record ClashIssue(
         }
     }
 
-    /// <summary>Mark prefix of the second wall; set only when both elements are local basic walls.</summary>
-    public string? SecondWallPrefix { get; set; }
+    /// <summary>
+    /// The second host of a clash between a local basic wall and another local wall or floor;
+    /// <see cref="ClashHostKind.None"/> otherwise.
+    /// </summary>
+    public ClashHostKind SecondHostKind { get; set; }
 
-    public ClashWallGroup SecondWallGroup { get; set; }
+    public string? SecondHostPrefix { get; set; }
 
-    public bool IsWallPair => SecondWallPrefix is not null;
+    public ClashWallGroup SecondHostGroup { get; set; }
+
+    public bool IsHostPair => SecondHostKind != ClashHostKind.None;
 
     /// <summary>Assigned wall group for a clash against a local basic wall.</summary>
     public ClashWallGroup WallGroup

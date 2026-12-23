@@ -444,41 +444,39 @@ internal sealed record ClashWallScanSnapshot(
     }
 
     /// <summary>
-    /// Counts a clash under its host. The second wall of a pair gets a row in the groups window
+    /// Counts a clash under its host. The second host of a pair gets a row in the groups window
     /// without being counted again, so the totals stay per clash.
     /// </summary>
     public static void CountClash(
         Dictionary<(ClashHostKind Kind, string Prefix), int> counts,
         (ClashHostKind Kind, string Prefix) host,
-        string? secondWallPrefix)
+        (ClashHostKind Kind, string Prefix)? second)
     {
         counts.TryGetValue(host, out int count);
         counts[host] = count + 1;
-        if (secondWallPrefix is not null && !counts.ContainsKey((ClashHostKind.Wall, secondWallPrefix)))
+        if (second is { } pair && !counts.ContainsKey(pair))
         {
-            counts[(ClashHostKind.Wall, secondWallPrefix)] = 0;
+            counts[pair] = 0;
         }
     }
 
-    public static (string First, string Second)? FindWallPair(
+    /// <summary>The other side of a clash between a local basic wall and another local wall or floor.</summary>
+    public static (ClashHostKind Kind, string Prefix)? FindHostPair(
         ClashIssue issue,
         (string ModelName, string ModelPath, string? CentralPath) projectKey,
         IReadOnlyDictionary<long, (ClashHostKind Kind, string Prefix)> hostById)
     {
-        if (issue.FirstElement?.Id == issue.SecondElement?.Id)
+        if (issue.FirstElement?.Id == issue.SecondElement?.Id
+            || LocalHost(issue.FirstElement, projectKey, hostById) is not { } first
+            || LocalHost(issue.SecondElement, projectKey, hostById) is not { } second)
         {
             return null;
         }
 
-        string? first = WallPrefix(issue.FirstElement);
-        string? second = WallPrefix(issue.SecondElement);
-        return first is null || second is null ? null : (first, second);
-
-        string? WallPrefix(ClashElement? element) =>
-            element is not null && element.MatchesProject(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath)
-            && hostById.TryGetValue(element.Id, out (ClashHostKind Kind, string Prefix) entry) && entry.Kind == ClashHostKind.Wall
-                ? entry.Prefix
-                : null;
+        // The wall is the host; with two walls the first one is.
+        return first.Kind == ClashHostKind.Wall ? second
+            : second.Kind == ClashHostKind.Wall ? first
+            : null;
     }
 
     public static (ClashHostKind Kind, string Prefix)? FindHost(
@@ -486,16 +484,17 @@ internal sealed record ClashWallScanSnapshot(
         (string ModelName, string ModelPath, string? CentralPath) projectKey,
         IReadOnlyDictionary<long, (ClashHostKind Kind, string Prefix)> hostById)
     {
-        return Lookup(issue.FirstElement) ?? Lookup(issue.SecondElement);
-
-        (ClashHostKind Kind, string Prefix)? Lookup(ClashElement? element)
-        {
-            if (element is null || !element.MatchesProject(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath))
-            {
-                return null;
-            }
-
-            return hostById.TryGetValue(element.Id, out (ClashHostKind Kind, string Prefix) entry) ? entry : null;
-        }
+        (ClashHostKind Kind, string Prefix)? first = LocalHost(issue.FirstElement, projectKey, hostById);
+        (ClashHostKind Kind, string Prefix)? second = LocalHost(issue.SecondElement, projectKey, hostById);
+        return first?.Kind != ClashHostKind.Wall && second?.Kind == ClashHostKind.Wall ? second : first ?? second;
     }
+
+    private static (ClashHostKind Kind, string Prefix)? LocalHost(
+        ClashElement? element,
+        (string ModelName, string ModelPath, string? CentralPath) projectKey,
+        IReadOnlyDictionary<long, (ClashHostKind Kind, string Prefix)> hostById) =>
+        element is not null && element.MatchesProject(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath)
+        && hostById.TryGetValue(element.Id, out (ClashHostKind Kind, string Prefix) entry)
+            ? entry
+            : null;
 }

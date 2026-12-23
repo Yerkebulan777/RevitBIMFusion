@@ -82,7 +82,7 @@ internal static class ClashWallJoinTask
 
             _logger.LogInformation("Clash {Clash}: walls joined: cutting={Cutting}, cut={Cut}",
                 clash, ElementIdHelper.GetRaw(cutting.Id), ElementIdHelper.GetRaw(cut.Id));
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Joined, "Стены объединены.", id);
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Joined, "Геометрия объединена.", id);
         }
         catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
         {

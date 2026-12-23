@@ -38,8 +38,9 @@ public sealed class ClashAutoFixTests
         };
         if (second is { } secondGroup)
         {
-            issue.SecondWallPrefix = "X";
-            issue.SecondWallGroup = secondGroup;
+            issue.SecondHostKind = ClashHostKind.Wall;
+            issue.SecondHostPrefix = "X";
+            issue.SecondHostGroup = secondGroup;
         }
         return issue;
     }
@@ -57,8 +58,8 @@ public sealed class ClashAutoFixTests
         ClashAutoFixPlan plan = ClashAutoFix.BuildPlan([issue], ProjectKey, new ClashOpeningSettings());
 
         Assert.Equal((candidates, candidates, skip, manual),
-            (plan.Candidates.Count, plan.WallPairCount, plan.SkippedWallSkipCount, plan.SkippedWallManualCount));
-        Assert.Equal(candidates > 0, plan.FormatConfirmationMessage().Contains("Из них пар стен (объединение): 1"));
+            (plan.Candidates.Count, plan.HostPairCount, plan.SkippedWallSkipCount, plan.SkippedWallManualCount));
+        Assert.Equal(candidates > 0, plan.FormatConfirmationMessage().Contains("Из них пар конструкций: 1"));
     }
 
     [Theory]
@@ -105,6 +106,25 @@ public sealed class ClashAutoFixTests
         }
     }
 
+    [Theory]
+    [InlineData((int)ClashWallGroup.Cut, (int)ClashWallGroup.Manual, (int)ClashWallGroup.Cut)]
+    [InlineData((int)ClashWallGroup.Cut, (int)ClashWallGroup.Skip, (int)ClashWallGroup.Skip)]
+    [InlineData((int)ClashWallGroup.Manual, (int)ClashWallGroup.Cut, (int)ClashWallGroup.Manual)]
+    [InlineData((int)ClashWallGroup.Skip, (int)ClashWallGroup.Cut, (int)ClashWallGroup.Skip)]
+    public void FloorPairFollowsWallGroup(int wall, int floor, int expected) =>
+        Assert.Equal((ClashWallGroup)expected,
+            ClashWallJoinRules.PairGroup((ClashWallGroup)wall, (ClashWallGroup)floor, ClashHostKind.Floor));
+
+    [Fact]
+    public void SummaryCountsTrimmedWalls()
+    {
+        var summary = new ClashAutoFixSummary(1);
+        summary.Record(new ClashAutoFixStepResult(MakeIssue("A", 1), ClashAutoFixOutcome.Trimmed, ""));
+
+        Assert.True(summary.HasModelChanges);
+        Assert.Contains("стена подрезана: 1", summary.FormatSummary());
+    }
+
     [Fact]
     public void SummaryCountsJoinedWalls()
     {
@@ -112,7 +132,7 @@ public sealed class ClashAutoFixTests
         summary.Record(new ClashAutoFixStepResult(MakeIssue("A", 1), ClashAutoFixOutcome.Joined, ""));
 
         Assert.True(summary.HasModelChanges);
-        Assert.Contains("стены объединены: 1", summary.FormatSummary());
+        Assert.Contains("геометрия объединена: 1", summary.FormatSummary());
     }
 
     private static string WriteReport(string directory, string fileName, params (string Name, ClashStatus Status, long LocalId, long LinkId)[] rows) =>

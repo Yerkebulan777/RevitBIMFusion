@@ -8,6 +8,7 @@ internal enum ClashAutoFixOutcome
     Updated,
     Merged,
     Joined,
+    Trimmed,
     AlreadyCurrent,
     Skipped,
     Failed,
@@ -27,7 +28,7 @@ internal sealed record ClashAutoFixPlan(
     ClashOpeningMode LocalHostMode,
     bool MarkResolved)
 {
-    public int WallPairCount => Candidates.Count(issue => issue.IsWallPair);
+    public int HostPairCount => Candidates.Count(issue => issue.IsHostPair);
 
     public string FormatConfirmationMessage()
     {
@@ -42,9 +43,9 @@ internal sealed record ClashAutoFixPlan(
                 ? $"Будет обработано коллизий (перекрытия «Авто»): {Candidates.Count}"
                 : $"Будет обработано коллизий (стены «Авто»): {Candidates.Count}";
         text.AppendLine(candidatesLine);
-        if (WallPairCount > 0)
+        if (HostPairCount > 0)
         {
-            text.AppendLine($"Из них пар стен (объединение): {WallPairCount}");
+            text.AppendLine($"Из них пар конструкций: {HostPairCount}");
         }
 
         AppendSkip(text, "Конструкции «Пропустить»", SkippedWallSkipCount);
@@ -57,7 +58,7 @@ internal sealed record ClashAutoFixPlan(
 
         text.AppendLine();
         text.AppendLine(MarkResolved
-            ? "После обработки успешно исправленные коллизии получат статус «Исправлено» в HTML (с проверкой пересечения для отверстий и пар стен)."
+            ? "После обработки успешно исправленные коллизии получат статус «Исправлено» в HTML (с проверкой пересечения: отверстия, объединение и подрезку)."
             : "Статусы в HTML-отчёте изменяться не будут.");
         text.AppendLine();
         text.Append("Запустить автоматическое исправление?");
@@ -90,6 +91,7 @@ internal sealed class ClashAutoFixSummary(int total)
     public int Updated { get; set; }
     public int Merged { get; set; }
     public int Joined { get; set; }
+    public int Trimmed { get; set; }
     public int AlreadyCurrent { get; set; }
     public int Skipped { get; set; }
     public int Failed { get; set; }
@@ -98,7 +100,7 @@ internal sealed class ClashAutoFixSummary(int total)
     public bool Cancelled { get; set; }
     public bool HtmlSaveError { get; set; }
 
-    public bool HasModelChanges => Created + Updated + Merged + Joined > 0;
+    public bool HasModelChanges => Created + Updated + Merged + Joined + Trimmed > 0;
 
     public ClashMessageSeverity Severity =>
         Failed > 0 || HtmlSaveError
@@ -123,6 +125,9 @@ internal sealed class ClashAutoFixSummary(int total)
                 break;
             case ClashAutoFixOutcome.Joined:
                 Joined++;
+                break;
+            case ClashAutoFixOutcome.Trimmed:
+                Trimmed++;
                 break;
             case ClashAutoFixOutcome.AlreadyCurrent:
                 AlreadyCurrent++;
@@ -150,7 +155,8 @@ internal sealed class ClashAutoFixSummary(int total)
         AddPart(parts, "создано", Created);
         AddPart(parts, "обновлено", Updated);
         AddPart(parts, "объединено", Merged);
-        AddPart(parts, "стены объединены", Joined);
+        AddPart(parts, "геометрия объединена", Joined);
+        AddPart(parts, "стена подрезана", Trimmed);
         AddPart(parts, "уже актуально", AlreadyCurrent);
         AddPart(parts, "статус «Исправлено»", MarkedResolved);
         AddPart(parts, "не подтверждено пересечение", ResolutionCheckFailed);
@@ -217,8 +223,8 @@ internal static class ClashAutoFix
                 skippedIncomplete++;
                 continue;
             }
-            ClashWallGroup group = issue.IsWallPair
-                ? ClashWallJoinRules.PairGroup(issue.WallGroup, issue.SecondWallGroup)
+            ClashWallGroup group = issue.IsHostPair
+                ? ClashWallJoinRules.PairGroup(issue.WallGroup, issue.SecondHostGroup, issue.SecondHostKind)
                 : issue.WallGroup;
             if (group == ClashWallGroup.Skip)
             {
@@ -242,9 +248,9 @@ internal static class ClashAutoFix
         int floorCandidates = candidates.Count(issue => issue.HostKind == ClashHostKind.Floor);
         int wallCandidates = candidates.Count - floorCandidates;
 
-        // Wall pairs first: a join moves volume between walls, so openings must be planned on the final geometry.
+        // Pairs first: a join or trim changes a wall, so openings must be planned on the final geometry.
         ClashIssue[] ordered = candidates
-            .OrderByDescending(issue => issue.IsWallPair)
+            .OrderByDescending(issue => issue.IsHostPair)
             .ThenBy(issue => issue.HostKind)
             .ThenBy(issue => LocalElementId(issue, projectKey))
             .ThenBy(issue => issue.ListOrder)
