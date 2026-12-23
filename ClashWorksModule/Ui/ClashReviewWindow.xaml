@@ -101,32 +101,45 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ComboBox Height="34" Margin="0,0,0,8" VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
-                  ItemsSource="{Binding ReportFileChoices}"
-                  SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
-                  ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Файлы отчётов">
-            <ComboBox.ItemTemplate>
-                <DataTemplate>
-                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
-                </DataTemplate>
-            </ComboBox.ItemTemplate>
-        </ComboBox>
-        <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="12,0,0,8" Tag="&#xE71C;" Content="Фильтр по статусу" />
+        <Grid Grid.ColumnSpan="2" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox Height="34" VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
+                      ItemsSource="{Binding ReportFileChoices}"
+                      SelectedIndex="{Binding SelectedReportIndex, Mode=TwoWay}"
+                      ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Файлы отчётов">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ToggleButton Grid.Column="1" x:Name="StatusFilter" Margin="12,0,0,0" Padding="8,0"
+                          Tag="&#xE71C;" Content="Фильтр по статусу" />
+            <ToggleButton Grid.Column="2" x:Name="GroupFilter" Margin="8,0,0,0" Padding="8,0"
+                          Tag="&#xE71C;" Content="Фильтр по группам" IsEnabled="{Binding HasWallClashes}" />
+        </Grid>
 
-        <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
-            <WrapPanel>
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
+            <WrapPanel Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,4" Text="Статусы:" />
                 <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новый" />
                 <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активн." />
                 <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проанализировано" />
                 <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Подтверждено" />
                 <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Исправлено" />
             </WrapPanel>
-            <WrapPanel Visibility="{Binding HasWallClashes, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,4" Text="Группы:" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallCut}" Content="Вырезать" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallSkip}" Content="Пропустить" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallManual}" Content="Вручную" />
-            </WrapPanel>
+            <StackPanel Visibility="{Binding HasWallClashes, Converter={StaticResource BoolToVisibility}}">
+                <WrapPanel Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=GroupFilter, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,4" Text="Группы:" />
+                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallCut}" Content="Вырезать" />
+                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallSkip}" Content="Пропустить" />
+                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallManual}" Content="Вручную" />
+                </WrapPanel>
+            </StackPanel>
         </StackPanel>
 
         <!-- Округление из PluginSurface скрывает разделители при дробной ширине столбцов. -->
