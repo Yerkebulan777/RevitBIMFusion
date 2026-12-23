@@ -20,7 +20,11 @@ internal sealed record ClashOpeningPreview(
     string[] AvailableSymbols,
     OverlaySegment[] PreviewSegments,
     ClashMessageSeverity Severity = ClashMessageSeverity.Info,
-    ClashPreviewKind Kind = ClashPreviewKind.Placement);
+    ClashPreviewKind Kind = ClashPreviewKind.Placement)
+{
+    /// <summary>The rules forbid an opening here: the clash goes to «Активн.».</summary>
+    public bool Forbidden { get; init; }
+}
 
 internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null)
 {
@@ -34,7 +38,8 @@ internal sealed record ClashAutoFixExecutionResult(
     ElementId? ElementId = null,
     bool NoIntersection = false,
     bool RequiresClearCheck = false,
-    bool Abort = false);
+    bool Abort = false,
+    bool Forbidden = false);
 
 /// <summary>One clash whose task or opening is previewed.</summary>
 internal sealed record OpeningPreviewRequest(
@@ -162,6 +167,7 @@ internal static class ClashOpeningTask
     private static readonly string[] _bundledWidth = ["Ширина проема"];
     private static readonly string[] _bundledHeight = ["Высота проема"];
     private static readonly string[] _bundledThickness = ["Толщина"];
+    private const string AlongSlabMessage = "Труба или воздуховод вдоль перекрытия: отверстие запрещено.";
 
     public static ClashOpeningPreview? TryBuildPreview(OpeningPreviewRequest request)
     {
@@ -207,7 +213,10 @@ internal static class ClashOpeningTask
             CanExecute: false,
             symbolNames,
             [],
-            Severity: ClashMessageSeverity.Error);
+            Severity: ClashMessageSeverity.Error)
+        {
+            Forbidden = reason == AlongSlabMessage,
+        };
     }
 
     /// <param name="resolveOnly">
@@ -336,7 +345,8 @@ internal static class ClashOpeningTask
         {
             _logger.LogWarning(ex, "Clash {Clash}: auto-fix skipped: {Reason}", request.Clash, ex.Message);
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, ex.Message,
-                NoIntersection: ex.Message == ClashOpeningGeometry.NoIntersectionMessage);
+                NoIntersection: ex.Message == ClashOpeningGeometry.NoIntersectionMessage,
+                Forbidden: ex.Message == AlongSlabMessage);
         }
 
         using (plan)
@@ -564,7 +574,7 @@ internal static class ClashOpeningTask
             // After the measurement, so a clash that is gone still reports no intersection; before the diagonal a long run exceeds.
             if (LiesAlongSlab(pair))
             {
-                throw new ClashOpeningException("Труба или воздуховод вдоль перекрытия: отверстие запрещено.");
+                throw new ClashOpeningException(AlongSlabMessage);
             }
             if (ClashOpeningSizing.ExceedsDiagonal(body, settings.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
             {

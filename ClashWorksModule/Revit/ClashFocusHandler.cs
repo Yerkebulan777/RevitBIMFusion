@@ -1002,7 +1002,7 @@ internal sealed class ClashFocusHandler(
         return new ClashHandlerUpdate(null, null, false)
         {
             Severity = severity,
-            AutoFixStep = new ClashAutoFixStepResult(request.Issue, execution.Outcome, message, readyToResolve, resolutionCheckFailed, elementId, execution.Abort, Substituted: collected.Substituted),
+            AutoFixStep = new ClashAutoFixStepResult(request.Issue, execution.Outcome, message, readyToResolve, resolutionCheckFailed, elementId, execution.Abort, Substituted: collected.Substituted, Forbidden: execution.Forbidden),
         };
     }
 

@@ -380,6 +380,30 @@ public sealed class ClashAutoFixTests
     }
 
     [Fact]
+    public async Task AutoFixMarksAForbiddenClashActive()
+    {
+        using var temp = new TempDirectory();
+        string path = WriteReport(temp.Create(), "floors.html", ("F1", ClashStatus.New, 20, 201));
+        var (vm, host) = await CreateLoadedVmAsync(path);
+        ClashIssue f1 = vm.ProjectIssues.Single();
+        f1.HostKind = ClashHostKind.Floor;
+        f1.WallGroup = ClashWallGroup.Cut;
+        host.RaisedRequests.Clear();
+        vm.AutoFixCommand.Execute(null);
+
+        var step = Assert.IsType<ClashPaneAutoFixStep>(Assert.Single(host.RaisedRequests).Request);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
+        {
+            AutoFixStep = new ClashAutoFixStepResult(step.Issue, ClashAutoFixOutcome.Skipped, "запрещено", Forbidden: true),
+        });
+        await vm.PendingResolution;
+
+        Assert.Equal(ClashStatus.Active, f1.Status);
+        Assert.Equal(ClashStatus.Active, ClashReportReader.Read(path)[0].Issues.Single().ReportStatus);
+        Assert.Contains("статус «Активн.»: 1", vm.StatusText);
+    }
+
+    [Fact]
     public async Task AutoFixRunsOnCutFloorsAndBatchSavesResolvedStatus()
     {
         using var temp = new TempDirectory();

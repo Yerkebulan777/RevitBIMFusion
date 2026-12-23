@@ -524,6 +524,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             {
                 _selectionPreviews.RemoveAll(item => ReferenceEquals(item.Issue, state.Issue));
                 _selectionPreviews.Add(state);
+                if (state.Forbidden)
+                {
+                    ActivateForbidden(state.Issue, state.SummaryText);
+                }
             }
             else if (result is null)
             {
@@ -1377,7 +1381,39 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _resolution = SaveActiveAsync(reportPath, rows, status);
     }
 
-    private async Task SaveActiveAsync(string reportPath, (ClashTest Test, ClashIssue Row)[] rows, ClashStatus status)
+    // A forbidden opening is left to the designer: the clash goes to «Активн.» without a press.
+    private void ActivateForbidden(ClashIssue issue, string reason)
+    {
+        // shortcut: a refusal that arrives while another status is being written is dropped; selecting the row again marks it.
+        if (_reportPath is not { } reportPath || _resolving || _autoFix is not null)
+        {
+            return;
+        }
+
+        (ClashTest Test, ClashIssue Row)[] rows = ForbiddenRows([issue]);
+        if (rows.Length == 0)
+        {
+            return;
+        }
+        _host.OpenLog(ClashDocumentRole.Report);
+        _resolving = true;
+        _resolution = SaveActiveAsync(reportPath, rows, ClashStatus.Active, reason);
+    }
+
+    // Review decisions and resolved rows stay as they are.
+    private (ClashTest Test, ClashIssue Row)[] ForbiddenRows(IEnumerable<ClashIssue> issues) => issues
+        .Where(issue => !issue.BlocksPlacement && issue.Status != ClashStatus.Resolved)
+        .SelectMany(issue => issue.Inner.Concat(new[] { issue }))
+        .Where(row => row.HasStatusCell && row.OwnStatus != ClashStatus.Resolved && !KeepsUserChoice(row))
+        .Select(row => (Test: FindTest(row), Row: row))
+        .Where(pair => pair.Test is not null)
+        .Select(pair => (pair.Test!, pair.Row))
+        .ToArray();
+
+    // TODO(human): decide whether a manual «Снять активность» holds against the automatic mark.
+    private static bool KeepsUserChoice(ClashIssue row) => false;
+
+    private async Task SaveActiveAsync(string reportPath, (ClashTest Test, ClashIssue Row)[] rows, ClashStatus status, string? reason = null)
     {
         Exception? error = await Task.Run(() => SaveRows(reportPath, rows, status)).ConfigureAwait(false);
         var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1403,7 +1439,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                     }
                     string names = string.Join(", ", rows.Select(item => item.Row.Name));
                     _logger.LogInformation("Clash {Clash} marked {Status} in {Path}", names, status, reportPath);
-                    SetStatus($"{names}: {(status == ClashStatus.Active ? "статус «Активн.»." : "статус «Новый».")}");
+                    string marked = $"{names}: {(status == ClashStatus.Active ? "статус «Активн.»." : "статус «Новый».")}";
+                    SetStatus(reason is null ? marked : $"{marked} {reason}", reason is null ? ClashMessageSeverity.Info : ClashMessageSeverity.Warning);
                 }
                 RefreshIssues();
                 UpdateActions();
@@ -1969,6 +2006,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             {
                 session.ToResolve.Add(step.Issue);
             }
+            if (step.Forbidden)
+            {
+                session.ToActivate.Add(step.Issue);
+            }
             session.CurrentIndex++;
             ProgressValue = session.CurrentIndex;
         }
@@ -2012,16 +2053,17 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             });
         }
 
-        if (session.ToResolve.Count > 0 && !_closed)
+        if (session.ToResolve.Count + session.ToActivate.Count > 0 && !_closed)
         {
             (ClashTest Test, ClashIssue Row)[] writes = CollectBatchResolutionWrites(session);
-            if (writes.Length > 0)
+            (ClashTest Test, ClashIssue Row)[] activations = ForbiddenRows(session.ToActivate);
+            if (writes.Length + activations.Length > 0)
             {
                 _resolving = true;
                 _savingBatchResolutions = true;
                 UpdateActions();
                 UpdateProgress();
-                _resolution = SaveAutoFixResolutionsAsync(session, writes, extraNote);
+                _resolution = SaveAutoFixStatusesAsync(session, writes, activations, extraNote);
                 return;
             }
         }
@@ -2059,9 +2101,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         return writes.ToArray();
     }
 
-    private async Task SaveAutoFixResolutionsAsync(AutoFixSession session, (ClashTest Test, ClashIssue Row)[] writes, string? extraNote)
+    private async Task SaveAutoFixStatusesAsync(AutoFixSession session, (ClashTest Test, ClashIssue Row)[] writes,
+        (ClashTest Test, ClashIssue Row)[] activations, string? extraNote)
     {
-        Exception? error = await Task.Run(() => SaveRows(session.ReportPath, writes, ClashStatus.Resolved)).ConfigureAwait(false);
+        (Exception? Resolved, Exception? Active) errors = await Task.Run(() => (
+            writes.Length == 0 ? null : SaveRows(session.ReportPath, writes, ClashStatus.Resolved),
+            activations.Length == 0 ? null : SaveRows(session.ReportPath, activations, ClashStatus.Active))).ConfigureAwait(false);
         var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _host.Post(() =>
         {
@@ -2074,19 +2119,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                     return;
                 }
 
-                if (error is not null)
+                if (errors.Resolved is { } resolveError)
                 {
-                    session.Summary.HtmlSaveError = true;
-                    if (error is InvalidDataException)
-                    {
-                        _logger.LogWarning(error, "Auto-fix could not save resolved statuses: report {Path} changed since import", session.ReportPath);
-                    }
-                    else
-                    {
-                        _logger.LogError(error, "Auto-fix could not save resolved statuses to {Path}", session.ReportPath);
-                    }
+                    LogAutoFixSaveError(session, resolveError);
                 }
-                else
+                else if (writes.Length > 0)
                 {
                     foreach ((_, ClashIssue row) in writes)
                     {
@@ -2097,6 +2134,21 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                         session.ToResolve.Count, writes.Length, session.ReportPath);
                 }
 
+                if (errors.Active is { } activeError)
+                {
+                    LogAutoFixSaveError(session, activeError);
+                }
+                else if (activations.Length > 0)
+                {
+                    foreach ((_, ClashIssue row) in activations)
+                    {
+                        row.MarkedStatus = ClashStatus.Active;
+                    }
+                    session.Summary.MarkedActive = session.ToActivate.Count;
+                    _logger.LogInformation("Auto-fix marked forbidden clash(es) active in {Path}: {Clashes}",
+                        session.ReportPath, string.Join(", ", activations.Select(item => item.Row.Name)));
+                }
+
                 CompleteAutoFixUi(session, extraNote);
             }
             finally
@@ -2105,6 +2157,19 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             }
         });
         await completed.Task.ConfigureAwait(false);
+    }
+
+    private void LogAutoFixSaveError(AutoFixSession session, Exception error)
+    {
+        session.Summary.HtmlSaveError = true;
+        if (error is InvalidDataException)
+        {
+            _logger.LogWarning(error, "Auto-fix could not save statuses: report {Path} changed since import", session.ReportPath);
+        }
+        else
+        {
+            _logger.LogError(error, "Auto-fix could not save statuses to {Path}", session.ReportPath);
+        }
     }
 
     private void CompleteAutoFixUi(AutoFixSession session, string? extraNote)
@@ -2350,6 +2415,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         public ClashWallGroupSettings WallGroupSettings { get; } = wallGroupSettings;
         public ClashAutoFixSummary Summary { get; } = new(candidates.Count);
         public List<ClashIssue> ToResolve { get; } = [];
+        public List<ClashIssue> ToActivate { get; } = [];
         public int CurrentIndex { get; set; }
         public bool HasRaisedStep { get; set; }
         public bool CancelRequested { get; set; }

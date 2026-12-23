@@ -1008,6 +1008,27 @@ public sealed class ClashReviewViewModelTests
         Assert.Contains(host.RaisedRequests, raised => raised.Request is ClashPanePreview);
     }
 
+    [Theory]
+    [InlineData("New", "Active")]
+    [InlineData("Resolved", "Resolved")]
+    [InlineData("Approved", "Approved")]
+    public async Task ForbiddenOpeningMarksOnlyAnOpenClashActive(string before, string after)
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "report.html", @"C:\Model.rvt", before);
+        var (vm, host) = await ImportReportsAsync(report);
+        host.IsReportDocumentEditable = true;
+        ClashIssue issue = Assert.Single(vm.ProjectIssues);
+        vm.SetSelection([issue], issue);
+
+        vm.ApplyUpdate(new ClashPaneUpdate(null, new ClashOpeningPanelState(issue, false, "запрещено", "Вырезать отверстие",
+            false, [], ClashMessageSeverity.Error, Forbidden: true), true));
+        await vm.PendingResolution;
+
+        Assert.Contains($"<td>{after}</td>", File.ReadAllText(report));
+        Assert.Equal(Enum.Parse<ClashStatus>(after), issue.Status);
+    }
+
     [Fact]
     public async Task ZoomedResolvedClashCanBeMadeActiveAgain()
     {

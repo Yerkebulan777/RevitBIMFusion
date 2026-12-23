@@ -95,7 +95,8 @@ internal sealed record ClashAutoFixStepResult(
     bool ResolutionCheckFailed = false,
     long? ElementId = null,
     bool Aborted = false,
-    bool Substituted = false);
+    bool Substituted = false,
+    bool Forbidden = false);
 
 internal sealed class ClashAutoFixSummary(int total)
 {
@@ -111,6 +112,7 @@ internal sealed class ClashAutoFixSummary(int total)
     public int Failed { get; set; }
     public int ResolutionCheckFailed { get; set; }
     public int MarkedResolved { get; set; }
+    public int MarkedActive { get; set; }
     public bool Cancelled { get; set; }
     public bool HtmlSaveError { get; set; }
     // Clashes fixed against an element the report did not name; the user has to look at each.
@@ -180,6 +182,7 @@ internal sealed class ClashAutoFixSummary(int total)
         AddPart(parts, "стена подрезана", Trimmed);
         AddPart(parts, "уже актуально", AlreadyCurrent);
         AddPart(parts, "статус «Исправлено»", MarkedResolved);
+        AddPart(parts, "статус «Активн.»", MarkedActive);
         AddPart(parts, "не прошли проверку", ResolutionCheckFailed);
         AddPart(parts, "пропущено", Skipped);
         AddPart(parts, "ошибок", Failed);
