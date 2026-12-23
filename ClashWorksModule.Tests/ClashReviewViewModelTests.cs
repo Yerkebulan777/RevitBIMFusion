@@ -1030,29 +1030,65 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
-    public async Task EverySelectedForbiddenRowIsMarkedActive()
+    public async Task EverySelectedForbiddenRowIsMarkedActiveByOneWrite()
     {
         using var temp = new TestSupport.TempDirectory();
+        var (vm, host, report) = await SelectTwoOpenRowsAsync(temp);
+        ClashIssue[] rows = vm.ProjectIssues;
+
+        RefuseRequestedPreview(vm, host);
+        await vm.PendingResolution;
+        Assert.DoesNotContain("<td>Active</td>", File.ReadAllText(report));
+
+        RefuseRequestedPreview(vm, host);
+        await vm.PendingResolution;
+        Assert.All(rows, row => Assert.Equal(ClashStatus.Active, row.Status));
+    }
+
+    // The collected refusal is written even when the other row never gets its check.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CollectedRefusalSurvivesLeavingTheSelection(bool close)
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var (vm, host, report) = await SelectTwoOpenRowsAsync(temp);
+        ClashIssue[] rows = vm.ProjectIssues;
+        RefuseRequestedPreview(vm, host);
+
+        if (close)
+        {
+            vm.Close();
+        }
+        else
+        {
+            vm.SetSelection([rows[1]], rows[1]);
+        }
+        await vm.PendingResolution;
+
+        Assert.Contains("<td>Active</td>", File.ReadAllText(report));
+        Assert.Contains("<td>New</td>", File.ReadAllText(report));
+    }
+
+    private static async Task<(ClashReviewViewModel Vm, FakeHost Host, string Report)> SelectTwoOpenRowsAsync(TestSupport.TempDirectory temp)
+    {
         string report = WritePairedReport(temp.Create(), "two.html", @"C:\Model.rvt", "New");
         File.WriteAllText(report, File.ReadAllText(report).Replace("</table>",
             "<tr><td>Second</td><td>New</td><td>Element ID: 20</td><td>C:\\Model.rvt</td>"
             + "<td>Element ID: 21</td><td>C:\\Model.rvt</td></tr></table>"));
         var (vm, host) = await ImportReportsAsync(report);
         host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
-        ClashIssue[] rows = vm.ProjectIssues;
+        Assert.Equal(2, vm.ProjectIssues.Length);
         host.RaisedRequests.Clear();
-        vm.SetSelection(rows, rows[0]);
+        vm.SetSelection(vm.ProjectIssues, vm.ProjectIssues[0]);
+        return (vm, host, report);
+    }
 
-        for (int index = 0; index < rows.Length; index++)
-        {
-            var preview = Assert.IsType<ClashPanePreview>(host.RaisedRequests[^1].Request);
-            vm.ApplyUpdate(new ClashPaneUpdate(null, new ClashOpeningPanelState(preview.Issue, false, "запрещено", "Вырезать отверстие",
-                false, [], ClashMessageSeverity.Error, Forbidden: true), true));
-            await vm.PendingResolution;
-        }
-
-        Assert.Equal(2, rows.Length);
-        Assert.All(rows, row => Assert.Equal(ClashStatus.Active, row.Status));
+    private static void RefuseRequestedPreview(ClashReviewViewModel vm, FakeHost host)
+    {
+        var preview = Assert.IsType<ClashPanePreview>(host.RaisedRequests[^1].Request);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, new ClashOpeningPanelState(preview.Issue, false, "запрещено", "Вырезать отверстие",
+            false, [], ClashMessageSeverity.Error, Forbidden: true), true));
     }
 
     [Fact]

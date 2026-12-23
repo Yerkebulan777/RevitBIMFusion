@@ -47,6 +47,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     // Outlives the preview, so the mode list and the button do not flicker while a changed limit recalculates the same clash.
     private ClashOpeningPanelState? _wallFixPreview;
     private readonly List<ClashOpeningPanelState> _selectionPreviews = [];
+    // Refusals waiting for the other selected rows, so the report is rewritten once for all of them.
+    private readonly List<(string ReportPath, ClashIssue Issue, string Reason)> _refusals = [];
     private ClashPanePreview? _pendingSelectionPreview;
     private bool _retrySelectionPreview;
     private bool _updatingSettingsUi;
@@ -400,6 +402,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     /// <summary>Stops posted callbacks and drops a disk search still in progress, so its result is not raised once the window is closed.</summary>
     public void Close()
     {
+        // The rows left unchecked will not be, so what was already refused is written now.
+        WriteRefusals();
         _closed = true;
         _linkSearch = null;
         if (_autoFix is { } session)
@@ -526,9 +530,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             {
                 _selectionPreviews.RemoveAll(item => ReferenceEquals(item.Issue, state.Issue));
                 _selectionPreviews.Add(state);
-                if (state.Forbidden)
+                if (state.Forbidden && _reportPath is { } reportPath)
                 {
-                    ActivateForbidden(state.Issue, state.SummaryText);
+                    _refusals.RemoveAll(item => ReferenceEquals(item.Issue, state.Issue));
+                    _refusals.Add((reportPath, state.Issue, state.SummaryText));
                 }
             }
             else if (result is null)
@@ -1183,6 +1188,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             return;
         }
+        if (_refusals.Count > 0 && (NextUnchecked(_selected.Where(CanPreview)) is null || !_host.IsReportDocumentEditable
+            || !_refusals.Exists(item => _selected.Contains(item.Issue))))
+        {
+            WriteRefusals();
+        }
 
         ClashIssue[] blocked = _selected.Where(issue => issue.IsLinkMissing).ToArray();
         if (blocked.Length > 0)
@@ -1241,10 +1251,13 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         OpeningToolTip = zoneShown ? DefaultOpeningToolTip : ZoneZoomToolTip;
         OpeningSummarySeverity = ClashMessageSeverity.Info;
 
-        if (selected.FirstOrDefault(issue => issue.BlocksPlacement) is { } held)
+        ClashIssue? held = selected.FirstOrDefault(issue => issue.BlocksPlacement);
+        ClashOpeningPanelState? refused = selected.Length > 1 ? _selectionPreviews.FirstOrDefault(state => state.Forbidden) : null;
+        if (held is not null || refused is not null)
         {
-            OpeningSummaryText = selected.Length > 1 ? $"{held.Name} · {BlockedText}" : BlockedText;
-            OpeningSummarySeverity = ClashMessageSeverity.Warning;
+            OpeningSummaryText = held is null ? $"{refused!.Issue.Name} · {refused.SummaryText}"
+                : selected.Length > 1 ? $"{held.Name} · {BlockedText}" : BlockedText;
+            OpeningSummarySeverity = held is null ? refused!.Severity : ClashMessageSeverity.Warning;
             OpeningSummaryVisible = true;
             OpeningButtonText = defaultButtonText;
             _openingEnabled = false;
@@ -1392,15 +1405,18 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     }
 
     // A forbidden opening is left to the designer: the clash goes to «Активн.» without a press.
-    private void ActivateForbidden(ClashIssue issue, string reason)
+    private void WriteRefusals()
     {
-        // shortcut: a refusal that arrives while a button's status is being written is dropped; selecting the row again marks it.
-        if (_reportPath is not { } reportPath || _resolving || _autoFix is not null)
+        // A button's write or an auto fix goes first; the refusals wait for it.
+        if (_refusals.Count == 0 || _resolving || _autoFix is not null)
         {
             return;
         }
 
-        (ClashTest Test, ClashIssue Row)[] rows = ForbiddenRows([issue]);
+        string reportPath = _refusals[0].ReportPath;
+        var batch = _refusals.FindAll(item => item.ReportPath == reportPath);
+        _refusals.RemoveAll(item => item.ReportPath == reportPath);
+        (ClashTest Test, ClashIssue Row)[] rows = ForbiddenRows(batch.Select(item => item.Issue));
         if (rows.Length == 0)
         {
             return;
@@ -1408,7 +1424,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _host.OpenLog(ClashDocumentRole.Report);
         _resolving = true;
         _markingForbidden = true;
-        _resolution = SaveActiveAsync(reportPath, rows, ClashStatus.Active, reason);
+        _resolution = SaveActiveAsync(reportPath, rows, ClashStatus.Active, string.Join(" ", batch.Select(item => item.Reason).Distinct()));
     }
 
     // Review decisions and resolved rows stay as they are.
