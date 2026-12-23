@@ -491,12 +491,6 @@ internal static class ClashOpeningTask
             {
                 throw new ClashOpeningException("Выберите коллизии одной стены или плиты.");
             }
-            if (host.Element is Floor && kind is ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct
-                && source.Element is MEPCurve { Location: LocationCurve { Curve: Line axis } }
-                && ClashOpeningDecision.RunsAlongSlab((source.ToProject?.OfVector(axis.Direction) ?? axis.Direction).Z))
-            {
-                throw new ClashOpeningException("Труба или воздуховод вдоль перекрытия: отверстие запрещено.");
-            }
             if (seenPairs.Add(ClashOpeningSearch.PairKey(source, host)))
             {
                 resolved.Add(new ResolvedPair(host, source, kind));
@@ -567,6 +561,8 @@ internal static class ClashOpeningTask
         foreach (ResolvedPair pair in pairs)
         {
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
+            // After the measurement, so a clash that is gone still reports no intersection; before the diagonal a long run exceeds.
+            RefuseRunAlongSlab(pair);
             if (ClashOpeningSizing.ExceedsDiagonal(body, settings.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
             {
                 throw new ClashOpeningException($"Диагональ коллизии превышает {settings.MaxClashDiagonalMm} мм.");
@@ -577,6 +573,20 @@ internal static class ClashOpeningTask
             combined = combined is { } current ? current.Union(singleRequired) : singleRequired;
         }
         return (combined!.Value, [.. bodies], maxClearanceMm);
+    }
+
+    // A straight pipe or duct lying along a slab would need a slot the length of its run: not an opening.
+    private static void RefuseRunAlongSlab(ResolvedPair pair)
+    {
+        if (pair.Host.Element is Floor && pair.Kind is ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct
+            && pair.Source.Element is MEPCurve { Location: LocationCurve { Curve: Line axis } })
+        {
+            XYZ direction = pair.Source.ToProjectVector(axis.Direction);
+            if (ClashOpeningDecision.RunsAlongSlab(direction.Z))
+            {
+                throw new ClashOpeningException("Труба или воздуховод вдоль перекрытия: отверстие запрещено.");
+            }
+        }
     }
 
     private static Box3D WithClearance(Box3D body, ClashOpeningServiceKind kind, ClashOpeningSettings settings, HostContext host) =>

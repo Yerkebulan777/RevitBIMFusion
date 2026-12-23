@@ -214,7 +214,7 @@ internal static class ClashWallTrimTask
         {
             return false;
         }
-        XYZ other = cutter.ToProject?.OfVector(line.Direction) ?? line.Direction;
+        XYZ other = cutter.ToProjectVector(line.Direction);
         return other.CrossProduct(direction).GetLength() < 1e-3;
     }
 

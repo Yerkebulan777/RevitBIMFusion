@@ -13,6 +13,9 @@ internal sealed record ClashOpeningElement(Element Element, RevitLinkInstance? L
     /// <summary>True when the report named the insulation or lining and this is the service under it.</summary>
     public bool FromLayer { get; init; }
 
+    /// <summary>A direction of the element in the coordinates of the active model.</summary>
+    public XYZ ToProjectVector(XYZ vector) => ToProject?.OfVector(vector) ?? vector;
+
     // An opening is made for the service itself; MeasureSource adds its insulation to the size.
     public ClashOpeningElement ForOpening() =>
         Element is InsulationLiningBase layer && layer.HostElementId.ToElementOrDefault(Element.Document) is { } host
@@ -132,8 +135,7 @@ internal static class ClashOpeningGeometry
                 throw new ClashOpeningException("Подходит только прямая вертикальная стена.");
             }
 
-            XYZ exterior = host.ToProject?.OfVector(wall.Orientation) ?? wall.Orientation;
-            exterior = exterior.Normalize();
+            XYZ exterior = host.ToProjectVector(wall.Orientation).Normalize();
             if (Math.Abs(exterior.Z) > Tolerance)
             {
                 throw new ClashOpeningException("Подходит только вертикальная стена.");
@@ -143,7 +145,7 @@ internal static class ClashOpeningGeometry
         }
         else if (source.Element is FamilyInstance family)
         {
-            XYZ hand = source.ToProject?.OfVector(family.HandOrientation) ?? family.HandOrientation;
+            XYZ hand = source.ToProjectVector(family.HandOrientation);
             var horizontal = new XYZ(hand.X, hand.Y, 0);
             if (horizontal.GetLength() > Tolerance)
             {
@@ -152,7 +154,7 @@ internal static class ClashOpeningGeometry
         }
         else if (source.Element is MEPCurve { Location: LocationCurve { Curve: Line curve } })
         {
-            XYZ direction = source.ToProject?.OfVector(curve.Direction) ?? curve.Direction;
+            XYZ direction = source.ToProjectVector(curve.Direction);
             var horizontal = new XYZ(direction.X, direction.Y, 0);
             if (horizontal.GetLength() > Tolerance)
             {
