@@ -1085,7 +1085,7 @@ internal sealed class ClashFocusHandler(
         _logger.LogInformation("Clash {Clash}: resolution checked, no solid intersection", issue.Name);
     }
 
-    // shortcut: only the 50 mm around the reported point is checked, so a run redrawn further aside passes; the next Navisworks test reports it.
+    // shortcut: only the 300 mm around the reported point is checked, so a run redrawn further aside passes; the next Navisworks test reports it.
     private static void CheckNothingAtPoint(ClashIssue issue, CollectedClashElements collected, Box3D point)
     {
         using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(collected.LocalElements[0]);
@@ -1401,7 +1401,9 @@ internal sealed class ClashFocusHandler(
         }
     }
 
-    private static readonly double InstanceToleranceFeet = UnitManager.MmToFoot(50);
+    // How far from the report's point an element still counts as the clashing one.
+    private const int InstanceToleranceMm = 300;
+    private static readonly double InstanceToleranceFeet = UnitManager.MmToFoot(InstanceToleranceMm);
     private static readonly double SizeToleranceFeet = UnitManager.MmToFoot(10);
 
     private static LinkedClashElement? ResolveLinkedSymbol(Document document, ClashIssue issue, IReadOnlyList<Element> locals, List<(LoadedLink Link, FamilySymbol Symbol)> symbols, List<string> misses, out string? problem)
@@ -1427,7 +1429,7 @@ internal sealed class ClashFocusHandler(
             string nearest = string.Join(", ", seen.OrderBy(item => item.Feet).Take(3)
                 .Select(item => $"{item.Id}: {UnitManager.FootToMm(item.Feet):F0} мм"));
             int within = seen.Count(item => item.Feet <= InstanceToleranceFeet);
-            misses.Add($"нет единственного экземпляра в 50 мм: рядом {within} из {seen.Count}, ближайшие [{nearest}]");
+            misses.Add($"нет единственного экземпляра в {InstanceToleranceMm} мм: рядом {within} из {seen.Count}, ближайшие [{nearest}]");
             if (seen.Count == 0 && IsTypeUnused(symbols))
             {
                 problem = "в связи нет элементов типа из отчёта. Возможно, их удалили или сменили им тип.";
@@ -1437,7 +1439,7 @@ internal sealed class ClashFocusHandler(
                 string found = within > 0 ? "подходящих несколько"
                     : seen.Count > 0 ? $"ближайший в {UnitManager.FootToMm(seen.Min(item => item.Feet)):F0} мм"
                     : "у элементов этого типа нет габаритов";
-                problem = $"в отчёте указан тип, а не элемент. Нужен один элемент этого типа в 50 мм от точки коллизии: {found}.";
+                problem = $"в отчёте указан тип, а не элемент. Нужен один элемент этого типа в {InstanceToleranceMm} мм от точки коллизии: {found}.";
             }
         }
         return instances.Match;
