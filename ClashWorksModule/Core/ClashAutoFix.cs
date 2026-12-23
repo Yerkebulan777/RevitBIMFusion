@@ -48,13 +48,7 @@ internal sealed record ClashAutoFixPlan(
             text.AppendLine($"Из них пар конструкций: {HostPairCount}");
         }
 
-        AppendSkip(text, "Конструкции «Пропустить»", SkippedWallSkipCount);
-        AppendSkip(text, "Конструкции «Вручную»", SkippedWallManualCount);
-        AppendSkip(text, "Прочие конструкции", SkippedNonWallCount);
-        AppendSkip(text, "Активн. / Проанализировано / Подтверждено", SkippedBlockedStatusCount);
-        AppendSkip(text, "Без связи", SkippedMissingLinkCount);
-        AppendSkip(text, "Исправлено", SkippedResolvedCount);
-        AppendSkip(text, "Неполные данные", SkippedIncompleteCount);
+        AppendSkips(text);
 
         text.AppendLine();
         text.AppendLine(MarkResolved
@@ -63,6 +57,25 @@ internal sealed record ClashAutoFixPlan(
         text.AppendLine();
         text.Append("Запустить автоматическое исправление?");
         return text.ToString();
+    }
+
+    public string FormatEmptyMessage()
+    {
+        var text = new StringBuilder();
+        text.AppendLine("Нет нерешённых коллизий для автоисправления.");
+        AppendSkips(text);
+        return text.ToString().TrimEnd();
+    }
+
+    private void AppendSkips(StringBuilder text)
+    {
+        AppendSkip(text, "Конструкции «Пропустить»", SkippedWallSkipCount);
+        AppendSkip(text, "Конструкции «Вручную»", SkippedWallManualCount);
+        AppendSkip(text, "Прочие конструкции", SkippedNonWallCount);
+        AppendSkip(text, "Активн. / Проанализировано / Подтверждено", SkippedBlockedStatusCount);
+        AppendSkip(text, "Без связи", SkippedMissingLinkCount);
+        AppendSkip(text, "Исправлено", SkippedResolvedCount);
+        AppendSkip(text, "Неполные данные", SkippedIncompleteCount);
     }
 
     private static void AppendSkip(StringBuilder text, string label, int count)

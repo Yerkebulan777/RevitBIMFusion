@@ -308,6 +308,17 @@ public sealed class ClashAutoFixTests
         Assert.Contains("«Исправлено»", message);
     }
 
+    [Fact]
+    public void EmptyPlanMessageNamesWhatFilteredEveryClash()
+    {
+        ClashIssue active = MakeIssue("Active", localId: 1, wallGroup: ClashWallGroup.Cut, status: ClashStatus.Active);
+
+        string message = ClashAutoFix.BuildPlan([active], ProjectKey, new ClashOpeningSettings()).FormatEmptyMessage();
+
+        Assert.Contains("Активн. / Проанализировано / Подтверждено: 1", message);
+        Assert.DoesNotContain("Настройте группы", message);
+    }
+
     // A join moves volume between walls, so an opening checked before it could stop being true.
     [Fact]
     public void BuildPlanJoinsWallPairsBeforeAnyOpening()

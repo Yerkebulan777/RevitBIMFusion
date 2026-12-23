@@ -1789,7 +1789,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ClashAutoFixPlan plan = ClashAutoFix.BuildPlan(projectIssues, _projectKey, openingSettings);
         if (plan.Candidates.Count == 0)
         {
-            SetStatus("Нет нерешённых коллизий базовых стен и перекрытий из группы «Авто». Настройте группы конструкций.", ClashMessageSeverity.Warning);
+            SetStatus(plan.FormatEmptyMessage(), ClashMessageSeverity.Warning);
             return;
         }
         if (!_host.ConfirmAutoFix(plan))
