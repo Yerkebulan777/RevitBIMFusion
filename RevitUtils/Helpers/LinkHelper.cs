@@ -293,6 +293,40 @@ public static class LinkHelper
         return committed ? removed : 0;
     }
 
+    /// <summary>
+    /// Switches relative top-level links to the absolute path type, so Manage Links shows the full path.
+    /// Server and external resource links stay as they are. Must run outside a transaction. Returns how many changed.
+    /// </summary>
+    public static int SetAbsoluteLinkPaths(Document document, ILogger? logger = null)
+    {
+        if (document.IsReadOnly || document.IsFamilyDocument)
+        {
+            return 0;
+        }
+
+        int changed = 0;
+        bool committed = TransactionHelper.CreateTransaction(document, "Абсолютные пути связей", () =>
+        {
+            using FilteredElementCollector collector = document.CollectElements().OfClass<RevitLinkType>();
+            foreach (RevitLinkType linkType in collector.Cast<RevitLinkType>().Where(type => !type.IsNestedLink).ToList())
+            {
+                try
+                {
+                    if (linkType.PathType == PathType.Relative)
+                    {
+                        linkType.PathType = PathType.Absolute;
+                        changed++;
+                    }
+                }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+                {
+                    logger?.LogWarning(ex, "Link {LinkName} keeps its path type", SafeLinkName(linkType));
+                }
+            }
+        }, logger, rollbackOnError: true);
+        return committed ? changed : 0;
+    }
+
     private static List<(RevitLinkType? LinkType, LinkEntry Entry)> CollectManageLinks(Document document, ILogger? logger)
     {
         var loadedDocsByTypeId = new Dictionary<ElementId, Document>();

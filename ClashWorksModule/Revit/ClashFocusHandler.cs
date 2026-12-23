@@ -319,6 +319,7 @@ internal sealed class ClashFocusHandler(
         }
 
         int removed = 0;
+        int madeAbsolute = 0;
         if (request.LinkFiles is null)
         {
             _review.InvalidateFocus(document);
@@ -329,6 +330,7 @@ internal sealed class ClashFocusHandler(
                 uiDocument.RefreshActiveView();
             }
             removed = LinkHelper.RemoveDetachedAndDuplicateLinks(document, _logger);
+            madeAbsolute = LinkHelper.SetAbsoluteLinkPaths(document, _logger);
         }
 
         var checks = request.Links
@@ -346,6 +348,7 @@ internal sealed class ClashFocusHandler(
         int loaded = checks.Count(pair => pair.Check.Status == LinkFileStatus.LoadedNow);
         string summary = request.Summary
             + (removed > 0 ? $"\nУдалено связей: {removed}" : "")
+            + (madeAbsolute > 0 ? $"\nСвязей переведено на абсолютный путь: {madeAbsolute}" : "")
             + (loaded > 0 ? $"\nСвязей загружено: {loaded}" : "");
         var notInProject = checks.Where(pair => pair.Check.Status == LinkFileStatus.NotInProject).ToArray();
         if (notInProject.Length > 0 && request.LinkFiles is null)
