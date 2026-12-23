@@ -22,10 +22,9 @@ internal static class ClashWallTrimTask
     {
         (Document document, ClashOpeningElement target, ClashOpeningElement cutter, ClashWallGroupSettings? groups, ClashOpeningSettings settings, string clash) = request;
         var wall = (Wall)target.Element;
-        if (groups is not null && groups.ClassifyPrefix(ClashHostKind.Wall,
-                ClashWallPrefix.Extract(ClashWallScanHandler.ReadMark(wall))) != ClashWallGroup.Cut)
+        if (groups is not null && !ClashWallScanHandler.IsCut(groups, ClashHostKind.Wall, wall, cutter, request.ElementType))
         {
-            return Skipped("Стена не в группе «Авто».");
+            return Skipped("Стена или тип элемента не в группе «Авто».");
         }
         if (WallRefusal(wall, cutter) is { } refusal)
         {

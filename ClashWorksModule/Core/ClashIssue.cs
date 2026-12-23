@@ -5,7 +5,7 @@ namespace ClashWorksModule.Core;
 
 internal sealed record ClashTest(string Name, IReadOnlyList<ClashIssue> Issues);
 
-internal sealed record ClashElement(long Id, string? SourceModel, string? RevitPath = null, bool HasUnrecognizedPath = false)
+internal sealed record ClashElement(long Id, string? SourceModel, string? RevitPath = null, bool HasUnrecognizedPath = false, string TypeName = "")
 {
     public bool MatchesProject(string modelName, string modelPath, string? centralPath)
     {
@@ -122,6 +122,11 @@ internal sealed record ClashIssue(
         }
     }
 
+    /// <summary>Revit type name of the linked element from the report; empty for a clash inside the project model.</summary>
+    public string ElementTypeName { get; set; } = "";
+
+    public ClashGroupKey GroupKey => new(HostKind, WallCommentPrefix ?? "", ElementTypeName);
+
     /// <summary>
     /// The second host of a clash between a local basic wall and another local wall or floor;
     /// <see cref="ClashHostKind.None"/> otherwise.
@@ -131,6 +136,9 @@ internal sealed record ClashIssue(
     public string? SecondHostPrefix { get; set; }
 
     public ClashWallGroup SecondHostGroup { get; set; }
+
+    // A host pair lies inside the project model, so only the prefix decides.
+    public ClashGroupKey SecondGroupKey => new(SecondHostKind, SecondHostPrefix ?? "");
 
     public bool IsHostPair => SecondHostKind != ClashHostKind.None;
 
@@ -163,11 +171,13 @@ internal sealed record ClashIssue(
     public string? WallGroupToolTip => (_hostKind, _wallCommentPrefix) switch
     {
         (_, null) => null,
-        (ClashHostKind.Floor, "") => $"Перекрытие без префикса → {WallGroupLabel}",
-        (ClashHostKind.Floor, var prefix) => $"Префикс перекрытия: {prefix} → {WallGroupLabel}",
-        (_, "") => $"Базовая стена без префикса → {WallGroupLabel}",
-        (_, var prefix) => $"Префикс стены: {prefix} → {WallGroupLabel}",
+        (ClashHostKind.Floor, "") => $"Перекрытие без префикса{ElementTypeText} → {WallGroupLabel}",
+        (ClashHostKind.Floor, var prefix) => $"Префикс перекрытия: {prefix}{ElementTypeText} → {WallGroupLabel}",
+        (_, "") => $"Базовая стена без префикса{ElementTypeText} → {WallGroupLabel}",
+        (_, var prefix) => $"Префикс стены: {prefix}{ElementTypeText} → {WallGroupLabel}",
     };
+
+    private string ElementTypeText => ElementTypeName.Length == 0 ? "" : $", тип элемента: {ElementTypeName}";
 
     /// <summary>True after link resolution confirmed that a link model this clash needs could not be found or placed.</summary>
     public bool IsLinkMissing
@@ -216,6 +226,9 @@ internal sealed record ClashIssue(
     /// <summary>Rows of the same clash against a smaller layer of the same service; resolved together with this one.</summary>
     public IReadOnlyList<ClashIssue> Inner { get; private set; } = [];
 
+    /// <summary>The row of the pipe or duct itself when this row is its insulation or lining; null otherwise.</summary>
+    public ClashIssue? ServiceRow { get; private set; }
+
     /// <summary>True when another row stands for this one, so the list does not show it.</summary>
     public bool IsInner { get; private set; }
 
@@ -231,6 +244,7 @@ internal sealed record ClashIssue(
         {
             issue.Inner = [];
             issue.IsInner = false;
+            issue.ServiceRow = null;
             if (issue.FirstElement is not { } firstElement || issue.SecondElement is not { } secondElement)
             {
                 continue;
@@ -252,6 +266,12 @@ internal sealed record ClashIssue(
             if (group.Count <= 1)
             {
                 continue;
+            }
+
+            ClashIssue? service = group.FirstOrDefault(row => row.Size == 2 * (int)ClashLayer.Body).Issue;
+            foreach ((ClashIssue issue, _) in group)
+            {
+                issue.ServiceRow = ReferenceEquals(issue, service) ? null : service;
             }
 
             // Only layers inside the outermost one are hidden: a second outermost row stays visible beside the first.

@@ -728,8 +728,28 @@ internal static class ClashReportReader
             return new ClashElement(id, null, HasUnrecognizedPath: path.Length > 0);
         }
 
-        string? revitPath = extension == ".rvt" ? file.ToString() : null;
-        return new ClashElement(id, GetFileStem(file).ToString(), revitPath is not null && Path.IsPathRooted(revitPath) ? revitPath : null);
+        string modelFile = file.ToString();
+        string? revitPath = extension == ".rvt" && Path.IsPathRooted(modelFile) ? modelFile : null;
+        string pathBelowModel = path[(path.LastIndexOf(modelFile, StringComparison.Ordinal) + modelFile.Length)..];
+        return new ClashElement(id, GetFileStem(file).ToString(), revitPath, TypeName: ReadTypeName(pathBelowModel));
+    }
+
+    /// <summary>
+    /// The Revit type name in the path below the model file: Navisworks writes "family > type > family > solid".
+    /// The report's own item name and type columns hold the material and "Solid" instead.
+    /// </summary>
+    private static string ReadTypeName(string pathBelowModel)
+    {
+        string[] nodes = pathBelowModel.Split('>').Select(ClashGroupKey.NormalizeType).ToArray();
+        for (int index = 1; index < nodes.Length - 1; index++)
+        {
+            string family = nodes[index - 1];
+            if (family.Length > 0 && family == nodes[index + 1])
+            {
+                return nodes[index];
+            }
+        }
+        return "";
     }
 
     private static ReadOnlySpan<char> FindModelFile(ReadOnlySpan<char> path)

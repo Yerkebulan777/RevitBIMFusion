@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Группы стен и перекрытий"
         WindowStartupLocation="CenterOwner"
-        Width="840" Height="520" MinWidth="740" MinHeight="380"
+        Width="1040" Height="560" MinWidth="860" MinHeight="380"
         Style="{DynamicResource PluginSurface}" Background="White" Foreground="#263342">
     <Window.Resources>
         <ResourceDictionary>
@@ -88,7 +88,7 @@
             <StackPanel>
                 <TextBlock Style="{StaticResource Heading}" Text="Группы стен и перекрытий" />
                 <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"
-                           Text="Префикс — начальные буквы системного параметра экземпляра «Марка». Регистр не учитывается, похожие латинские буквы приводятся к кириллице." />
+                           Text="Префикс — начальные буквы системного параметра экземпляра «Марка». Регистр не учитывается, похожие латинские буквы приводятся к кириллице. Тип элемента берётся из пути элемента в отчёте. Строка «Все типы» задаёт группу для типов без своего правила." />
             </StackPanel>
         </DockPanel>
 
@@ -143,6 +143,13 @@
                                     <Setter Property="FontWeight" Value="SemiBold" />
                                 </DataTrigger>
                             </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="Тип элемента" Binding="{Binding ElementTypeText}" Width="2*">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+                            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
                         </Style>
                     </DataGridTextColumn.ElementStyle>
                 </DataGridTextColumn>

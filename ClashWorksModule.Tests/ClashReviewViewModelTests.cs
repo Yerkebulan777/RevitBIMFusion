@@ -1339,6 +1339,30 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task ElementTypeRuleFromTheReportPathChangesOnlyItsOwnClashes()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        const string family = "Файл &gt; OV.nwc &gt; Трубы &gt; Трубопровод &gt; ";
+        string directory = temp.Create();
+        string steel = WritePairedReport(directory, "steel.html", family + "Сталь &gt; Трубопровод", "New");
+        string plastic = WritePairedReport(directory, "plastic.html", family + "Пластик &gt; Трубопровод", "New");
+        var (vm, host) = await ImportReportsAsync(steel, plastic);
+        host.IsReportDocumentActive = true;
+        ClashWallScanSnapshot scan = ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "СЖМ-1")]);
+        var pipe = new ClashGroupKey(ClashHostKind.Wall, "СЖМ", "Сталь");
+        vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ"]).WithGroup(pipe, ClashWallGroup.Skip));
+
+        foreach ((int index, string type, ClashWallGroup expected) in new[] { (0, "Сталь", ClashWallGroup.Skip), (1, "Пластик", ClashWallGroup.Cut) })
+        {
+            vm.SelectedReportIndex = index;
+            host.RaiseWallScanCompleted(scan with { SourceTests = host.GroupedTests.Last() });
+
+            Assert.Equal(1, vm.CountReportWallClashes()![pipe with { ElementType = type }]);
+            Assert.Equal(expected, Assert.Single(vm.ProjectIssues).WallGroup);
+        }
+    }
+
+    [Fact]
     public async Task ImportAndComboboxSwitchesSyncLinksOnEverySelection()
     {
         using var temp = new TestSupport.TempDirectory();
@@ -1827,8 +1851,8 @@ public sealed class ClashReviewViewModelTests
             Assert.Equal(0, host.WallScanRequests);
 
             ClashWallScanSnapshot? updatedScan = null;
-            IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int>? updatedCounts =
-                new Dictionary<(ClashHostKind Kind, string Prefix), int> { [(ClashHostKind.Wall, "DUMMY")] = 99 };
+            IReadOnlyDictionary<ClashGroupKey, int>? updatedCounts =
+                new Dictionary<ClashGroupKey, int> { [new(ClashHostKind.Wall, "DUMMY")] = 99 };
             vm.WallScanUpdated += (scan, counts, _) =>
             {
                 updatedScan = scan;
@@ -1843,7 +1867,7 @@ public sealed class ClashReviewViewModelTests
             host.IsReportDocumentActive = true;
             host.RaiseWallScanCompleted(modelBScan);
             Assert.Same(modelAScan, updatedScan);
-            Assert.Equal(2, updatedCounts![(ClashHostKind.Wall, "СЖМ")]);
+            Assert.Equal(2, updatedCounts![new ClashGroupKey(ClashHostKind.Wall, "СЖМ")]);
             Assert.Same(modelAScan, vm.LastWallScan);
             Assert.Equal("Авто: 2 · Пропустить: 0 · Вручную: 0", vm.WallGroupsSummaryText);
             Assert.Equal(ClashWallGroup.Cut, vm.ProjectIssues[0].WallGroup);

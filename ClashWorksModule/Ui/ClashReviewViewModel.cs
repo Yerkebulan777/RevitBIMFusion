@@ -190,7 +190,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     public event Action? WallGroupsWindowRequested;
 
     /// <summary>Notifies the open wall groups window when scan results, clash counts, or scan state change.</summary>
-    public event Action<ClashWallScanSnapshot?, IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int>?, bool>? WallScanUpdated;
+    public event Action<ClashWallScanSnapshot?, IReadOnlyDictionary<ClashGroupKey, int>?, bool>? WallScanUpdated;
 
     /// <summary>The rows in the order the grid shows them, used to pick the next clash after a resolve.</summary>
     public Func<IEnumerable<ClashIssue>>? VisibleIssueSource { get; set; }
@@ -878,20 +878,21 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             report.WallScan = snapshot;
             report.HasCurrentWallScan = true;
             report.HasListPlacement |= snapshot.IncludesListPlacement;
-            var counts = new Dictionary<(ClashHostKind Kind, string Prefix), int>();
+            var counts = new Dictionary<ClashGroupKey, int>();
             foreach (ClashIssue issue in report.ProjectIssues)
             {
                 var host = ClashWallScanSnapshot.FindHost(issue, key, snapshot.HostById);
+                issue.ElementTypeName = ClashWallScanSnapshot.FindElementType(issue, key);
                 issue.HostKind = host?.Kind ?? ClashHostKind.None;
                 issue.WallCommentPrefix = host?.Prefix;
-                issue.WallGroup = _wallGroupSettings.ClassifyPrefix(issue.HostKind, issue.WallCommentPrefix);
+                issue.WallGroup = _wallGroupSettings.Classify(issue.GroupKey);
                 var second = ClashWallScanSnapshot.FindHostPair(issue, key, snapshot.HostById);
                 issue.SecondHostKind = second?.Kind ?? ClashHostKind.None;
                 issue.SecondHostPrefix = second?.Prefix;
-                issue.SecondHostGroup = _wallGroupSettings.ClassifyPrefix(issue.SecondHostKind, issue.SecondHostPrefix);
-                if (!issue.IsInner && host is { } group)
+                issue.SecondHostGroup = _wallGroupSettings.Classify(issue.SecondGroupKey);
+                if (!issue.IsInner && host is not null)
                 {
-                    ClashWallScanSnapshot.CountClash(counts, group, second);
+                    ClashWallScanSnapshot.CountClash(counts, issue.GroupKey, second);
                 }
             }
             report.ClashCounts = counts;
@@ -978,14 +979,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         foreach (ClashIssue issue in _reports.SelectMany(report => report.ProjectIssues))
         {
-            issue.WallGroup = updated.ClassifyPrefix(issue.HostKind, issue.WallCommentPrefix);
-            issue.SecondHostGroup = updated.ClassifyPrefix(issue.SecondHostKind, issue.SecondHostPrefix);
+            issue.WallGroup = updated.Classify(issue.GroupKey);
+            issue.SecondHostGroup = updated.Classify(issue.SecondGroupKey);
         }
 
         _logger.LogInformation(
-            "Host group settings saved: wallCut={WallCut}, wallSkip={WallSkip}, wallEmpty={WallEmpty}, floorCut={FloorCut}, floorSkip={FloorSkip}, floorEmpty={FloorEmpty}",
+            "Host group settings saved: wallCut={WallCut}, wallSkip={WallSkip}, wallEmpty={WallEmpty}, floorCut={FloorCut}, floorSkip={FloorSkip}, floorEmpty={FloorEmpty}, elementTypes={ElementTypes}",
             updated.CutPrefixes.Count, updated.SkipPrefixes.Count, updated.EmptyPrefixGroup,
-            updated.FloorCutPrefixes.Count, updated.FloorSkipPrefixes.Count, updated.FloorEmptyPrefixGroup);
+            updated.FloorCutPrefixes.Count, updated.FloorSkipPrefixes.Count, updated.FloorEmptyPrefixGroup, updated.ElementTypeKeys.Count);
         UpdateWallGroupSummary();
         NotifyWallScan();
         RefreshIssues();
@@ -993,7 +994,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         return true;
     }
 
-    internal IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int>? CountReportWallClashes() =>
+    internal IReadOnlyDictionary<ClashGroupKey, int>? CountReportWallClashes() =>
         _host.IsReportDocumentActive ? _currentReport?.ClashCounts : null;
 
     private void UpdateWallGroupSummary()
@@ -2305,7 +2306,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         public ClashWallScanSnapshot? WallScan;
         public bool HasCurrentWallScan;
-        public Dictionary<(ClashHostKind Kind, string Prefix), int> ClashCounts = new();
+        public Dictionary<ClashGroupKey, int> ClashCounts = new();
         public bool HasListPlacement;
 
         /// <summary>The link handler has answered since the file was selected; before that "not missing" proves nothing.</summary>

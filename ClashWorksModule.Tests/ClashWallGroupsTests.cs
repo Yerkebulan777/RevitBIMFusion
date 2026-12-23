@@ -21,7 +21,7 @@ public sealed class ClashWallGroupsTests
         command.Execute(null);
         Assert.Equal(0, requests);
 
-        var counts = new Dictionary<(ClashHostKind, string), int>();
+        var counts = new Dictionary<ClashGroupKey, int>();
         vm.UpdateFromScan(null, counts, false);
         Assert.True(command.CanExecute(null));
         command.Execute(null);
@@ -44,7 +44,7 @@ public sealed class ClashWallGroupsTests
     public void NewRuleStaysEditableIfReportIsUnloadedBeforeSaving()
     {
         var scan = ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "ПМ-1")]);
-        var counts = new Dictionary<(ClashHostKind, string), int> { [(ClashHostKind.Wall, "ПМ")] = 1 };
+        var counts = new Dictionary<ClashGroupKey, int> { [new(ClashHostKind.Wall, "ПМ")] = 1 };
         var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => { }, () => { });
         Assert.Single(vm.Rows).SetCutCommand.Execute(null);
         vm.UpdateFromScan(null, null, false);
@@ -58,10 +58,10 @@ public sealed class ClashWallGroupsTests
     public void ScanProgressPreservesRowsAndOverridesRecountClashesByHostKind()
     {
         var scan = ClashWallScanSnapshot.Build("Model", [(1, ClashHostKind.Wall, "ПМ-1"), (2, ClashHostKind.Floor, "ПМ-2")]);
-        var counts = new Dictionary<(ClashHostKind, string), int>
+        var counts = new Dictionary<ClashGroupKey, int>
         {
-            [(ClashHostKind.Wall, "ПМ")] = 3,
-            [(ClashHostKind.Floor, "ПМ")] = 7,
+            [new(ClashHostKind.Wall, "ПМ")] = 3,
+            [new(ClashHostKind.Floor, "ПМ")] = 7,
         };
         var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => { }, () => { });
         var rows = vm.Rows;
@@ -71,7 +71,7 @@ public sealed class ClashWallGroupsTests
         vm.Rows.Single(row => row.HostKind == ClashHostKind.Floor).SetCutCommand.Execute(null);
         Assert.Contains("Авто — 7", vm.SummaryText);
         Assert.Contains("Вручную — 3", vm.SummaryText);
-        vm.UpdateFromScan(scan, new Dictionary<(ClashHostKind, string), int>(), false);
+        vm.UpdateFromScan(scan, new Dictionary<ClashGroupKey, int>(), false);
         Assert.Empty(vm.Rows);
     }
 
@@ -106,12 +106,12 @@ public sealed class ClashWallGroupsTests
             """);
 
         var settings = ClashWallGroupSettings.Load(path);
-        Assert.Equal(ClashWallGroup.Cut, settings.ClassifyPrefix(ClashHostKind.Wall, "ПМ"));
-        Assert.Equal(ClashWallGroup.Skip, settings.ClassifyPrefix(ClashHostKind.Floor, "ПМ"));
-        Assert.Equal(ClashWallGroup.Manual, settings.ClassifyPrefix(ClashHostKind.Floor, "ПК"));
-        Assert.Equal(ClashWallGroup.Manual, settings.ClassifyPrefix(ClashHostKind.Wall, ""));
-        settings.WithPrefixGroup(ClashHostKind.Floor, "ПМ", ClashWallGroup.Manual).Save(path);
-        Assert.Equal(ClashWallGroup.Manual, ClashWallGroupSettings.Load(path).ClassifyPrefix(ClashHostKind.Floor, "ПМ"));
+        Assert.Equal(ClashWallGroup.Cut, settings.Classify(new(ClashHostKind.Wall, "ПМ")));
+        Assert.Equal(ClashWallGroup.Skip, settings.Classify(new(ClashHostKind.Floor, "ПМ")));
+        Assert.Equal(ClashWallGroup.Manual, settings.Classify(new(ClashHostKind.Floor, "ПК")));
+        Assert.Equal(ClashWallGroup.Manual, settings.Classify(new(ClashHostKind.Wall, "")));
+        settings.WithGroup(new(ClashHostKind.Floor, "ПМ"), ClashWallGroup.Manual).Save(path);
+        Assert.Equal(ClashWallGroup.Manual, ClashWallGroupSettings.Load(path).Classify(new(ClashHostKind.Floor, "ПМ")));
         string xml = File.ReadAllText(path);
         Assert.Contains("<AllWalls>Skip</AllWalls>", xml);
         Assert.Contains("<AllFloors>Cut</AllFloors>", xml);
@@ -143,12 +143,11 @@ public sealed class ClashWallGroupsTests
             cutPrefixes: ["сжм", "cwv", ""],
             skipPrefixes: ["CWV", "civ-100"]);
 
-        Assert.Equal(ClashWallGroup.None, settings.ClassifyPrefix(ClashHostKind.Wall, null));
-        Assert.Equal(ClashWallGroup.Manual, settings.ClassifyPrefix(ClashHostKind.Wall, ""));
-        Assert.Equal(ClashWallGroup.Cut, settings.ClassifyPrefix(ClashHostKind.Wall, ClashWallPrefix.Extract("СЖМ - 200")));
-        Assert.Equal(ClashWallGroup.Skip, settings.ClassifyPrefix(ClashHostKind.Wall, ClashWallPrefix.Extract("cwv-150")));
-        Assert.Equal(ClashWallGroup.Skip, settings.ClassifyPrefix(ClashHostKind.Wall, ClashWallPrefix.Extract("СIV - 80")));
-        Assert.Equal(ClashWallGroup.Manual, settings.ClassifyPrefix(ClashHostKind.Wall, ClashWallPrefix.Extract("ГКЛ-75")));
+        Assert.Equal(ClashWallGroup.Manual, settings.Classify(new(ClashHostKind.Wall, "")));
+        Assert.Equal(ClashWallGroup.Cut, settings.Classify(new(ClashHostKind.Wall, ClashWallPrefix.Extract("СЖМ - 200"))));
+        Assert.Equal(ClashWallGroup.Skip, settings.Classify(new(ClashHostKind.Wall, ClashWallPrefix.Extract("cwv-150"))));
+        Assert.Equal(ClashWallGroup.Skip, settings.Classify(new(ClashHostKind.Wall, ClashWallPrefix.Extract("СIV - 80"))));
+        Assert.Equal(ClashWallGroup.Manual, settings.Classify(new(ClashHostKind.Wall, ClashWallPrefix.Extract("ГКЛ-75"))));
         Assert.Equal(["СЖМ"], settings.CutPrefixes);
         Assert.Equal(["СIV", "СWV"], settings.SkipPrefixes);
     }
@@ -160,33 +159,33 @@ public sealed class ClashWallGroupsTests
     public void EditingPrefixPreservesOrdinalOrderAndUnchangedRules(string prefix, int position)
     {
         var original = new ClashWallGroupSettings(["Б", "Г"], floorCutPrefixes: ["ПМ"]);
-        var added = original.WithPrefixGroup(ClashHostKind.Wall, prefix, ClashWallGroup.Cut);
+        var added = original.WithGroup(new(ClashHostKind.Wall, prefix), ClashWallGroup.Cut);
         Assert.Equal(prefix, added.CutPrefixes[position]);
         Assert.Equal(["Б", "Г"], original.CutPrefixes);
         Assert.Same(original.FloorCutPrefixes, added.FloorCutPrefixes);
-        Assert.Same(added, added.WithPrefixGroup(ClashHostKind.Wall, prefix, ClashWallGroup.Cut));
+        Assert.Same(added, added.WithGroup(new(ClashHostKind.Wall, prefix), ClashWallGroup.Cut));
 
-        var moved = added.WithPrefixGroup(ClashHostKind.Wall, prefix, ClashWallGroup.Skip);
+        var moved = added.WithGroup(new(ClashHostKind.Wall, prefix), ClashWallGroup.Skip);
         Assert.Equal(["Б", "Г"], moved.CutPrefixes);
         Assert.Equal([prefix], moved.SkipPrefixes);
-        Assert.Equal(ClashWallGroup.Cut, added.ClassifyPrefix(ClashHostKind.Wall, prefix));
+        Assert.Equal(ClashWallGroup.Cut, added.Classify(new(ClashHostKind.Wall, prefix)));
     }
 
     [Fact]
     public void SettingsMovePrefixesAndOverrideEmptyPrefixGroup()
     {
         var settings = new ClashWallGroupSettings()
-            .WithPrefixGroup(ClashHostKind.Wall, "CWV-200", ClashWallGroup.Cut)
-            .WithPrefixGroup(ClashHostKind.Wall, "сwv - 100", ClashWallGroup.Skip)
-            .WithPrefixGroup(ClashHostKind.Wall, "СЖМ", ClashWallGroup.Cut)
-            .WithPrefixGroup(ClashHostKind.Wall, "СЖМ", ClashWallGroup.Manual)
-            .WithPrefixGroup(ClashHostKind.Wall, "", ClashWallGroup.Skip);
+            .WithGroup(new(ClashHostKind.Wall, "CWV-200"), ClashWallGroup.Cut)
+            .WithGroup(new(ClashHostKind.Wall, "сwv - 100"), ClashWallGroup.Skip)
+            .WithGroup(new(ClashHostKind.Wall, "СЖМ"), ClashWallGroup.Cut)
+            .WithGroup(new(ClashHostKind.Wall, "СЖМ"), ClashWallGroup.Manual)
+            .WithGroup(new(ClashHostKind.Wall, ""), ClashWallGroup.Skip);
 
         Assert.Empty(settings.CutPrefixes);
         Assert.Equal(["СWV"], settings.SkipPrefixes);
         Assert.Equal(ClashWallGroup.Skip, settings.EmptyPrefixGroup);
-        Assert.Equal(ClashWallGroup.Skip, settings.ClassifyPrefix(ClashHostKind.Wall, ""));
-        Assert.Equal(ClashWallGroup.Manual, settings.ClassifyPrefix(ClashHostKind.Wall, "СЖМ"));
+        Assert.Equal(ClashWallGroup.Skip, settings.Classify(new(ClashHostKind.Wall, "")));
+        Assert.Equal(ClashWallGroup.Manual, settings.Classify(new(ClashHostKind.Wall, "СЖМ")));
     }
 
     [Fact]
@@ -202,7 +201,7 @@ public sealed class ClashWallGroupsTests
         Assert.Equal(expected.CutPrefixes, loaded.CutPrefixes);
         Assert.Equal(expected.SkipPrefixes, loaded.SkipPrefixes);
         Assert.Equal(expected.EmptyPrefixGroup, loaded.EmptyPrefixGroup);
-        Assert.Equal(ClashWallGroup.Skip, loaded.ClassifyPrefix(ClashHostKind.Wall, ClashWallPrefix.Extract("СIV - 120")));
+        Assert.Equal(ClashWallGroup.Skip, loaded.Classify(new(ClashHostKind.Wall, ClashWallPrefix.Extract("СIV - 120"))));
     }
 
     [Fact]
@@ -227,13 +226,13 @@ public sealed class ClashWallGroupsTests
     [Fact]
     public void SecondWallOfPairGetsGroupRowWithoutSecondCount()
     {
-        var counts = new Dictionary<(ClashHostKind Kind, string Prefix), int>();
+        var counts = new Dictionary<ClashGroupKey, int>();
 
-        ClashWallScanSnapshot.CountClash(counts, (ClashHostKind.Wall, "СЖМ"), (ClashHostKind.Floor, "ПМ"));
-        ClashWallScanSnapshot.CountClash(counts, (ClashHostKind.Wall, "СЖМ"), (ClashHostKind.Wall, "СЖМ"));
+        ClashWallScanSnapshot.CountClash(counts, new(ClashHostKind.Wall, "СЖМ"), (ClashHostKind.Floor, "ПМ"));
+        ClashWallScanSnapshot.CountClash(counts, new(ClashHostKind.Wall, "СЖМ"), (ClashHostKind.Wall, "СЖМ"));
 
-        Assert.Equal(2, counts[(ClashHostKind.Wall, "СЖМ")]);
-        Assert.Equal(0, counts[(ClashHostKind.Floor, "ПМ")]);
+        Assert.Equal(2, counts[new(ClashHostKind.Wall, "СЖМ")]);
+        Assert.Equal(0, counts[new(ClashHostKind.Floor, "ПМ")]);
     }
 
     [Fact]
@@ -302,11 +301,11 @@ public sealed class ClashWallGroupsTests
             (3, ClashHostKind.Wall, ""),
         ]);
         ClashWallGroupSettings? saved = null;
-        var clashCounts = new Dictionary<(ClashHostKind Kind, string Prefix), int>
+        var clashCounts = new Dictionary<ClashGroupKey, int>
         {
-            [(ClashHostKind.Wall, "СЖМ")] = 4,
-            [(ClashHostKind.Wall, "СWV")] = 2,
-            [(ClashHostKind.Wall, "")] = 1,
+            [new(ClashHostKind.Wall, "СЖМ")] = 4,
+            [new(ClashHostKind.Wall, "СWV")] = 2,
+            [new(ClashHostKind.Wall, "")] = 1,
         };
 
         var vm = new ClashWallGroupsViewModel(
@@ -386,17 +385,17 @@ public sealed class ClashWallGroupsTests
             floorSkipPrefixes: ["сжм"],
             floorEmptyPrefixGroup: ClashWallGroup.Cut);
 
-        Assert.Equal(ClashWallGroup.None, settings.ClassifyPrefix(ClashHostKind.None, "СЖМ"));
-        Assert.Equal(ClashWallGroup.Cut, settings.ClassifyPrefix(ClashHostKind.Wall, "СЖМ"));
-        Assert.Equal(ClashWallGroup.Skip, settings.ClassifyPrefix(ClashHostKind.Floor, "СЖМ"));
-        Assert.Equal(ClashWallGroup.Skip, settings.ClassifyPrefix(ClashHostKind.Wall, "ПМ"));
-        Assert.Equal(ClashWallGroup.Cut, settings.ClassifyPrefix(ClashHostKind.Floor, "ПМ"));
-        Assert.Equal(ClashWallGroup.Skip, settings.ClassifyPrefix(ClashHostKind.Wall, ""));
-        Assert.Equal(ClashWallGroup.Cut, settings.ClassifyPrefix(ClashHostKind.Floor, ""));
+        Assert.Equal(ClashWallGroup.None, settings.Classify(new(ClashHostKind.None, "СЖМ")));
+        Assert.Equal(ClashWallGroup.Cut, settings.Classify(new(ClashHostKind.Wall, "СЖМ")));
+        Assert.Equal(ClashWallGroup.Skip, settings.Classify(new(ClashHostKind.Floor, "СЖМ")));
+        Assert.Equal(ClashWallGroup.Skip, settings.Classify(new(ClashHostKind.Wall, "ПМ")));
+        Assert.Equal(ClashWallGroup.Cut, settings.Classify(new(ClashHostKind.Floor, "ПМ")));
+        Assert.Equal(ClashWallGroup.Skip, settings.Classify(new(ClashHostKind.Wall, "")));
+        Assert.Equal(ClashWallGroup.Cut, settings.Classify(new(ClashHostKind.Floor, "")));
 
-        ClashWallGroupSettings toggled = settings.WithPrefixGroup(ClashHostKind.Floor, "СЖМ", ClashWallGroup.Cut);
-        Assert.Equal(ClashWallGroup.Cut, toggled.ClassifyPrefix(ClashHostKind.Wall, "СЖМ"));
-        Assert.Equal(ClashWallGroup.Cut, toggled.ClassifyPrefix(ClashHostKind.Floor, "СЖМ"));
+        ClashWallGroupSettings toggled = settings.WithGroup(new(ClashHostKind.Floor, "СЖМ"), ClashWallGroup.Cut);
+        Assert.Equal(ClashWallGroup.Cut, toggled.Classify(new(ClashHostKind.Wall, "СЖМ")));
+        Assert.Equal(ClashWallGroup.Cut, toggled.Classify(new(ClashHostKind.Floor, "СЖМ")));
 
         using var temp = new TempDirectory();
         string directory = temp.Create();
@@ -477,5 +476,98 @@ public sealed class ClashWallGroupsTests
         Assert.Equal(["ПМ"], saved!.CutPrefixes);
         Assert.Equal(["ПМ"], saved.FloorCutPrefixes);
         Assert.Empty(saved.FloorSkipPrefixes);
+    }
+
+    [Fact]
+    public void ElementTypeRuleOverridesPrefixSurvivesSaveAndFollowsPrefixWhenReset()
+    {
+        var pipe = new ClashGroupKey(ClashHostKind.Wall, "СЖМ", "Сталь <ГОСТ> & t=2");
+        var duct = pipe with { ElementType = "Воздуховод" };
+        var rules = new ClashWallGroupSettings(["СЖМ"]).WithGroup(pipe, ClashWallGroup.Manual);
+        Assert.Equal(ClashWallGroup.Manual, rules.Classify(pipe));
+        Assert.Equal(ClashWallGroup.Cut, rules.Classify(duct));
+        Assert.Equal(ClashWallGroup.Manual, rules.Classify(pipe with { Kind = ClashHostKind.Floor }));
+
+        // The rule belongs to the prefix and type together: the same type under another prefix is untouched.
+        var mixed = new ClashWallGroupSettings(skipPrefixes: ["СЖМ", "ПМ"]).WithGroup(pipe, ClashWallGroup.Cut);
+        Assert.Equal(ClashWallGroup.Cut, mixed.Classify(pipe));
+        Assert.Equal(ClashWallGroup.Skip, mixed.Classify(duct));
+        Assert.Equal(ClashWallGroup.Skip, mixed.Classify(pipe with { Prefix = "ПМ" }));
+
+        using var temp = new TempDirectory();
+        string path = Path.Combine(temp.Create(), "ClashWallGroups.xml");
+        rules.WithGroup(duct, ClashWallGroup.Skip).Save(path);
+        ClashWallGroupSettings loaded = ClashWallGroupSettings.Load(path);
+        Assert.Equal(ClashWallGroup.Manual, loaded.Classify(pipe));
+        Assert.Equal(ClashWallGroup.Skip, loaded.Classify(duct));
+        Assert.Equal(["СЖМ"], loaded.CutPrefixes);
+
+        Assert.Empty(rules.WithGroup(pipe, ClashWallGroup.Cut).ElementTypeKeys);
+    }
+
+    [Fact]
+    public void WindowSplitsPrefixByElementTypeAndPrefixRowMovesTypesWithoutOwnRule()
+    {
+        var scan = ClashWallScanSnapshot.Build("Model", [(1, ClashHostKind.Wall, "ПМ-1")]);
+        var counts = new Dictionary<ClashGroupKey, int>
+        {
+            [new(ClashHostKind.Wall, "ПМ", "Труба")] = 3,
+            [new(ClashHostKind.Wall, "ПМ", "Воздуховод")] = 2,
+        };
+        var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => { }, () => { });
+        Assert.Equal(["Все типы", "Воздуховод", "Труба"], vm.Rows.Select(row => row.ElementTypeText));
+        Assert.Equal(["0", "2", "3"], vm.Rows.Select(row => row.ClashCountText));
+
+        vm.Rows[2].SetSkipCommand.Execute(null);
+        vm.Rows[0].SetCutCommand.Execute(null);
+        Assert.True(vm.Rows[1].IsCut);
+        Assert.True(vm.Rows[2].IsSkip);
+        Assert.Contains("Авто — 2 · Пропустить — 3 · Вручную — 0", vm.SummaryText);
+    }
+
+    [Fact]
+    public void ElementTypeComesFromTheLinkedSideOnly()
+    {
+        (string, string, string?) key = ("Model", @"C:\Model.rvt", null);
+        var local = new ClashElement(1, "Model", TypeName: "Стена 200");
+        var linked = new ClashElement(2, "OV", TypeName: "Труба");
+        string Find(ClashElement first, ClashElement second) =>
+            ClashWallScanSnapshot.FindElementType(new ClashIssue("A", "G", ClashStatus.New, "", first, second, null), key);
+
+        Assert.Equal("Труба", Find(local, linked));
+        Assert.Equal("Труба", Find(linked, local));
+        Assert.Equal("", Find(local, local with { Id = 3 }));
+    }
+
+    [Fact]
+    public void ClickingTheShownGroupDropsARuleThatEqualsItsPrefix()
+    {
+        var counts = new Dictionary<ClashGroupKey, int> { [new(ClashHostKind.Wall, "ПМ", "Труба")] = 1 };
+        var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), null, counts, () => { }, _ => { }, () => { });
+        vm.Rows[1].SetCutCommand.Execute(null);
+        vm.Rows[0].SetCutCommand.Execute(null);
+        vm.Rows[0].SetSkipCommand.Execute(null);
+        Assert.True(vm.Rows[1].IsCut);
+
+        vm.Rows[0].SetCutCommand.Execute(null);
+        vm.Rows[1].SetCutCommand.Execute(null);
+        vm.Rows[0].SetSkipCommand.Execute(null);
+        Assert.True(vm.Rows[1].IsSkip);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InsulationAndLiningTakeTheTypeOfTheirService(bool lining)
+    {
+        (string, string, string?) key = ("Model", @"C:\Model.rvt", null);
+        var wall = new ClashElement(1, "Model");
+        ClashIssue Row(long id, string type) =>
+            new("C" + id, "G", ClashStatus.New, "", wall, new ClashElement(id, "OV", TypeName: type), null);
+        ClashIssue service = Row(20, "Сталь"), first = Row(21, "Слой"), second = Row(22, "Слой");
+
+        ClashIssue.MergeLayers([first, service, second], item => item.Id is 21 or 22 ? (20L, lining ? ClashLayer.Lining : ClashLayer.Insulation) : null);
+
+        Assert.All([service, first, second], row => Assert.Equal("Сталь", ClashWallScanSnapshot.FindElementType(row, key)));
     }
 }

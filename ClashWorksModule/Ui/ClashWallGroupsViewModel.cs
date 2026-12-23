@@ -6,8 +6,7 @@ using System.Windows.Input;
 namespace ClashWorksModule.Ui;
 
 internal sealed class ClashWallGroupRow(
-    ClashHostKind hostKind,
-    string prefix,
+    ClashGroupKey key,
     ClashWallGroup group,
     int? clashCount,
     string[]? sampleComments,
@@ -17,11 +16,12 @@ internal sealed class ClashWallGroupRow(
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public ClashHostKind HostKind { get; } = hostKind;
+    public ClashGroupKey Key { get; } = key;
+    public ClashHostKind HostKind => Key.Kind;
     public string HostKindLabel => HostKind == ClashHostKind.Floor ? "Перекрытие" : "Стена";
-    public string Prefix { get; } = prefix;
+    public string Prefix => Key.Prefix;
+    public string ElementTypeText => Key.ElementType.Length == 0 ? "Все типы" : Key.ElementType;
     public string DisplayPrefix => string.IsNullOrEmpty(Prefix) ? "(без префикса)" : Prefix;
-    public bool IsEmptyPrefix => Prefix.Length == 0;
     public bool IsInModel { get; } = sampleComments is not null;
     public string ClashCountText { get; } = clashCount?.ToString() ?? "–";
     public string SampleCommentsText { get; } = sampleComments switch
@@ -31,27 +31,22 @@ internal sealed class ClashWallGroupRow(
         _ => string.Join(", ", sampleComments),
     };
 
-    public ClashWallGroup Group
-    {
-        get => _group;
-        set
-        {
-            ClashWallGroup next = value is ClashWallGroup.Cut or ClashWallGroup.Skip or ClashWallGroup.Manual
-                ? value
-                : ClashWallGroup.Manual;
-            if (_group == next)
-            {
-                return;
-            }
+    public ClashWallGroup Group => _group;
 
-            _group = next;
-            RaiseChanged(nameof(Group));
-            RaiseChanged(nameof(IsCut));
-            RaiseChanged(nameof(IsSkip));
-            RaiseChanged(nameof(IsManual));
-            RaiseChanged(nameof(IsNeedsAttention));
-            onGroupChanged(this, next);
+    /// <summary>Shows the group the rules give this row, without editing them.</summary>
+    public void Show(ClashWallGroup next)
+    {
+        if (_group == next)
+        {
+            return;
         }
+
+        _group = next;
+        RaiseChanged(nameof(Group));
+        RaiseChanged(nameof(IsCut));
+        RaiseChanged(nameof(IsSkip));
+        RaiseChanged(nameof(IsManual));
+        RaiseChanged(nameof(IsNeedsAttention));
     }
 
     public bool IsCut => _group == ClashWallGroup.Cut;
@@ -59,9 +54,10 @@ internal sealed class ClashWallGroupRow(
     public bool IsManual => _group == ClashWallGroup.Manual;
     public bool IsNeedsAttention => IsInModel && _group == ClashWallGroup.Manual;
 
-    public ICommand SetCutCommand => field ??= new RelayCommand(() => Group = ClashWallGroup.Cut);
-    public ICommand SetSkipCommand => field ??= new RelayCommand(() => Group = ClashWallGroup.Skip);
-    public ICommand SetManualCommand => field ??= new RelayCommand(() => Group = ClashWallGroup.Manual);
+    // Sent even for the shown group: that click drops a rule of a type that now equals its prefix.
+    public ICommand SetCutCommand => field ??= new RelayCommand(() => onGroupChanged(this, ClashWallGroup.Cut));
+    public ICommand SetSkipCommand => field ??= new RelayCommand(() => onGroupChanged(this, ClashWallGroup.Skip));
+    public ICommand SetManualCommand => field ??= new RelayCommand(() => onGroupChanged(this, ClashWallGroup.Manual));
 
     private void RaiseChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -71,11 +67,11 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
 {
     private readonly Action _onRefreshFromModel;
     private readonly ClashWallGroupSettings _initialSettings;
-    private readonly HashSet<(ClashHostKind Kind, string Prefix)> _editedPrefixes = new();
+    private readonly HashSet<ClashGroupKey> _editedKeys = new();
 
     private ClashWallGroupSettings _settings;
     private ClashWallScanSnapshot? _snapshot;
-    private IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int>? _clashCounts;
+    private IReadOnlyDictionary<ClashGroupKey, int>? _clashCounts;
     private bool _isScanning;
     private string _summaryText = "";
     private ClashWallGroupRow? _selectedRow;
@@ -83,7 +79,7 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
     public ClashWallGroupsViewModel(
         ClashWallGroupSettings initialSettings,
         ClashWallScanSnapshot? initialSnapshot,
-        IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int>? clashCounts,
+        IReadOnlyDictionary<ClashGroupKey, int>? clashCounts,
         Action onRefreshFromModel,
         Action<ClashWallGroupSettings> onSave,
         Action onCancel)
@@ -123,7 +119,7 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
 
     public void UpdateFromScan(
         ClashWallScanSnapshot? snapshot,
-        IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int>? clashCounts,
+        IReadOnlyDictionary<ClashGroupKey, int>? clashCounts,
         bool isScanning)
     {
         bool refreshWasEnabled = RefreshFromModelCommand.CanExecute(null);
@@ -158,73 +154,76 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
 
     private void OnRowGroupChanged(ClashWallGroupRow row, ClashWallGroup group)
     {
-        _editedPrefixes.Add((row.HostKind, row.Prefix));
-        _settings = _settings.WithPrefixGroup(row.HostKind, row.Prefix, group);
+        _editedKeys.Add(row.Key);
+        _settings = _settings.WithGroup(row.Key, group);
+        // Types without their own rule follow the prefix.
+        foreach (ClashWallGroupRow other in Rows)
+        {
+            other.Show(_settings.Classify(other.Key));
+        }
         UpdateSummary();
     }
 
     // Keep saved rows visible even when their unsaved group changes to Manual.
-    private IEnumerable<(ClashHostKind Kind, string Prefix)> SavedPrefixes()
+    private IEnumerable<ClashGroupKey> SavedKeys()
     {
+        foreach (ClashGroupKey key in _initialSettings.ElementTypeKeys)
+        {
+            yield return key;
+        }
         foreach (string prefix in _initialSettings.CutPrefixes.Concat(_initialSettings.SkipPrefixes))
         {
-            yield return (ClashHostKind.Wall, prefix);
+            yield return new(ClashHostKind.Wall, prefix);
         }
         foreach (string prefix in _initialSettings.FloorCutPrefixes.Concat(_initialSettings.FloorSkipPrefixes))
         {
-            yield return (ClashHostKind.Floor, prefix);
+            yield return new(ClashHostKind.Floor, prefix);
         }
         if (_initialSettings.EmptyPrefixGroup != ClashWallGroup.Manual)
         {
-            yield return (ClashHostKind.Wall, "");
+            yield return new(ClashHostKind.Wall, "");
         }
         if (_initialSettings.FloorEmptyPrefixGroup != ClashWallGroup.Manual)
         {
-            yield return (ClashHostKind.Floor, "");
+            yield return new(ClashHostKind.Floor, "");
         }
     }
 
     private void RebuildRows()
     {
-        (ClashHostKind Kind, string Prefix)? selectedKey = _selectedRow is null
-            ? null
-            : (_selectedRow.HostKind, _selectedRow.Prefix);
-        var statsByKey = _snapshot?.Prefixes.ToDictionary(stats => (stats.HostKind, stats.Prefix)) ?? [];
-        var items = new List<ClashWallGroupRow>(_clashCounts?.Count ?? statsByKey.Count);
-        if (_clashCounts is not null)
-        {
-            foreach (var pair in _clashCounts)
-            {
-                AddRow(pair.Key, pair.Value);
-            }
-        }
-        else
-        {
-            foreach (var key in SavedPrefixes().Union(_editedPrefixes).Union(statsByKey.Keys))
-            {
-                AddRow(key, null);
-            }
-        }
+        ClashGroupKey? selectedKey = _selectedRow?.Key;
+        var statsByKey = _snapshot?.Prefixes.ToDictionary(stats => new ClashGroupKey(stats.HostKind, stats.Prefix)) ?? [];
+        IEnumerable<ClashGroupKey> keys = _clashCounts?.Keys ?? SavedKeys().Union(_editedKeys).Union(statsByKey.Keys);
 
-        void AddRow((ClashHostKind Kind, string Prefix) key, int? count)
-        {
-            statsByKey.TryGetValue(key, out ClashWallPrefixStats? stats);
-            ClashWallGroup group = _settings.ClassifyPrefix(key.Kind, key.Prefix);
-            items.Add(new ClashWallGroupRow(key.Kind, key.Prefix, group, count, stats?.SampleComments, OnRowGroupChanged));
-        }
+        // Every prefix keeps its «Все типы» row: it sets the group for types without their own rule.
+        var rowsByPrefix = keys
+            .SelectMany(key => new[] { PrefixKey(key), key })
+            .Distinct()
+            .Select(CreateRow)
+            .GroupBy(row => PrefixKey(row.Key));
 
-        Rows = items
-            .OrderBy(GetSortBucket)
-            .ThenBy(row => row.HostKind)
-            .ThenBy(row => row.IsEmptyPrefix ? 1 : 0)
-            .ThenBy(row => row.Prefix, StringComparer.Ordinal)
+        var sortedPrefixes = rowsByPrefix
+            .OrderBy(rows => rows.Min(GetSortBucket))
+            .ThenBy(rows => rows.Key.Kind)
+            .ThenBy(rows => rows.Key.Prefix.Length == 0 ? 1 : 0)
+            .ThenBy(rows => rows.Key.Prefix, StringComparer.Ordinal);
+
+        Rows = sortedPrefixes
+            .SelectMany(rows => rows.OrderBy(row => row.Key.ElementType, StringComparer.CurrentCultureIgnoreCase))
             .ToList();
+
+        static ClashGroupKey PrefixKey(ClashGroupKey key) => key with { ElementType = "" };
+
+        ClashWallGroupRow CreateRow(ClashGroupKey key)
+        {
+            statsByKey.TryGetValue(PrefixKey(key), out ClashWallPrefixStats? stats);
+            int? count = _clashCounts is null ? null : _clashCounts.TryGetValue(key, out int found) ? found : 0;
+            return new ClashWallGroupRow(key, _settings.Classify(key), count, stats?.SampleComments, OnRowGroupChanged);
+        }
 
         RaiseChanged(nameof(Rows));
 
-        SelectedRow = selectedKey is not { } target
-            ? null
-            : Rows.FirstOrDefault(row => row.HostKind == target.Kind && string.Equals(row.Prefix, target.Prefix, StringComparison.Ordinal));
+        SelectedRow = Rows.FirstOrDefault(row => row.Key == selectedKey);
     }
 
     // In-model unassigned/new prefixes stay at the top so the user sees what still needs attention.

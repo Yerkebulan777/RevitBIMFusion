@@ -814,6 +814,26 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Файл > Файл > Файл > AR.nwc > 01 Этаж > Стены > Базовая стена > (отделка)BIST_t=1 > Базовая стена > BI_краска", "(отделка)BIST_t=1")]
+    [InlineData("Файл > OV.rvt > <Нет уровня> > Трубы > Типы трубопроводов > Сталь > Типы трубопроводов", "Сталь")]
+    [InlineData("Файл > AR.nwc > <Нет уровня> > Фундамент > Свая > Свая > Свая > Твердое тело", "Свая")]
+    [InlineData("Файл > OV.nwc > Трубы > Типы\r\nтрубопроводов > Сталь\r\n  ГОСТ\u0001 > Типы трубопроводов", "Сталь ГОСТ")]
+    [InlineData("Файл > AR.nwc > Стены", "")]
+    public void ReadsTheRevitTypeNameBetweenTheRepeatedFamilyNodes(string sourcePath, string expected)
+    {
+        string path = Path.Combine(_directory, "type-name.html");
+        File.WriteAllText(path, $$"""
+            <table class="mainTable">
+             <tr class="headerRow"><td>Clash Name</td><td class="item1Header">Item ID</td><td class="item1Header">Path</td></tr>
+             <tr><td>Clash 1</td><td>Element ID: 10</td><td>{{System.Net.WebUtility.HtmlEncode(sourcePath)}}</td></tr>
+            </table>
+            """);
+
+        ClashIssue issue = Assert.Single(Assert.Single(ClashReportReader.Read(path)).Issues);
+        Assert.Equal(expected, issue.FirstElement?.TypeName);
+    }
+
+    [Theory]
     [InlineData("Файл > 3240_02_03_P1_OV01_01_M3.nwc > Трубы > Пример.nwc")]
     [InlineData("Файл > Файл > 3240_02_03_P1_OV01_01_M3.nwc > 01 Этаж > Трубы > Типы трубопроводов > Сталь.dwg")]
     [InlineData("File > Export.nwc > FILE > File > 3240_02_03_P1_OV01_01_M3.NWC > Pipes > Label.nwc")]

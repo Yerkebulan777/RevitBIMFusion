@@ -1,5 +1,6 @@
 using CommonUtils.FileSystem;
 using System.IO;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace ClashWorksModule.Core;
@@ -17,6 +18,14 @@ internal enum ClashWallGroup
     Cut = 1,
     Skip = 2,
     Manual = 3,
+}
+
+/// <summary>One row of the groups window. An empty element type stands for the rule of the whole prefix.</summary>
+internal readonly record struct ClashGroupKey(ClashHostKind Kind, string Prefix, string ElementType = "")
+{
+    /// <summary>One line without the characters XML cannot store, so a saved rule finds its type again.</summary>
+    public static string NormalizeType(string name) =>
+        string.Join(" ", new string(name.Where(XmlConvert.IsXmlChar).ToArray()).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
 
 internal static class ClashWallPrefix
@@ -100,10 +109,13 @@ internal sealed class ClashWallGroupSettings
     private const string SkipElementName = "Skip";
     private const string PrefixElementName = "Prefix";
     private const string EmptyPrefixElementName = "EmptyPrefixGroup";
+    private const string ElementTypesElementName = "ElementTypes";
+    private const string ElementTypeElementName = "ElementType";
 
     private sealed record Rules(string[] Cut, string[] Skip, ClashWallGroup Empty);
     private readonly Rules _walls;
     private readonly Rules _floors;
+    private readonly Dictionary<ClashGroupKey, ClashWallGroup> _elementTypes;
 
     public ClashWallGroupSettings(
         IEnumerable<string>? cutPrefixes = null,
@@ -114,16 +126,18 @@ internal sealed class ClashWallGroupSettings
         ClashWallGroup floorEmptyPrefixGroup = ClashWallGroup.Manual)
         : this(CreateRules(cutPrefixes, skipPrefixes, emptyPrefixGroup),
             CreateRules(floorCutPrefixes, floorSkipPrefixes, floorEmptyPrefixGroup),
-            ClashWallGroup.None, ClashWallGroup.None)
+            ClashWallGroup.None, ClashWallGroup.None, [])
     {
     }
 
-    private ClashWallGroupSettings(Rules walls, Rules floors, ClashWallGroup allWalls, ClashWallGroup allFloors)
+    private ClashWallGroupSettings(Rules walls, Rules floors, ClashWallGroup allWalls, ClashWallGroup allFloors,
+        Dictionary<ClashGroupKey, ClashWallGroup> elementTypes)
     {
         _walls = walls;
         _floors = floors;
         AllWalls = allWalls;
         AllFloors = allFloors;
+        _elementTypes = elementTypes;
     }
 
     private static Rules CreateRules(IEnumerable<string>? cut, IEnumerable<string>? skip, ClashWallGroup empty)
@@ -144,15 +158,17 @@ internal sealed class ClashWallGroupSettings
     public IReadOnlyList<string> FloorSkipPrefixes => _floors.Skip;
     public ClashWallGroup FloorEmptyPrefixGroup => _floors.Empty;
 
-    public (int Cut, int Skip, int Manual) CountGroups(
-        IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int> counts)
+    /// <summary>Prefix and type pairs with their own rule.</summary>
+    public IReadOnlyCollection<ClashGroupKey> ElementTypeKeys => _elementTypes.Keys;
+
+    public (int Cut, int Skip, int Manual) CountGroups(IReadOnlyDictionary<ClashGroupKey, int> counts)
     {
         int cut = 0;
         int skip = 0;
         int manual = 0;
         foreach (var pair in counts)
         {
-            switch (ClassifyPrefix(pair.Key.Kind, pair.Key.Prefix))
+            switch (Classify(pair.Key))
             {
                 case ClashWallGroup.Cut: cut += pair.Value; break;
                 case ClashWallGroup.Skip: skip += pair.Value; break;
@@ -162,51 +178,71 @@ internal sealed class ClashWallGroupSettings
         return (cut, skip, manual);
     }
 
-    public ClashWallGroup ClassifyPrefix(ClashHostKind kind, string? normalizedPrefix)
+    /// <summary>Group of a clash: the rule set for its prefix and element type together, otherwise the rule of its prefix.</summary>
+    public ClashWallGroup Classify(ClashGroupKey key) =>
+        _elementTypes.TryGetValue(key, out ClashWallGroup group) ? group : ClassifyPrefix(key.Kind, key.Prefix);
+
+    public ClashWallGroupSettings WithGroup(ClashGroupKey key, ClashWallGroup group)
     {
-        if (kind == ClashHostKind.None || normalizedPrefix is null)
+        if (key.Kind == ClashHostKind.None)
+        {
+            return this;
+        }
+
+        key = key with { Prefix = ClashWallPrefix.Extract(key.Prefix) };
+        ClashWallGroup clamped = ClampGroup(group);
+        bool isPrefixGroup = ClassifyPrefix(key.Kind, key.Prefix) == clamped;
+        if (key.ElementType.Length == 0)
+        {
+            return isPrefixGroup ? this : WithPrefixGroup(key.Kind, key.Prefix, clamped);
+        }
+
+        // A type set back to the group of its prefix follows the prefix again.
+        var elementTypes = new Dictionary<ClashGroupKey, ClashWallGroup>(_elementTypes);
+        if (isPrefixGroup)
+        {
+            elementTypes.Remove(key);
+        }
+        else
+        {
+            elementTypes[key] = clamped;
+        }
+        return new ClashWallGroupSettings(_walls, _floors, AllWalls, AllFloors, elementTypes);
+    }
+
+    private ClashWallGroup ClassifyPrefix(ClashHostKind kind, string prefix)
+    {
+        if (kind == ClashHostKind.None)
         {
             return ClashWallGroup.None;
         }
 
         Rules rules = kind == ClashHostKind.Floor ? _floors : _walls;
-        if (normalizedPrefix.Length == 0)
+        if (prefix.Length == 0)
         {
             return rules.Empty;
         }
-        if (Array.BinarySearch(rules.Skip, normalizedPrefix, StringComparer.Ordinal) >= 0)
+        if (Array.BinarySearch(rules.Skip, prefix, StringComparer.Ordinal) >= 0)
         {
             return ClashWallGroup.Skip;
         }
-        if (Array.BinarySearch(rules.Cut, normalizedPrefix, StringComparer.Ordinal) >= 0)
+        if (Array.BinarySearch(rules.Cut, prefix, StringComparer.Ordinal) >= 0)
         {
             return ClashWallGroup.Cut;
         }
         return ClashWallGroup.Manual;
     }
 
-    public ClashWallGroupSettings WithPrefixGroup(ClashHostKind kind, string? rawPrefix, ClashWallGroup group)
+    private ClashWallGroupSettings WithPrefixGroup(ClashHostKind kind, string prefix, ClashWallGroup group)
     {
-        if (kind == ClashHostKind.None)
-        {
-            return this;
-        }
-
-        string normalized = ClashWallPrefix.Extract(rawPrefix);
-        ClashWallGroup clamped = ClampGroup(group);
-        if (ClassifyPrefix(kind, normalized) == clamped)
-        {
-            return this;
-        }
-
         bool isFloor = kind == ClashHostKind.Floor;
         Rules rules = isFloor ? _floors : _walls;
-        Rules updated = normalized.Length == 0
-            ? rules with { Empty = clamped }
-            : new Rules(UpdateList(rules.Cut, normalized, clamped == ClashWallGroup.Cut),
-                UpdateList(rules.Skip, normalized, clamped == ClashWallGroup.Skip), rules.Empty);
+        Rules updated = prefix.Length == 0
+            ? rules with { Empty = group }
+            : new Rules(UpdateList(rules.Cut, prefix, group == ClashWallGroup.Cut),
+                UpdateList(rules.Skip, prefix, group == ClashWallGroup.Skip), rules.Empty);
 
-        return new ClashWallGroupSettings(isFloor ? _walls : updated, isFloor ? updated : _floors, AllWalls, AllFloors);
+        return new ClashWallGroupSettings(isFloor ? _walls : updated, isFloor ? updated : _floors, AllWalls, AllFloors, _elementTypes);
     }
 
     private static string[] UpdateList(string[] prefixes, string prefix, bool include)
@@ -249,7 +285,8 @@ internal sealed class ClashWallGroupSettings
 
             return new ClashWallGroupSettings(ReadRules(root), ReadRules(root.Element(FloorsElementName)),
                 ReadGroup(root, nameof(AllWalls), ClashWallGroup.None),
-                ReadGroup(root, nameof(AllFloors), ClashWallGroup.None));
+                ReadGroup(root, nameof(AllFloors), ClashWallGroup.None),
+                ReadElementTypes(root.Element(ElementTypesElementName)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
         {
@@ -271,7 +308,8 @@ internal sealed class ClashWallGroupSettings
             new XElement(nameof(AllWalls), AllWalls),
             new XElement(nameof(AllFloors), AllFloors),
             WriteRules(_walls),
-            new XElement(FloorsElementName, WriteRules(_floors)));
+            new XElement(FloorsElementName, WriteRules(_floors)),
+            new XElement(ElementTypesElementName, WriteElementTypes()));
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
         // Write a temp file and swap it in: a crash mid-save must not leave a cut-off settings file.
@@ -312,6 +350,31 @@ internal sealed class ClashWallGroupSettings
         IEnumerable<string>? ReadPrefixes(string name) =>
             section.Element(name)?.Elements(PrefixElementName).Select(element => element.Value);
     }
+
+    private static Dictionary<ClashGroupKey, ClashWallGroup> ReadElementTypes(XElement? section)
+    {
+        var elementTypes = new Dictionary<ClashGroupKey, ClashWallGroup>();
+        foreach (XElement element in section?.Elements(ElementTypeElementName) ?? [])
+        {
+            if (Enum.TryParse(element.Attribute("Host")?.Value, out ClashHostKind kind) && kind is ClashHostKind.Wall or ClashHostKind.Floor
+                && Enum.TryParse(element.Attribute("Group")?.Value, out ClashWallGroup group) && ClampGroup(group) == group
+                && element.Value.Length > 0)
+            {
+                elementTypes[new(kind, ClashWallPrefix.Extract(element.Attribute("Prefix")?.Value), element.Value)] = group;
+            }
+        }
+        return elementTypes;
+    }
+
+    private IEnumerable<XElement> WriteElementTypes() => _elementTypes
+        .OrderBy(rule => rule.Key.Kind)
+        .ThenBy(rule => rule.Key.Prefix, StringComparer.Ordinal)
+        .ThenBy(rule => rule.Key.ElementType, StringComparer.Ordinal)
+        .Select(rule => new XElement(ElementTypeElementName,
+            new XAttribute("Host", rule.Key.Kind),
+            new XAttribute("Prefix", rule.Key.Prefix),
+            new XAttribute("Group", rule.Value),
+            rule.Key.ElementType));
 
     private static XElement[] WriteRules(Rules rules) =>
     [
@@ -448,16 +511,33 @@ internal sealed record ClashWallScanSnapshot(
     /// without being counted again, so the totals stay per clash.
     /// </summary>
     public static void CountClash(
-        Dictionary<(ClashHostKind Kind, string Prefix), int> counts,
-        (ClashHostKind Kind, string Prefix) host,
+        Dictionary<ClashGroupKey, int> counts,
+        ClashGroupKey host,
         (ClashHostKind Kind, string Prefix)? second)
     {
         counts.TryGetValue(host, out int count);
         counts[host] = count + 1;
-        if (second is { } pair && !counts.ContainsKey(pair))
+        if (second is { } pair)
         {
-            counts[pair] = 0;
+            var secondKey = new ClashGroupKey(pair.Kind, pair.Prefix);
+            if (!counts.ContainsKey(secondKey))
+            {
+                counts[secondKey] = 0;
+            }
         }
+    }
+
+    /// <summary>
+    /// Type name of the linked side of a clash; empty when both sides are in the project model. A row of insulation
+    /// or lining takes the type of its pipe or duct, because the opening is made for that service.
+    /// </summary>
+    public static string FindElementType(ClashIssue issue, (string ModelName, string ModelPath, string? CentralPath) projectKey)
+    {
+        ClashIssue row = issue.ServiceRow ?? issue;
+        return Linked(row.FirstElement) ?? Linked(row.SecondElement) ?? "";
+
+        string? Linked(ClashElement? element) =>
+            element?.MatchesProject(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath) == false ? element.TypeName : null;
     }
 
     /// <summary>The other side of a clash between a local basic wall and another local wall or floor.</summary>

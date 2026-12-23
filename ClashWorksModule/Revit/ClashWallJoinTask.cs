@@ -8,7 +8,11 @@ using RevitUtils.Helpers;
 namespace ClashWorksModule.Revit;
 
 /// <summary>One wall pair to fix. <paramref name="Groups"/> is null for a press: the auto-fix groups do not apply.</summary>
-internal sealed record ClashWallFixRequest(Document Document, ClashOpeningElement First, ClashOpeningElement Second, ClashWallGroupSettings? Groups, ClashOpeningSettings Settings, string Clash);
+internal sealed record ClashWallFixRequest(Document Document, ClashOpeningElement First, ClashOpeningElement Second, ClashWallGroupSettings? Groups, ClashOpeningSettings Settings, string Clash)
+{
+    /// <summary>Type name of the linked element from the report; empty for a pair inside the project model.</summary>
+    public string ElementType { get; init; } = "";
+}
 
 /// <summary>
 /// Removes a clash of a local basic wall with a wall or floor: two elements of the active model are joined first;
@@ -276,8 +280,8 @@ internal static class ClashWallJoinTask
             rollBackCutFailures: true) is not null;
 
     private static ClashWallGroup Classify(ClashWallGroupSettings groups, Element host) =>
-        groups.ClassifyPrefix(host is Floor ? ClashHostKind.Floor : ClashHostKind.Wall,
-            ClashWallPrefix.Extract(ClashWallScanHandler.ReadMark(host)));
+        groups.Classify(new(host is Floor ? ClashHostKind.Floor : ClashHostKind.Wall,
+            ClashWallPrefix.Extract(ClashWallScanHandler.ReadMark(host))));
 
     // Null when either element has no solid-only geometry to compare.
     private static (double Common, double First, double Second)? Measure(Element first, Element second)

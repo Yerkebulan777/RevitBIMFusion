@@ -148,7 +148,7 @@ public sealed partial class ClashReviewWindow : Window
         window.Show();
     }
 
-    private void OnWallScanUpdated(ClashWallScanSnapshot? snapshot, IReadOnlyDictionary<(ClashHostKind Kind, string Prefix), int>? clashCounts, bool isScanning) =>
+    private void OnWallScanUpdated(ClashWallScanSnapshot? snapshot, IReadOnlyDictionary<ClashGroupKey, int>? clashCounts, bool isScanning) =>
         (_wallGroupsWindow?.DataContext as ClashWallGroupsViewModel)?.UpdateFromScan(snapshot, clashCounts, isScanning);
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)

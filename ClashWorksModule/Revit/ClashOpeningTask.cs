@@ -286,7 +286,8 @@ internal static class ClashOpeningTask
     public static ClashAutoFixExecutionResult ExecuteAutoFix(
         Document document,
         OpeningPlanRequest request,
-        ClashWallGroupSettings? wallGroupSettings = null)
+        ClashWallGroupSettings? wallGroupSettings,
+        string elementType)
     {
         if (request.Pairs.Count != 1)
         {
@@ -296,7 +297,7 @@ internal static class ClashOpeningTask
         (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
         if (ClashWallJoinTask.CanFix(first, second))
         {
-            var wallFix = new ClashWallFixRequest(document, first, second, wallGroupSettings, request.Settings.Sanitize(), request.Clash);
+            var wallFix = new ClashWallFixRequest(document, first, second, wallGroupSettings, request.Settings.Sanitize(), request.Clash) { ElementType = elementType };
             return ClashWallJoinTask.Execute(wallFix);
         }
 
@@ -318,14 +319,10 @@ internal static class ClashOpeningTask
         {
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Конструкция не является базовой стеной или перекрытием текущей модели.");
         }
-        if (wallGroupSettings is not null)
+        ClashOpeningElement service = ReferenceEquals(host, first) ? second : first;
+        if (wallGroupSettings is not null && !ClashWallScanHandler.IsCut(wallGroupSettings, hostKind, host.Element, service, elementType))
         {
-            string? mark = ClashWallScanHandler.ReadMark(host.Element);
-            string prefix = ClashWallPrefix.Extract(mark);
-            if (wallGroupSettings.ClassifyPrefix(hostKind, prefix) != ClashWallGroup.Cut)
-            {
-                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Марка конструкции в модели больше не относится к группе «Авто».");
-            }
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Марка конструкции или тип элемента в модели не относится к группе «Авто».");
         }
 
         OpeningPlan plan;
