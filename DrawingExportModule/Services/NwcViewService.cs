@@ -190,6 +190,11 @@ public sealed class NwcViewService(ILogger Logger)
         element.Name is string name
         && (name.Contains("#", StringComparison.Ordinal) || name.Contains("временные", StringComparison.OrdinalIgnoreCase));
 
+    // Element.Name of a family instance is its type name.
+    private static bool IsSupplyValve(Element element) =>
+        element.Category?.Id.Equals(new ElementId(BuiltInCategory.OST_MechanicalEquipment)) == true
+        && element.Name.StartsWith("клапан_приточный", StringComparison.OrdinalIgnoreCase);
+
     // The collector returns only what the view shows; a linked import still in it after hiding would reach the export.
     private static bool HasVisibleLinkedImport(Document doc, View3D view)
     {
@@ -205,7 +210,7 @@ public sealed class NwcViewService(ILogger Logger)
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
             var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
-                .Where(e => (IsLinkedImport(e) || HasServiceName(e)) && e.CanBeHidden(view) && !e.IsHidden(view))
+                .Where(e => (IsLinkedImport(e) || HasServiceName(e) || IsSupplyValve(e)) &&e.CanBeHidden(view) && !e.IsHidden(view))
                 .Select(e => e.Id)
                 .ToList();
 
