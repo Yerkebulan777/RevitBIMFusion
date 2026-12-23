@@ -98,7 +98,7 @@ internal static class ClashOpeningTransaction
         public ElementId? NewFamilyId { get; set; }
         public bool AnyCutFailure { get; set; }
         private int _cutErrors;
-        public bool OnlyNewFamilyCutFailed => _cutErrors > 0 && _cutErrors == Errors.Count;
+        public bool OnlyNewFamilyCutFailed => NewFamilyId is not null && _cutErrors > 0 && _cutErrors == Errors.Count;
         public List<string> Errors { get; } = [];
         public List<string> Warnings { get; } = [];
         public string? Reason => Errors.Count > 0 ? Errors[0] : null;

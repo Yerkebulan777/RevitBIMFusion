@@ -159,7 +159,7 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <UniformGrid Columns="3" Margin="3,2" VerticalAlignment="Center">
-                                <Button Style="{StaticResource CutButton}" Content="Вырезать"
+                                <Button Style="{StaticResource CutButton}" Content="Авто"
                                         Command="{Binding SetCutCommand}" />
                                 <Button Style="{StaticResource SkipButton}" Content="Пропустить"
                                         Command="{Binding SetSkipCommand}" />

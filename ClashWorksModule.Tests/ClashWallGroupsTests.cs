@@ -69,7 +69,7 @@ public sealed class ClashWallGroupsTests
         vm.UpdateFromScan(scan, counts, false);
         Assert.Same(rows, vm.Rows);
         vm.Rows.Single(row => row.HostKind == ClashHostKind.Floor).SetCutCommand.Execute(null);
-        Assert.Contains("Вырезать — 7", vm.SummaryText);
+        Assert.Contains("Авто — 7", vm.SummaryText);
         Assert.Contains("Вручную — 3", vm.SummaryText);
         vm.UpdateFromScan(scan, new Dictionary<(ClashHostKind, string), int>(), false);
         Assert.Empty(vm.Rows);
@@ -321,7 +321,7 @@ public sealed class ClashWallGroupsTests
         // Toggle CWV to Cut and verify summary + save.
         vm.Rows[0].SetCutCommand.Execute(null);
         Assert.Equal(ClashWallGroup.Cut, vm.Rows.Single(row => row.Prefix == "СWV").Group);
-        Assert.Contains("Вырезать — 6", vm.SummaryText);
+        Assert.Contains("Авто — 6", vm.SummaryText);
 
         // Refreshing from scan preserves unsaved toggle.
         ClashWallScanSnapshot updatedScan = ClashWallScanSnapshot.Build("Model_AR",

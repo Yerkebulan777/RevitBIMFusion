@@ -223,10 +223,23 @@ public sealed class ClashAutoFixTests
 
         string message = plan.FormatConfirmationMessage();
         Assert.Contains("Вырезание отверстий", message);
-        Assert.Contains("Будет обработано коллизий (стены «Вырезать»): 4", message);
+        Assert.Contains("Будет обработано коллизий (стены «Авто»): 4", message);
         Assert.Contains("Конструкции «Пропустить»: 1", message);
         Assert.Contains("Конструкции «Вручную»: 1", message);
         Assert.Contains("«Исправлено»", message);
+    }
+
+    // A join moves volume between walls, so an opening checked before it could stop being true.
+    [Fact]
+    public void BuildPlanJoinsWallPairsBeforeAnyOpening()
+    {
+        ClashIssue opening = MakeIssue("Opening", localId: 1);
+        ClashIssue floor = MakeIssue("Floor", localId: 2, hostKind: ClashHostKind.Floor);
+        ClashIssue pair = MakeIssue("Pair", localId: 900, second: ClashWallGroup.Cut);
+
+        ClashAutoFixPlan plan = ClashAutoFix.BuildPlan([opening, floor, pair], ProjectKey, new ClashOpeningSettings());
+
+        Assert.Equal(["Pair", "Opening", "Floor"], plan.Candidates.Select(issue => issue.Name).ToArray());
     }
 
     [Fact]
@@ -248,13 +261,13 @@ public sealed class ClashAutoFixTests
         Assert.Equal(2, mixed.FloorCandidateCount);
         Assert.Equal(1, mixed.SkippedWallSkipCount);
         Assert.Equal(1, mixed.SkippedWallManualCount);
-        Assert.Contains("Будет обработано коллизий («Вырезать»): 3 (стен: 1, перекрытий: 2)", mixed.FormatConfirmationMessage());
+        Assert.Contains("Будет обработано коллизий («Авто»): 3 (стен: 1, перекрытий: 2)", mixed.FormatConfirmationMessage());
 
         ClashAutoFixPlan floorsOnly = ClashAutoFix.BuildPlan(
             [floorCut2, floorCut1],
             ProjectKey,
             new ClashOpeningSettings(LocalHostMode: ClashOpeningMode.Opening, AutoFixMarkResolved: true));
-        Assert.Contains("Будет обработано коллизий (перекрытия «Вырезать»): 2", floorsOnly.FormatConfirmationMessage());
+        Assert.Contains("Будет обработано коллизий (перекрытия «Авто»): 2", floorsOnly.FormatConfirmationMessage());
     }
 
     [Fact]

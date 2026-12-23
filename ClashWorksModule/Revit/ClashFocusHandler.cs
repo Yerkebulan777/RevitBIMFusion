@@ -923,6 +923,23 @@ internal sealed class ClashFocusHandler(
         var planRequest = new OpeningPlanRequest(document, [pair], request.OpeningSettings, request.Issue.Name);
         ClashAutoFixExecutionResult execution = ClashOpeningTask.ExecuteAutoFix(document, planRequest, request.WallGroupSettings);
 
+        // A wall join can move the clashing volume away: done only when every layer is verified clear, in task mode too.
+        if (execution.NoIntersection)
+        {
+            try
+            {
+                foreach (ClashIssue row in new[] { request.Issue }.Concat(request.Issue.Inner))
+                {
+                    CheckNoIntersection(document, row);
+                }
+                execution = new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
+            }
+            catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
+            {
+                _logger.LogWarning(ex, "Clash {Clash}: auto-fix could not confirm that the elements are clear", request.Issue.Name);
+            }
+        }
+
         bool readyToResolve = false;
         bool resolutionCheckFailed = false;
         string message = execution.Message;

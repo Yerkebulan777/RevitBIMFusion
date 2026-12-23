@@ -82,6 +82,7 @@ internal sealed class ClashOpeningException : InvalidOperationException
 internal static class ClashOpeningGeometry
 {
     public const double MinimumIntersectionVolume = 1e-9;
+    public const string NoIntersectionMessage = "Нет объёмного пересечения элементов.";
     private const double Tolerance = ClashOpeningSizing.Tolerance;
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningGeometry));
 
@@ -216,7 +217,7 @@ internal static class ClashOpeningGeometry
         Box3D? body = MeasureBody(source, context, out bool meetsHost);
         if (!meetsHost && !(body is { } standing && context.OwnOpenings?.Any(opening => ClashOpeningDecision.StandsIn(standing, opening)) == true))
         {
-            throw new ClashOpeningException("Нет объёмного пересечения элементов.");
+            throw new ClashOpeningException(NoIntersectionMessage);
         }
         return body ?? throw new ClashOpeningException("Не удалось измерить элемент.");
     }

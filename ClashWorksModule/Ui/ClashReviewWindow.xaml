@@ -137,7 +137,7 @@
             <StackPanel Visibility="{Binding HasWallClashes, Converter={StaticResource BoolToVisibility}}">
                 <WrapPanel Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=GroupFilter, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,4" Text="Группы:" />
-                    <CheckBox IsChecked="{Binding ShowWallCut}" Content="Вырезать" />
+                    <CheckBox IsChecked="{Binding ShowWallCut}" Content="Авто" />
                     <CheckBox IsChecked="{Binding ShowWallSkip}" Content="Пропустить" />
                     <CheckBox IsChecked="{Binding ShowWallManual}" Content="Вручную" />
                 </WrapPanel>
@@ -270,7 +270,7 @@
                     </TextBlock.Style>
                 </TextBlock>
                 <TextBlock DockPanel.Dock="Top" Margin="0,4,0,10" TextWrapping="Wrap"
-                           Text="Стены и перекрытия группы «Вырезать» во всём текущем отчёте. Фильтры и выделение строк не ограничивают обработку." />
+                           Text="Стены и перекрытия группы «Авто» во всём текущем отчёте. Фильтры и выделение строк не ограничивают обработку." />
                 <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="Firebrick" TextWrapping="Wrap"
                            Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}"
                            Text="Откройте «Исправить» и проверьте значения в настройках." />

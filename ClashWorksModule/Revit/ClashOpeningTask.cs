@@ -24,7 +24,7 @@ internal sealed record ClashOpeningPreview(
 
 internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null);
 
-internal sealed record ClashAutoFixExecutionResult(ClashAutoFixOutcome Outcome, string Message, ElementId? ElementId = null);
+internal sealed record ClashAutoFixExecutionResult(ClashAutoFixOutcome Outcome, string Message, ElementId? ElementId = null, bool NoIntersection = false);
 
 /// <summary>One clash whose task or opening is previewed.</summary>
 internal sealed record OpeningPreviewRequest(
@@ -304,7 +304,7 @@ internal static class ClashOpeningTask
             string prefix = ClashWallPrefix.Extract(mark);
             if (wallGroupSettings.ClassifyPrefix(hostKind, prefix) != ClashWallGroup.Cut)
             {
-                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Марка конструкции в модели больше не относится к группе «Вырезать».");
+                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Марка конструкции в модели больше не относится к группе «Авто».");
             }
         }
 
@@ -316,7 +316,8 @@ internal static class ClashOpeningTask
         catch (ClashOpeningException ex)
         {
             _logger.LogWarning(ex, "Clash {Clash}: auto-fix skipped: {Reason}", request.Clash, ex.Message);
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, ex.Message);
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, ex.Message,
+                NoIntersection: ex.Message == ClashOpeningGeometry.NoIntersectionMessage);
         }
 
         using (plan)

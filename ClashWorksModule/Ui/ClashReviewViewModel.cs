@@ -976,7 +976,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             var (cut, skip, manual) = _wallGroupSettings.CountGroups(report.ClashCounts);
             HasWallClashes = cut + skip + manual > 0;
             HasUnassignedWallPrefixes = manual > 0;
-            WallGroupsSummaryText = $"Вырезать: {cut} · Пропустить: {skip} · Вручную: {manual}";
+            WallGroupsSummaryText = $"Авто: {cut} · Пропустить: {skip} · Вручную: {manual}";
             return;
         }
 
@@ -1756,7 +1756,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ClashAutoFixPlan plan = ClashAutoFix.BuildPlan(projectIssues, _projectKey, openingSettings);
         if (plan.Candidates.Count == 0)
         {
-            SetStatus("Нет нерешённых коллизий базовых стен и перекрытий из группы «Вырезать». Настройте группы конструкций.", ClashMessageSeverity.Warning);
+            SetStatus("Нет нерешённых коллизий базовых стен и перекрытий из группы «Авто». Настройте группы конструкций.", ClashMessageSeverity.Warning);
             return;
         }
         if (!_host.ConfirmAutoFix(plan))

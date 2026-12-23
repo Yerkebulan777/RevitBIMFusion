@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **ClashWorks** auto-fix resolves a clash of two basic walls of the active model by joining their geometry; no opening is made. [ClashWorks](Docs/ClashWorks.md).
+- **ClashWorks** wall and floor group «Вырезать» is renamed to «Авто»; saved rules are kept. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** rechecks the size of existing openings and tasks: it finds every pipe, duct and tray running through one, in the model and its links, and offers **Обновить** when the opening is smaller than they need, or larger by up to 150 mm on each side; a larger one is never made smaller, merging included. All links of the model's building section are now loaded with the report for that, and links are no longer unloaded when a report is chosen; while one is not loaded, no opening is made smaller, and the preview names it. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** **Пометить решённым** works when the report element of a loaded link is not found: the clash counts as resolved if nothing of that link, insulation included, intersects the local element within 50 mm of the clash point. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** takes a matching element of the link standing at the clash point when the report ID is not found, and says so under the snapshot, where the opening summary now sits. [ClashWorks](Docs/ClashWorks.md).

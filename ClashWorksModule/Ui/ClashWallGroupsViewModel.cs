@@ -253,7 +253,7 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
 
         string model = string.IsNullOrWhiteSpace(_snapshot.ModelName) ? "Активная модель" : _snapshot.ModelName;
         var (cut, skip, manual) = _settings.CountGroups(_clashCounts);
-        SummaryText = $"{model} · Коллизии: Вырезать — {cut} · Пропустить — {skip} · Вручную — {manual}";
+        SummaryText = $"{model} · Коллизии: Авто — {cut} · Пропустить — {skip} · Вручную — {manual}";
     }
 
     private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)

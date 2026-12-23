@@ -49,7 +49,7 @@ internal static class ClashWallJoinTask
                 ClashWallGroup cutGroup = Classify(settings, cut);
                 if (!ClashWallJoinRules.CanJoin(cuttingGroup, cutGroup))
                 {
-                    return Skipped("Группы стен не позволяют объединить пару: уступающая стена должна быть в «Вырезать».");
+                    return Skipped("Группы стен не позволяют объединить пару: уступающая стена должна быть в «Авто».");
                 }
             }
 

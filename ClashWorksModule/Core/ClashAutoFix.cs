@@ -37,10 +37,10 @@ internal sealed record ClashAutoFixPlan(
             : "Вырезание отверстий";
         text.AppendLine($"Режим: {modeLabel}");
         string candidatesLine = WallCandidateCount > 0 && FloorCandidateCount > 0
-            ? $"Будет обработано коллизий («Вырезать»): {Candidates.Count} (стен: {WallCandidateCount}, перекрытий: {FloorCandidateCount})"
+            ? $"Будет обработано коллизий («Авто»): {Candidates.Count} (стен: {WallCandidateCount}, перекрытий: {FloorCandidateCount})"
             : FloorCandidateCount > 0
-                ? $"Будет обработано коллизий (перекрытия «Вырезать»): {Candidates.Count}"
-                : $"Будет обработано коллизий (стены «Вырезать»): {Candidates.Count}";
+                ? $"Будет обработано коллизий (перекрытия «Авто»): {Candidates.Count}"
+                : $"Будет обработано коллизий (стены «Авто»): {Candidates.Count}";
         text.AppendLine(candidatesLine);
         if (WallPairCount > 0)
         {
@@ -242,8 +242,10 @@ internal static class ClashAutoFix
         int floorCandidates = candidates.Count(issue => issue.HostKind == ClashHostKind.Floor);
         int wallCandidates = candidates.Count - floorCandidates;
 
+        // Wall pairs first: a join moves volume between walls, so openings must be planned on the final geometry.
         ClashIssue[] ordered = candidates
-            .OrderBy(issue => issue.HostKind)
+            .OrderByDescending(issue => issue.IsWallPair)
+            .ThenBy(issue => issue.HostKind)
             .ThenBy(issue => LocalElementId(issue, projectKey))
             .ThenBy(issue => issue.ListOrder)
             .ToArray();

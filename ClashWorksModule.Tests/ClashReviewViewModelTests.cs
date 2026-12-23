@@ -1509,7 +1509,7 @@ public sealed class ClashReviewViewModelTests
 
             Assert.True(vm.HasWallClashes);
             Assert.True(vm.HasUnassignedWallPrefixes);
-            Assert.Equal("Вырезать: 1 · Пропустить: 1 · Вручную: 1", vm.WallGroupsSummaryText);
+            Assert.Equal("Авто: 1 · Пропустить: 1 · Вручную: 1", vm.WallGroupsSummaryText);
             Assert.Equal(ClashWallGroup.Cut, vm.ProjectIssues[0].WallGroup);
             Assert.Equal(ClashWallGroup.Skip, vm.ProjectIssues[1].WallGroup);
             Assert.Equal(ClashWallGroup.Manual, vm.ProjectIssues[2].WallGroup);
@@ -1518,7 +1518,7 @@ public sealed class ClashReviewViewModelTests
             vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ", "ГКЛ"], ["CWV"]));
             Assert.Equal(2, host.SavedWallGroups.Count);
             Assert.False(vm.HasUnassignedWallPrefixes);
-            Assert.Equal("Вырезать: 2 · Пропустить: 1 · Вручную: 0", vm.WallGroupsSummaryText);
+            Assert.Equal("Авто: 2 · Пропустить: 1 · Вручную: 0", vm.WallGroupsSummaryText);
             Assert.Equal(ClashWallGroup.Cut, vm.ProjectIssues[2].WallGroup);
         }
         finally
@@ -1732,9 +1732,9 @@ public sealed class ClashReviewViewModelTests
         Assert.True(vm.HasWallClashes);
         Assert.Equal(ClashHostKind.Floor, vm.ProjectIssues[0].HostKind);
         Assert.Equal(ClashWallGroup.Cut, vm.ProjectIssues[0].WallGroup);
-        Assert.Equal("Префикс перекрытия: ПМ → Вырезать", vm.ProjectIssues[0].WallGroupToolTip);
+        Assert.Equal("Префикс перекрытия: ПМ → Авто", vm.ProjectIssues[0].WallGroupToolTip);
         Assert.Equal(ClashWallGroup.Skip, vm.ProjectIssues[1].WallGroup);
-        Assert.Equal("Вырезать: 1 · Пропустить: 1 · Вручную: 0", vm.WallGroupsSummaryText);
+        Assert.Equal("Авто: 1 · Пропустить: 1 · Вручную: 0", vm.WallGroupsSummaryText);
 
         vm.ShowWallSkip = false;
         Assert.True(vm.IsListed(vm.ProjectIssues[0]));
@@ -1763,7 +1763,7 @@ public sealed class ClashReviewViewModelTests
             ClashWallScanSnapshot modelAScan = ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "СЖМ - 200")]) with { SourceTests = host.GroupedTests[0] };
             host.RaiseWallScanCompleted(modelAScan);
 
-            Assert.Equal("Вырезать: 2 · Пропустить: 0 · Вручную: 0", vm.WallGroupsSummaryText);
+            Assert.Equal("Авто: 2 · Пропустить: 0 · Вручную: 0", vm.WallGroupsSummaryText);
             Assert.NotNull(vm.CountReportWallClashes());
 
             // Switch to Model B while Model A's report remains loaded.
@@ -1792,7 +1792,7 @@ public sealed class ClashReviewViewModelTests
             Assert.Same(modelAScan, updatedScan);
             Assert.Equal(2, updatedCounts![(ClashHostKind.Wall, "СЖМ")]);
             Assert.Same(modelAScan, vm.LastWallScan);
-            Assert.Equal("Вырезать: 2 · Пропустить: 0 · Вручную: 0", vm.WallGroupsSummaryText);
+            Assert.Equal("Авто: 2 · Пропустить: 0 · Вручную: 0", vm.WallGroupsSummaryText);
             Assert.Equal(ClashWallGroup.Cut, vm.ProjectIssues[0].WallGroup);
         }
         finally

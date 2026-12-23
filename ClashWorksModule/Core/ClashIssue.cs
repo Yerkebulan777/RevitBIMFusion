@@ -149,7 +149,7 @@ internal sealed record ClashIssue(
 
     public string WallGroupLabel => _wallGroup switch
     {
-        ClashWallGroup.Cut => "Вырезать",
+        ClashWallGroup.Cut => "Авто",
         ClashWallGroup.Skip => "Пропустить",
         ClashWallGroup.Manual => "Вручную",
         _ => "",

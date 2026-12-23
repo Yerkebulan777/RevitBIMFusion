@@ -7,13 +7,13 @@ internal static class ClashWallJoinRules
     /// <summary>Feet; wall widths closer than this are equal.</summary>
     private const double WidthTolerance = 1e-6;
 
-    /// <summary>Plan group of a wall pair: either wall can skip it, one wall in «Вырезать» is enough to try.</summary>
+    /// <summary>Plan group of a wall pair: either wall can skip it, one wall in «Авто» is enough to try.</summary>
     public static ClashWallGroup PairGroup(ClashWallGroup first, ClashWallGroup second) =>
         first == ClashWallGroup.Skip || second == ClashWallGroup.Skip ? ClashWallGroup.Skip
         : first == ClashWallGroup.Cut || second == ClashWallGroup.Cut ? ClashWallGroup.Cut
         : ClashWallGroup.Manual;
 
-    /// <summary>Only a wall in «Вырезать» may lose volume, and a skipped wall is never touched.</summary>
+    /// <summary>Only a wall in «Авто» may lose volume, and a skipped wall is never touched.</summary>
     public static bool CanJoin(ClashWallGroup cutting, ClashWallGroup cut) =>
         cutting != ClashWallGroup.Skip && cut == ClashWallGroup.Cut;
 
