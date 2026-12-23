@@ -15,6 +15,8 @@ public sealed class NwcViewService(ILogger Logger)
         BuiltInCategory.OST_Lines
     ];
 
+    private static readonly ElementId MechanicalEquipmentId = new(BuiltInCategory.OST_MechanicalEquipment);
+
     internal ExportResult Export3D(
         Document doc, ExportRequest request, string exportName, string fileFormat,
         Action<View3D, string?, string> exportView)
@@ -38,37 +40,39 @@ public sealed class NwcViewService(ILogger Logger)
             return ExportResult.Failure($"Imported DWG files could not be removed; {fileFormat} export cancelled.");
         }
 
-        HideServiceElements(doc, view);
-        if (HasVisibleLinkedImport(doc, view))
+        // ClashWorks leaves its section box on the shared view. It goes off before elements are collected:
+        // a view collector skips what the box cuts off, and no 3D export may be cut by it.
+        bool restoreSectionBox = view.IsSectionBoxActive;
+        if (restoreSectionBox)
         {
-            return ExportResult.Failure($"Linked CAD files could not be hidden; {fileFormat} export cancelled.");
+            SetServiceViewSectionBox(doc, view, false);
         }
 
-        string outputPath = request.OutputFilePath!;
-        bool succeeded = StagedExport.Run(outputPath, Logger, (folder, fileName) =>
+        try
         {
-            // ClashWorks leaves its section box on the shared view; no 3D export may be cut by it.
-            bool restoreSectionBox = view.IsSectionBoxActive;
-            if (restoreSectionBox)
+            if (!HideServiceElements(doc, view))
             {
-                SetServiceViewSectionBox(doc, view, false);
+                return ExportResult.Failure($"Service elements could not be hidden; {fileFormat} export cancelled.");
             }
 
-            try
+            if (HasVisibleLinkedImport(doc, view))
             {
-                exportView(view, folder, fileName);
+                return ExportResult.Failure($"Linked CAD files could not be hidden; {fileFormat} export cancelled.");
             }
-            finally
+
+            string outputPath = request.OutputFilePath!;
+            bool succeeded = StagedExport.Run(outputPath, Logger, (folder, fileName) => exportView(view, folder, fileName));
+            return succeeded
+                ? ExportResult.Success(outputPath)
+                : ExportResult.Failure($"{fileFormat} file was not created at {outputPath}.");
+        }
+        finally
+        {
+            if (restoreSectionBox)
             {
-                if (restoreSectionBox)
-                {
-                    SetServiceViewSectionBox(doc, view, true);
-                }
+                SetServiceViewSectionBox(doc, view, true);
             }
-        });
-        return succeeded
-            ? ExportResult.Success(outputPath)
-            : ExportResult.Failure($"{fileFormat} file was not created at {outputPath}.");
+        }
     }
 
     public (View3D? View, bool WasCreated) PrepareForExport(Document doc)
@@ -192,7 +196,7 @@ public sealed class NwcViewService(ILogger Logger)
 
     // Element.Name of a family instance is its type name.
     private static bool IsSupplyValve(Element element) =>
-        element.Category?.Id.Equals(new ElementId(BuiltInCategory.OST_MechanicalEquipment)) == true
+        element.Category?.Id.Equals(MechanicalEquipmentId) == true
         && element.Name.StartsWith("клапан_приточный", StringComparison.OrdinalIgnoreCase);
 
     // The collector returns only what the view shows; a linked import still in it after hiding would reach the export.
@@ -203,31 +207,35 @@ public sealed class NwcViewService(ILogger Logger)
     }
 
     // Linked DWG are not deleted (the file link must survive), so they are hidden on the service view for good: nobody needs CAD there.
-    private void HideServiceElements(Document doc, View3D view)
+    private bool HideServiceElements(Document doc, View3D view)
     {
         try
         {
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
             var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
-                .Where(e => (IsLinkedImport(e) || HasServiceName(e) || IsSupplyValve(e)) &&e.CanBeHidden(view) && !e.IsHidden(view))
+                .Where(e => (IsLinkedImport(e) || HasServiceName(e) || IsSupplyValve(e)) && e.CanBeHidden(view) && !e.IsHidden(view))
                 .Select(e => e.Id)
                 .ToList();
 
             if (elementsToHide.Count == 0)
             {
-                return;
+                return true;
             }
 
-            if (TransactionHelper.CreateTransaction(doc, "Hide service elements for 3D export",
+            if (!TransactionHelper.CreateTransaction(doc, "Hide service elements for 3D export",
                 () => view.HideElements(elementsToHide), Logger))
             {
-                Logger.LogDebug("Hidden in 3D export view {ViewId}: {Count}", view.Id, elementsToHide.Count);
+                return false;
             }
+
+            Logger.LogDebug("Hidden in 3D export view {ViewId}: {Count}", view.Id, elementsToHide.Count);
+            return true;
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
             Logger.LogWarning(ex, "Failed to hide elements in 3D export view {ViewId}", view.Id);
+            return false;
         }
     }
 }
