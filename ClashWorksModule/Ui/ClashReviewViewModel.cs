@@ -325,10 +325,13 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         get => _localHostModeIndex;
         set
         {
-            if (Set(ref _localHostModeIndex, value))
+            if (!Set(ref _localHostModeIndex, value) || _updatingSettingsUi)
             {
-                TryCommitSettings();
+                return;
             }
+            // Saved on its own: a wrong number in the limits window must not take the mode back with it.
+            _openingSettings = _openingSettings with { LocalHostMode = value == 1 ? ClashOpeningMode.Task : ClashOpeningMode.Opening };
+            SaveAndRefreshOpeningPreview();
         }
     }
 
@@ -852,6 +855,16 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>For the closing limits window: a wrong value must not stay behind it and block the fix buttons.</summary>
+    internal void CommitOrRestoreSettings()
+    {
+        if (!TryCommitSettings())
+        {
+            ApplySettingsToUi();
+            HasSettingsError = false;
+        }
+    }
+
     internal void ApplyWallScan(ClashWallScanSnapshot? snapshot)
     {
         if (_closed)
@@ -1230,12 +1243,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 ? $"Общее задание ({selected.Length})"
                 : $"Общее задание / отверстие ({selected.Length})";
             _openingEnabled = false;
-            if (_selectionPreviews.FirstOrDefault(state => state.IsWallFix) is { } pair)
+            if (_selectionPreviews.FirstOrDefault(state => state.Kind == ClashPreviewKind.WallFix) is { } pair)
             {
                 OpeningSummaryText = $"{pair.Issue.Name} · Стену с конструкцией исправляйте по одной коллизии.";
                 OpeningSummarySeverity = ClashMessageSeverity.Warning;
             }
-            else if (_selectionPreviews.FirstOrDefault(state => !state.CanExecute && !state.ResolveOnly) is { } blocked)
+            else if (_selectionPreviews.FirstOrDefault(state => !state.CanExecute && state.Kind != ClashPreviewKind.ResolveOnly) is { } blocked)
             {
                 OpeningSummaryText = $"{blocked.Issue.Name} · {blocked.SummaryText}";
                 OpeningSummarySeverity = blocked.Severity;
@@ -1260,10 +1273,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             OpeningSummaryVisible = true;
             OpeningButtonText = preview.ButtonLabel;
             // An existing task or opening needs nothing but the report entry, so its button waits until the clash can be marked resolved.
-            bool canExecute = preview.ResolveOnly ? _host.CanResolve(singleIssue) : preview.CanExecute;
+            bool canExecute = preview.Kind == ClashPreviewKind.ResolveOnly ? _host.CanResolve(singleIssue) : preview.CanExecute;
             _openingEnabled = editableDocument && canExecute && zoneShown
                 && !singleIssue.IsLinkMissing && singleIssue.Status != ClashStatus.Resolved && !_resolving && _autoFix is null;
-            if (zoneShown && preview.ResolveOnly)
+            if (zoneShown && preview.Kind == ClashPreviewKind.ResolveOnly)
             {
                 // The caption is the same as right after a placement, where the button is off: the tooltip tells this press resolves.
                 OpeningToolTip = ResolvedInPlaceToolTip;
@@ -1522,7 +1535,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
 
         HasSettingsError = false;
-        ClashOpeningMode localMode = LocalHostModeIndex == 1 ? ClashOpeningMode.Task : ClashOpeningMode.Opening;
         ClashOpeningSettings updated = (_openingSettings with
         {
             PipeClearanceMm = pipe,
@@ -1537,7 +1549,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             MaxCorrectionMm = maxCorrection,
             MinHostThicknessMm = minHost,
             DuplicatePercent = duplicate,
-            LocalHostMode = localMode,
             AutoFixMarkResolved = _autoFixMarkResolved,
         }).Sanitize();
 
@@ -1549,16 +1560,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _openingSettings = updated;
         SaveAndRefreshOpeningPreview();
         return true;
-    }
-
-    /// <summary>For the closing limits window: a wrong value must not stay behind it and block the fix buttons.</summary>
-    internal void CommitOrRestoreSettings()
-    {
-        if (!TryCommitSettings())
-        {
-            ApplySettingsToUi();
-            HasSettingsError = false;
-        }
     }
 
     private void SaveAndRefreshOpeningPreview()
@@ -1617,7 +1618,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         // The press means what the button showed: only the report entry while the task or opening is in place.
         bool resolveOnly = selected.Length == 1
-            && _openingPreview is { ResolveOnly: true } preview && ReferenceEquals(preview.Issue, selected[0]);
+            && _openingPreview is { Kind: ClashPreviewKind.ResolveOnly } preview && ReferenceEquals(preview.Issue, selected[0]);
         RaiseView(new ClashPaneExecute(selected, _openingSettings) { ResolveOnly = resolveOnly },
             "Revit занят. Повторите попытку.", allowSupersedePreview: true, busySeverity: ClashMessageSeverity.Warning);
     }

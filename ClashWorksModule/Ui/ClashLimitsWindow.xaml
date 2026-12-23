@@ -18,69 +18,73 @@
             <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                 <EventSetter Event="LostFocus" Handler="OnLimitLostFocus" />
                 <EventSetter Event="KeyDown" Handler="OnLimitKeyDown" />
+                <EventSetter Event="TextChanged" Handler="OnLimitTextChanged" />
+            </Style>
+            <!-- A caption over its field. -->
+            <Style TargetType="HeaderedContentControl">
+                <Setter Property="Margin" Value="3,2,3,0" />
+                <Setter Property="IsTabStop" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="HeaderedContentControl">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="{TemplateBinding Header}" />
+                                <ContentPresenter />
+                            </StackPanel>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
         </StackPanel.Resources>
         <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Зазоры, мм" />
-        <UniformGrid Rows="1">
-            <StackPanel Margin="0,2,6,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Трубы" />
+        <UniformGrid Rows="1" Margin="-3,0">
+            <HeaderedContentControl Header="Трубы">
                 <TextBox ToolTip="Трубы" Text="{Binding PipeClearanceText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Margin="3,2,3,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Воздуховоды" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Header="Воздуховоды">
                 <TextBox ToolTip="Воздуховоды" Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Margin="6,2,0,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Лотки и короба" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Header="Лотки и короба">
                 <TextBox ToolTip="Лотки и короба" Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
+            </HeaderedContentControl>
         </UniformGrid>
         <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Округление, мм" />
-        <UniformGrid Rows="1">
-            <StackPanel Margin="0,2,6,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Шаг размера" />
+        <UniformGrid Rows="1" Margin="-3,0">
+            <HeaderedContentControl Header="Шаг размера">
                 <TextBox ToolTip="Округление ширины и высоты" Text="{Binding SizeStepText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Margin="3,2,3,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Шаг отметки" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Header="Шаг отметки">
                 <TextBox ToolTip="Шаг привязки отметки" Text="{Binding ElevationStepText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
+            </HeaderedContentControl>
         </UniformGrid>
         <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Ограничения, мм" />
-        <UniformGrid Columns="3">
-            <StackPanel Margin="0,2,6,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Подрезка стены" />
+        <UniformGrid Columns="3" Margin="-3,0">
+            <HeaderedContentControl Header="Подрезка стены">
                 <TextBox ToolTip="Наибольшая глубина подрезки стены" Text="{Binding MaxTrimText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Margin="3,2,3,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Диагональ коллизии" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Header="Диагональ коллизии">
                 <TextBox ToolTip="Наибольшая диагональ коллизии" Text="{Binding MaxClashDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Margin="6,2,0,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Диагональ проёма" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Header="Диагональ проёма">
                 <TextBox ToolTip="Наибольшая диагональ проёма или задания" Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Margin="0,2,6,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Избыток проёма" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Header="Избыток проёма">
                 <TextBox ToolTip="Проём больше нужного сильнее этого не уменьшается" Text="{Binding MaxCorrectionText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Margin="3,2,3,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Мин. толщина" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Header="Мин. толщина">
                 <TextBox ToolTip="Тоньше этого проём не нужен" Text="{Binding MinHostThicknessText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Margin="6,2,0,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Порог объединения" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Header="Порог объединения">
                 <TextBox ToolTip="Порог объединения соседних отверстий" Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Margin="0,2,6,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Дубликат стены, %" />
+            </HeaderedContentControl>
+            <HeaderedContentControl Header="Дубликат стены, %">
                 <TextBox ToolTip="Доля общего объёма, при которой стена считается дубликатом" Text="{Binding DuplicatePercentText, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
+            </HeaderedContentControl>
         </UniformGrid>
         <TextBlock Margin="0,10,0,0" Foreground="Firebrick" TextWrapping="Wrap"
                    Text="{Binding SettingsErrorText}"
                    Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
         <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,0" TextWrapping="Wrap"
-                   Text="Значение применяется по Enter или при выходе из поля: расчёт выбранной коллизии обновится сразу. Уже запущенное автоисправление идёт с прежними значениями." />
+                   Text="Значение применяется после паузы в наборе, по Enter или при выходе из поля: расчёт выбранной коллизии обновится сразу. Уже запущенное автоисправление идёт с прежними значениями." />
     </StackPanel>
 </Window>

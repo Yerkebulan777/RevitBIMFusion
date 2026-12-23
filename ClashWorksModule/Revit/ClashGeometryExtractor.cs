@@ -199,7 +199,11 @@ internal static class ClashGeometryExtractor
         }
 
         OverlaySegment[] segments = overlay.Segments.Where(segment => segment.Kind != OverlaySegmentKind.Intersection).ToArray();
-        return segments.Length == 0 && overlay.Triangles.Count == 0 ? null : overlay with { Segments = segments };
+        if (segments.Length == 0 && overlay.Triangles.Count == 0)
+        {
+            return null;
+        }
+        return overlay with { Segments = segments };
     }
 
     public static ClashOverlayGeometry? WithPreviewSegments(ClashOverlayGeometry? baseOverlay, IReadOnlyList<OverlaySegment>? previewSegments)

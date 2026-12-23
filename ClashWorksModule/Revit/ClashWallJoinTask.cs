@@ -4,8 +4,12 @@ using ClashWorksModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using System.Runtime.CompilerServices;
 
 namespace ClashWorksModule.Revit;
+
+/// <summary>One wall pair to fix. <paramref name="Groups"/> is null for a press: the auto-fix groups do not apply.</summary>
+internal sealed record ClashWallFixRequest(Document Document, ClashOpeningElement First, ClashOpeningElement Second, ClashWallGroupSettings? Groups, ClashOpeningSettings Settings, string Clash);
 
 /// <summary>
 /// Removes a clash of a local basic wall with a wall or floor: two elements of the active model are joined first;
@@ -13,83 +17,164 @@ namespace ClashWorksModule.Revit;
 /// </summary>
 internal static class ClashWallJoinTask
 {
+    private const string DuplicateText = "Дубликат стены: удалите лишнюю вручную.";
+
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallJoinTask));
+
+    // By the report row: opening the report again reads new rows and lifts the block.
+    private static readonly ConditionalWeakTable<ClashIssue, object> _failedRollbacks = new();
 
     /// <summary>Two constructions, one of them a wall that can be joined or trimmed.</summary>
     public static bool CanFix(ClashOpeningElement first, ClashOpeningElement second) =>
         first.Element is Wall or Floor && second.Element is Wall or Floor
         && (IsLocalBasicWall(first) || IsLocalBasicWall(second));
 
-    public static ClashOpeningPreview BuildPreview(ClashIssue issue, ClashOpeningElement first, ClashOpeningElement second)
+    public static ClashOpeningPreview BuildPreview(OpeningPreviewRequest request)
     {
-        using ExtractedElementGeometry a = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(first.Element, first.ToProject);
-        using ExtractedElementGeometry b = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(second.Element, second.ToProject);
-        return CommonVolume(a, b) <= ClashOpeningGeometry.MinimumIntersectionVolume
-            ? Preview(issue, "Элементы уже не пересекаются.", canExecute: false)
-            : Preview(issue, "Стена с конструкцией · геометрия объединится или стена будет подрезана");
+        if (_failedRollbacks.TryGetValue(request.Issue, out _))
+        {
+            return Preview(request.Issue, "Изменение не удалось отменить: проверьте стену и откройте отчёт заново.", canExecute: false, ClashMessageSeverity.Error);
+        }
+
+        ClashOpeningSettings settings = request.Settings.Sanitize();
+        string possible = $"Стена с конструкцией · геометрия объединится или стена будет подрезана не глубже {settings.MaxTrimMm} мм";
+        var extracted = new List<ExtractedElementGeometry>(2);
+        try
+        {
+            // What cannot be measured here is left to the press, which reports why.
+            if (SolidsOf(request.First, request.PreExtracted, extracted) is not { } first
+                || SolidsOf(request.Second, request.PreExtracted, extracted) is not { } second
+                || Intersect(first, second) is not { } pieces)
+            {
+                return Preview(request.Issue, possible);
+            }
+
+            try
+            {
+                double common = pieces.Sum(piece => Math.Abs(piece.Volume));
+                string? refusal = common <= ClashOpeningGeometry.MinimumIntersectionVolume
+                    ? "Элементы уже не пересекаются."
+                    : Refusal(request, settings, (common, TotalVolume(first), TotalVolume(second)), pieces);
+                ClashOpeningPreview preview = refusal is null
+                    ? Preview(request.Issue, possible)
+                    : Preview(request.Issue, refusal, canExecute: false);
+                return preview;
+            }
+            finally
+            {
+                pieces.ForEach(piece => piece.Dispose());
+            }
+        }
+        finally
+        {
+            extracted.ForEach(geometry => geometry.Dispose());
+        }
     }
 
     /// <summary>Fixes the clash the user picked. The auto-fix groups do not apply, as with a single opening.</summary>
     public static ClashOpeningExecutionResult ExecuteSingle(UIDocument uiDocument, OpeningPlanRequest request, ClashIssue issue)
     {
         (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
-        ClashAutoFixExecutionResult result = Execute(
-            uiDocument.Document, first, second, groups: null, request.Settings.Sanitize(), request.Clash);
+        var wallFix = new ClashWallFixRequest(uiDocument.Document, first, second, Groups: null, request.Settings.Sanitize(), request.Clash);
+        ClashAutoFixExecutionResult result = Execute(wallFix);
         bool succeeded = result.Outcome is not (ClashAutoFixOutcome.Skipped or ClashAutoFixOutcome.Failed);
-        _logger.Log(succeeded ? LogLevel.Information : LogLevel.Warning,
-            "Clash {Clash}: single wall fix outcome={Outcome}, message={Message}", request.Clash, result.Outcome, result.Message);
+        // A join or a trim has written its own line already.
+        if (result.Outcome is not (ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.Trimmed))
+        {
+            LogLevel level = succeeded ? LogLevel.Information : LogLevel.Warning;
+            _logger.Log(level, "Clash {Clash}: single wall fix outcome={Outcome}, message={Message}", request.Clash, result.Outcome, result.Message);
+        }
+        if (result.Abort)
+        {
+            _failedRollbacks.GetValue(issue, _ => new object());
+        }
         if (result.ElementId is { } id)
         {
             uiDocument.Selection.SetElementIds([id]);
         }
         uiDocument.RefreshActiveView();
 
-        ClashMessageSeverity severity = succeeded ? ClashMessageSeverity.Info
-            : result.Outcome == ClashAutoFixOutcome.Failed ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning;
+        ClashMessageSeverity severity = ClashMessageSeverity.Info;
+        if (!succeeded)
+        {
+            severity = result.Outcome == ClashAutoFixOutcome.Failed ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning;
+        }
         // After a failed rollback the wall must be checked by hand before another try.
-        return new ClashOpeningExecutionResult(succeeded, result.Message,
-            Preview(issue, result.Message, canExecute: !succeeded && !result.Abort, severity), ElementId: result.ElementId)
+        bool canRetry = !succeeded && !result.Abort;
+        ClashOpeningPreview preview = Preview(issue, result.Message, canRetry, severity);
+        return new ClashOpeningExecutionResult(succeeded, result.Message, preview, ElementId: result.ElementId)
         {
             IntersectionRemoved = succeeded,
         };
     }
 
-    public static ClashAutoFixExecutionResult Execute(
-        Document document, ClashOpeningElement first, ClashOpeningElement second, ClashWallGroupSettings? groups,
-        ClashOpeningSettings settings, string clash)
+    public static ClashAutoFixExecutionResult Execute(ClashWallFixRequest request)
     {
-        ClashAutoFixExecutionResult result = JoinOrTrim(document, first, second, groups, settings, clash);
+        ClashAutoFixExecutionResult result = JoinOrTrim(request);
         // The status of a construction pair is written only after every layer is verified clear, in task mode too.
-        return result with
-        {
-            RequiresClearCheck = result.Outcome
-                is ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.Trimmed or ClashAutoFixOutcome.AlreadyCurrent,
-        };
+        bool requiresClearCheck = result.Outcome
+            is ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.Trimmed or ClashAutoFixOutcome.AlreadyCurrent;
+        return result with { RequiresClearCheck = requiresClearCheck };
     }
 
     private static bool IsLocalBasicWall(ClashOpeningElement item) =>
         item is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } };
 
-    private static ClashOpeningPreview Preview(
-        ClashIssue issue, string summary, bool canExecute = true, ClashMessageSeverity severity = ClashMessageSeverity.Info) =>
-        new(issue, IsWall: true, summary, "Исправить стену", canExecute, [], [], severity, IsWallFix: true);
+    // Geometry of the active model that Revit can join with a wall; anything else leaves the wall to be trimmed.
+    private static bool IsJoinable(ClashOpeningElement item) =>
+        IsLocalBasicWall(item) || item is { Link: null, Element: Floor };
 
-    private static ClashAutoFixExecutionResult JoinOrTrim(
-        Document document, ClashOpeningElement first, ClashOpeningElement second, ClashWallGroupSettings? groups,
-        ClashOpeningSettings settings, string clash)
+    // The wall that may change comes first.
+    private static (ClashOpeningElement Own, ClashOpeningElement Other) WallFirst(ClashOpeningElement first, ClashOpeningElement second) =>
+        IsLocalBasicWall(first) ? (first, second) : (second, first);
+
+    // Why the thresholds would refuse the press; null when they would not.
+    private static string? Refusal(OpeningPreviewRequest request, ClashOpeningSettings settings, (double Common, double First, double Second) volumes, List<Solid> overlap)
     {
+        (ClashOpeningElement own, ClashOpeningElement other) = WallFirst(request.First, request.Second);
+        if (!IsJoinable(other))
+        {
+            bool tooDeep = ClashWallTrimTask.ExceedsTrimLimit((Wall)own.Element, overlap, settings);
+            return tooDeep ? $"Глубина подрезки превышает {settings.MaxTrimMm} мм." : null;
+        }
+
+        bool duplicate = other.Element is Wall
+            && ClashWallJoinRules.IsDuplicate(volumes.Common, volumes.First, volumes.Second, settings.DuplicatePercent);
+        return duplicate ? DuplicateText : null;
+    }
+
+    // Reuses what the zoom extracted. Null when the element has no solid-only geometry.
+    private static IReadOnlyList<Solid>? SolidsOf(ClashOpeningElement item, PreExtractedClashSolids? cache, List<ExtractedElementGeometry> extracted)
+    {
+        if (cache is not null && cache.TryGet(item.Element, out IReadOnlyList<Solid> cached, out bool cachedHasMeshes))
+        {
+            return cached.Count == 0 || cachedHasMeshes ? null : cached;
+        }
+
+        ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(item.Element, item.ToProject);
+        extracted.Add(geometry);
+        return geometry.Solids.Count == 0 || geometry.Meshes.Count != 0 ? null : geometry.Solids;
+    }
+
+    private static double TotalVolume(IReadOnlyList<Solid> solids) => solids.Sum(solid => Math.Abs(solid.Volume));
+
+    private static ClashOpeningPreview Preview(ClashIssue issue, string summary, bool canExecute = true, ClashMessageSeverity severity = ClashMessageSeverity.Info) =>
+        new(issue, IsWall: true, summary, "Исправить стену", canExecute, [], [], severity, ClashPreviewKind.WallFix);
+
+    private static ClashAutoFixExecutionResult JoinOrTrim(ClashWallFixRequest request)
+    {
+        (Document document, ClashOpeningElement first, ClashOpeningElement second, ClashWallGroupSettings? groups, ClashOpeningSettings settings, string clash) = request;
         if (first.Element is Wall { IsStackedWallMember: true } || second.Element is Wall { IsStackedWallMember: true })
         {
             return Skipped("Часть составной стены: объедините вручную.");
         }
 
         // The wall that may change comes first.
-        (ClashOpeningElement own, ClashOpeningElement other) =
-            IsLocalBasicWall(first) ? (first, second) : (second, first);
+        (ClashOpeningElement own, ClashOpeningElement other) = WallFirst(first, second);
         var wall = (Wall)own.Element;
-        if (!IsLocalBasicWall(other) && other is not { Link: null, Element: Floor })
+        if (!IsJoinable(other))
         {
-            return ClashWallTrimTask.Execute(document, wall, other, groups, settings, clash);
+            return ClashWallTrimTask.Execute(request with { First = own, Second = other });
         }
 
         try
@@ -109,7 +194,7 @@ internal static class ClashWallJoinTask
             {
                 if (ClashWallJoinRules.IsDuplicate(volumes.Common, volumes.First, volumes.Second, settings.DuplicatePercent))
                 {
-                    return Skipped("Дубликат стены: удалите лишнюю вручную.");
+                    return Skipped(DuplicateText);
                 }
                 bool firstCuts = ClashWallJoinRules.FirstCuts(
                     wall.Width,
@@ -144,8 +229,8 @@ internal static class ClashWallJoinTask
             }
 
             var yielding = (Wall)cut;
-            ClashAutoFixExecutionResult trim = ClashWallTrimTask.Execute(document, yielding,
-                new ClashOpeningElement(yielding.Id == wall.Id ? other.Element : wall), groups, settings, clash);
+            var cutter = new ClashOpeningElement(yielding.Id == wall.Id ? other.Element : wall);
+            ClashAutoFixExecutionResult trim = ClashWallTrimTask.Execute(request with { First = new ClashOpeningElement(yielding), Second = cutter });
             return trim.Outcome == ClashAutoFixOutcome.Skipped
                 ? trim with { Message = $"{refusal} {trim.Message}" }
                 : trim;
@@ -192,9 +277,11 @@ internal static class ClashWallJoinTask
     {
         using ExtractedElementGeometry a = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(first);
         using ExtractedElementGeometry b = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(second);
-        return CommonVolume(a, b) is { } common
-            ? (common, a.Solids.Sum(solid => Math.Abs(solid.Volume)), b.Solids.Sum(solid => Math.Abs(solid.Volume)))
-            : null;
+        if (CommonVolume(a, b) is not { } common)
+        {
+            return null;
+        }
+        return (common, TotalVolume(a.Solids), TotalVolume(b.Solids));
     }
 
     private static double? CommonVolume(ExtractedElementGeometry a, ExtractedElementGeometry b)
@@ -223,13 +310,17 @@ internal static class ClashWallJoinTask
         {
             return null;
         }
+        return Intersect(a.Solids, b.Solids);
+    }
 
+    private static List<Solid>? Intersect(IReadOnlyList<Solid> first, IReadOnlyList<Solid> second)
+    {
         var pieces = new List<Solid>();
         try
         {
-            foreach (Solid left in a.Solids)
+            foreach (Solid left in first)
             {
-                foreach (Solid right in b.Solids)
+                foreach (Solid right in second)
                 {
                     pieces.Add(BooleanOperationsUtils.ExecuteBooleanOperation(left, right, BooleanOperationsType.Intersect));
                 }

@@ -351,7 +351,7 @@ public sealed class ClashReviewViewModelTests
 
         var first = new ClashIssue("A", "", ClashStatus.New, "", new ClashElement(1, "Model"), new ClashElement(2, "Model"), null);
         ClashIssue second = first with { Name = "B" };
-        var state = new ClashOpeningPanelState(first, true, "Стена", "Исправить стену", true, [], IsWallFix: true);
+        var state = new ClashOpeningPanelState(first, true, "Стена", "Исправить стену", true, [], Kind: ClashPreviewKind.WallFix);
         vm.SetSelection([first], first);
         vm.ApplyUpdate(new ClashPaneUpdate(null, state, true));
         Assert.Equal("Исправить стену", vm.OpeningButtonText);
@@ -360,7 +360,7 @@ public sealed class ClashReviewViewModelTests
         Assert.Same(first, Assert.Single(Assert.IsType<ClashPaneExecute>(host.RaisedRequests.Last().Request).Issues));
 
         vm.SetSelection([first, second], second);
-        vm.ApplyUpdate(new ClashPaneUpdate(null, state with { Issue = second, IsWallFix = false }, true));
+        vm.ApplyUpdate(new ClashPaneUpdate(null, state with { Issue = second, Kind = ClashPreviewKind.Placement }, true));
         Assert.False(vm.OpeningCommand.CanExecute(null));
         Assert.Contains("по одной", vm.OpeningSummaryText);
     }
@@ -427,6 +427,18 @@ public sealed class ClashReviewViewModelTests
         Assert.False(vm.HasSettingsError);
         Assert.Equal("700", vm.MaxTrimText);
         Assert.Single(host.Saved);
+    }
+
+    [Fact]
+    public void ModeChosenBesideAWrongLimitIsKept()
+    {
+        var (vm, host) = Create();
+        vm.MaxTrimText = "много";
+        vm.LocalHostModeIndex = 1;
+        vm.CommitOrRestoreSettings();
+
+        Assert.Equal(1, vm.LocalHostModeIndex);
+        Assert.Equal(ClashOpeningMode.Task, Assert.Single(host.Saved).LocalHostMode);
     }
 
     [Fact]

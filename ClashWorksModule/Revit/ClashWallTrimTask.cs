@@ -17,10 +17,11 @@ internal static class ClashWallTrimTask
         public (double MinU, double MaxU, double MinZ, double MaxZ) Sides => (MinU, MaxU, MinZ, MaxZ);
     }
 
-    public static ClashAutoFixExecutionResult Execute(
-        Document document, Wall wall, ClashOpeningElement cutter, ClashWallGroupSettings? groups,
-        ClashOpeningSettings settings, string clash)
+    /// <param name="request">The wall to trim comes first, what cuts it second.</param>
+    public static ClashAutoFixExecutionResult Execute(ClashWallFixRequest request)
     {
+        (Document document, ClashOpeningElement target, ClashOpeningElement cutter, ClashWallGroupSettings? groups, ClashOpeningSettings settings, string clash) = request;
+        var wall = (Wall)target.Element;
         if (groups is not null && groups.ClassifyPrefix(ClashHostKind.Wall,
                 ClashWallPrefix.Extract(ClashWallScanHandler.ReadMark(wall))) != ClashWallGroup.Cut)
         {
@@ -158,6 +159,37 @@ internal static class ClashWallTrimTask
         }
 
         static ClashAutoFixExecutionResult Skipped(string reason) => new(ClashAutoFixOutcome.Skipped, reason);
+    }
+
+    /// <summary>Whether the trim would be refused as deeper than the limit, for the preview.</summary>
+    public static bool ExceedsTrimLimit(Wall wall, IEnumerable<Solid> overlap, ClashOpeningSettings settings)
+    {
+        if (wall.Location is not LocationCurve { Curve: Line line })
+        {
+            return false;
+        }
+
+        double max = UnitManager.MmToFoot(settings.MaxTrimMm);
+        bool exceeds = false;
+        try
+        {
+            XYZ origin = line.GetEndPoint(0);
+            foreach (Solid solid in overlap.Where(item => Math.Abs(item.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume))
+            {
+                foreach (Solid piece in SolidUtils.SplitVolumes(solid))
+                {
+                    Facade facade = Project([piece], origin, line.Direction);
+                    exceeds |= ClashWallJoinRules.ExceedsTrim(facade.MaxU - facade.MinU, facade.MaxZ - facade.MinZ, max);
+                    piece.Dispose();
+                }
+            }
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        {
+            // The press checks again and reports.
+            _logger.LogWarning(ex, "Wall {Wall}: trim depth cannot be measured", ElementIdHelper.GetRaw(wall.Id));
+        }
+        return exceeds;
     }
 
     private static bool IsParallelWall(ClashOpeningElement cutter, XYZ direction)

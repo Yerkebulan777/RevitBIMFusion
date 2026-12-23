@@ -2,6 +2,19 @@ using System.Globalization;
 
 namespace ClashWorksModule.Core;
 
+/// <summary>What a press of the fix button does.</summary>
+internal enum ClashPreviewKind
+{
+    /// <summary>Places or updates a task or an opening.</summary>
+    Placement,
+
+    /// <summary>Only writes the report entry: the task or opening is already in place.</summary>
+    ResolveOnly,
+
+    /// <summary>Joins or trims a wall.</summary>
+    WallFix,
+}
+
 internal sealed record ClashOpeningSummaryInfo(
     ClashOpeningActionKind Action,
     bool IsWall,

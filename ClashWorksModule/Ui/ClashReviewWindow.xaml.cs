@@ -77,16 +77,6 @@ public sealed partial class ClashReviewWindow : Window
         return true;
     }
 
-    private static void BringToFront(Window window)
-    {
-        if (window.WindowState == WindowState.Minimized)
-        {
-            window.WindowState = WindowState.Normal;
-        }
-
-        window.Activate();
-    }
-
     /// <summary>Closes the open window while the application still runs, before Revit tears it down with its own windows.</summary>
     public static void CloseOpenWindow() => _open?.Close();
 
@@ -99,6 +89,16 @@ public sealed partial class ClashReviewWindow : Window
         _progressTimer.Stop();
         _viewModel.Close();
         _host.Dispose();
+    }
+
+    private static void BringToFront(Window window)
+    {
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        window.Activate();
     }
 
     private void OpenWallGroupsWindow()

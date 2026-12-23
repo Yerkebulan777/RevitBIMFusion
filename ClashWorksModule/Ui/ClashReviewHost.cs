@@ -321,5 +321,5 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     private static ClashOpeningPanelState? ToPanelState(ClashOpeningPreview? preview) => preview is null
         ? null
         : new ClashOpeningPanelState(preview.Issue, preview.IsWall, preview.SummaryText, preview.ButtonLabel,
-            preview.CanExecute, preview.AvailableSymbols, preview.Severity, preview.ResolveOnly, preview.IsWallFix);
+            preview.CanExecute, preview.AvailableSymbols, preview.Severity, preview.Kind);
 }

@@ -20,8 +20,7 @@ internal sealed record ClashOpeningPreview(
     string[] AvailableSymbols,
     OverlaySegment[] PreviewSegments,
     ClashMessageSeverity Severity = ClashMessageSeverity.Info,
-    bool ResolveOnly = false,
-    bool IsWallFix = false);
+    ClashPreviewKind Kind = ClashPreviewKind.Placement);
 
 internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null)
 {
@@ -164,15 +163,11 @@ internal static class ClashOpeningTask
     private static readonly string[] _bundledHeight = ["Высота проема"];
     private static readonly string[] _bundledThickness = ["Толщина"];
 
-    private static bool IsOpeningPair(Element first, Element second) =>
-        (first is Wall or Floor && ClashOpeningGeometry.TryGetServiceKind(second, out _))
-        || (second is Wall or Floor && ClashOpeningGeometry.TryGetServiceKind(first, out _));
-
     public static ClashOpeningPreview? TryBuildPreview(OpeningPreviewRequest request)
     {
         if (ClashWallJoinTask.CanFix(request.First, request.Second))
         {
-            return ClashWallJoinTask.BuildPreview(request.Issue, request.First, request.Second);
+            return ClashWallJoinTask.BuildPreview(request);
         }
         if (!IsOpeningPair(request.First.Element, request.Second.Element))
         {
@@ -193,6 +188,10 @@ internal static class ClashOpeningTask
             return UnavailablePreview(request, ex.Message);
         }
     }
+
+    private static bool IsOpeningPair(Element first, Element second) =>
+        (first is Wall or Floor && ClashOpeningGeometry.TryGetServiceKind(second, out _))
+        || (second is Wall or Floor && ClashOpeningGeometry.TryGetServiceKind(first, out _));
 
     private static ClashOpeningPreview UnavailablePreview(OpeningPreviewRequest request, string reason)
     {
@@ -297,7 +296,8 @@ internal static class ClashOpeningTask
         (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
         if (ClashWallJoinTask.CanFix(first, second))
         {
-            return ClashWallJoinTask.Execute(document, first, second, wallGroupSettings, request.Settings.Sanitize(), request.Clash);
+            var wallFix = new ClashWallFixRequest(document, first, second, wallGroupSettings, request.Settings.Sanitize(), request.Clash);
+            return ClashWallJoinTask.Execute(wallFix);
         }
 
         if (!IsOpeningPair(first.Element, second.Element))
@@ -795,6 +795,7 @@ internal static class ClashOpeningTask
         // A task or opening that was there before the press leaves only the report entry, so the button waits until the
         // clash can be marked resolved. The same state right after a placement leaves nothing to do, so the button stays off.
         bool resolveOnly = !appliedElementId.HasValue && displayAction == ClashOpeningActionKind.AlreadyCurrent;
+        ClashPreviewKind kind = resolveOnly ? ClashPreviewKind.ResolveOnly : ClashPreviewKind.Placement;
 
         ClashMessageSeverity severity = plan.Linked is not { Blocks: true } && string.IsNullOrWhiteSpace(plan.Warning)
             ? ClashMessageSeverity.Info
@@ -809,7 +810,7 @@ internal static class ClashOpeningTask
             symbolNames,
             segments,
             Severity: severity,
-            ResolveOnly: resolveOnly);
+            Kind: kind);
     }
 
     private static LinkedPlan DescribeLinked(ClashOpeningDecision.LinkedRole role, ClashOpeningDecision.LinkedMatch<LinkedTask> links)
