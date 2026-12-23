@@ -52,6 +52,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private bool _updatingSettingsUi;
     private bool _selectionBusy;
     private bool _resolving;
+    // The write in progress is the automatic mark, which a zoom need not wait for.
+    private bool _markingForbidden;
     private bool _savingBatchResolutions;
     private (string Text, ClashMessageSeverity Severity)? _resolvedNotice;
     private Task _resolution = Task.CompletedTask;
@@ -1247,6 +1249,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             OpeningButtonText = defaultButtonText;
             _openingEnabled = false;
             RefreshSymbolChoices(null);
+            // The other selected rows still get their check, so every forbidden one is marked.
+            if (selected.Length > 1 && editableDocument && NextUnchecked(selected.Where(CanPreview)) is { } other)
+            {
+                RequestSelectionPreview(other);
+            }
             return;
         }
 
@@ -1270,7 +1277,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             }
             else if (editableDocument && _autoFix is null && !_savingBatchResolutions && selected.All(CanPreview))
             {
-                ClashIssue? next = selected.FirstOrDefault(issue => !_selectionPreviews.Any(state => ReferenceEquals(state.Issue, issue)));
+                ClashIssue? next = NextUnchecked(selected);
                 _openingEnabled = next is null && zoneShown && !_resolving;
                 if (next is not null)
                 {
@@ -1310,6 +1317,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         RefreshSymbolChoices(null);
     }
+
+    private ClashIssue? NextUnchecked(IEnumerable<ClashIssue> issues) =>
+        issues.FirstOrDefault(issue => !_selectionPreviews.Any(state => ReferenceEquals(state.Issue, issue)));
 
     // One clash is zoomed at a time, so a shared opening or status needs the zone of any one selected row.
     private bool IsAnyZoneZoomed(ClashIssue[] selected) => selected.Any(_host.WasZoneZoomed);
@@ -1384,7 +1394,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     // A forbidden opening is left to the designer: the clash goes to «Активн.» without a press.
     private void ActivateForbidden(ClashIssue issue, string reason)
     {
-        // shortcut: a refusal that arrives while another status is being written is dropped; selecting the row again marks it.
+        // shortcut: a refusal that arrives while a button's status is being written is dropped; selecting the row again marks it.
         if (_reportPath is not { } reportPath || _resolving || _autoFix is not null)
         {
             return;
@@ -1397,6 +1407,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         _host.OpenLog(ClashDocumentRole.Report);
         _resolving = true;
+        _markingForbidden = true;
         _resolution = SaveActiveAsync(reportPath, rows, ClashStatus.Active, reason);
     }
 
@@ -1422,6 +1433,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             try
             {
                 _resolving = false;
+                _markingForbidden = false;
                 if (_closed)
                 {
                     return;
@@ -1470,7 +1482,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void RequestSelectionPreview(ClashIssue issue)
     {
-        if (_closed || _reportPath is null || _autoFix is not null || _savingBatchResolutions)
+        if (_closed || _reportPath is null || _autoFix is not null || _resolving)
         {
             return;
         }
@@ -1484,7 +1496,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ClashIssue[] selection = _selected;
         _host.Post(() =>
         {
-            if (_closed || _autoFix is not null || _savingBatchResolutions || !ReferenceEquals(selection, _selected) || !_host.IsReportDocumentEditable
+            if (_closed || _autoFix is not null || _resolving || !ReferenceEquals(selection, _selected) || !_host.IsReportDocumentEditable
                 || _selectionPreviews.Any(state => ReferenceEquals(state.Issue, issue)))
             {
                 return;
@@ -1639,7 +1651,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
     private void FocusIssue()
     {
-        if (_reportPath is null || _current is not { IsLinkMissing: false } issue || ReportBusy(allowSupersedePreview: true))
+        if (_reportPath is null || _current is not { IsLinkMissing: false } issue || ReportBusy(allowSupersedePreview: true, allowAutoMark: true))
         {
             return;
         }
@@ -2140,11 +2152,11 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 }
                 else if (activations.Length > 0)
                 {
+                    session.Summary.MarkedActive = session.ToActivate.Count(issue => ForbiddenRows([issue]).Length > 0);
                     foreach ((_, ClashIssue row) in activations)
                     {
                         row.MarkedStatus = ClashStatus.Active;
                     }
-                    session.Summary.MarkedActive = session.ToActivate.Count;
                     _logger.LogInformation("Auto-fix marked forbidden clash(es) active in {Path}: {Clashes}",
                         session.ReportPath, string.Join(", ", activations.Select(item => item.Row.Name)));
                 }
@@ -2276,10 +2288,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
     }
 
-    private bool ReportBusy(bool allowSupersedePreview = false)
+    private bool ReportBusy(bool allowSupersedePreview = false, bool allowAutoMark = false)
     {
         bool canSupersede = allowSupersedePreview && _host.CanSupersedePending;
-        if (_autoFix is null && !_resolving && _linkSearch is null && (!_host.IsRequestQueued || canSupersede))
+        if (_autoFix is null && (!_resolving || (allowAutoMark && _markingForbidden)) && _linkSearch is null && (!_host.IsRequestQueued || canSupersede))
         {
             return false;
         }

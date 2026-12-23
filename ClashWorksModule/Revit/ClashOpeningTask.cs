@@ -167,7 +167,6 @@ internal static class ClashOpeningTask
     private static readonly string[] _bundledWidth = ["Ширина проема"];
     private static readonly string[] _bundledHeight = ["Высота проема"];
     private static readonly string[] _bundledThickness = ["Толщина"];
-    private const string AlongSlabMessage = "Труба или воздуховод вдоль перекрытия: отверстие запрещено.";
     private const string WrongCategoryMessage = "Отверстия только для ВК, ОВ и оборудования.";
 
     public static ClashOpeningPreview? TryBuildPreview(OpeningPreviewRequest request)
@@ -192,7 +191,7 @@ internal static class ClashOpeningTask
         {
             // The preview shows the reason; this is the only line written for it.
             _logger.LogWarning(ex, "Clash {Clash}: opening preview unavailable: {Reason}", request.Issue.Name, ex.Message);
-            return UnavailablePreview(request, ex.Message);
+            return UnavailablePreview(request, ex);
         }
     }
 
@@ -200,7 +199,7 @@ internal static class ClashOpeningTask
         (first is Wall or Floor && ClashOpeningGeometry.TryGetServiceKind(second, out _))
         || (second is Wall or Floor && ClashOpeningGeometry.TryGetServiceKind(first, out _));
 
-    private static ClashOpeningPreview UnavailablePreview(OpeningPreviewRequest request, string reason)
+    private static ClashOpeningPreview UnavailablePreview(OpeningPreviewRequest request, ClashOpeningException refusal)
     {
         ClashOpeningElement host = request.First.Element is Wall or Floor ? request.First : request.Second;
         bool isWall = host.Element is Wall;
@@ -209,14 +208,14 @@ internal static class ClashOpeningTask
         return new ClashOpeningPreview(
             request.Issue,
             isWall,
-            reason,
+            refusal.Message,
             ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, mode),
             CanExecute: false,
             symbolNames,
             [],
             Severity: ClashMessageSeverity.Error)
         {
-            Forbidden = IsForbidden(reason),
+            Forbidden = refusal.Forbidden,
         };
     }
 
@@ -347,7 +346,7 @@ internal static class ClashOpeningTask
             _logger.LogWarning(ex, "Clash {Clash}: auto-fix skipped: {Reason}", request.Clash, ex.Message);
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, ex.Message,
                 NoIntersection: ex.Message == ClashOpeningGeometry.NoIntersectionMessage,
-                Forbidden: IsForbidden(ex.Message));
+                Forbidden: ex.Forbidden);
         }
 
         using (plan)
@@ -419,9 +418,13 @@ internal static class ClashOpeningTask
             Level level = ResolveLevel(request.Document, primary.Host);
             PlanDecision decision = Decide(scope, measured, settings, level, choice);
             ClashOpeningDecision.Resolution resolution = decision.Resolution;
-            // What is already in place cuts nothing new, so its size is not judged.
-            if (resolution.Action != ClashOpeningActionKind.AlreadyCurrent && decision.Linked is not { ReplacesOurs: true }
-                && ClashOpeningSizing.ExceedsDiagonal(resolution.Sized, settings.MaxOpeningDiagonalMm, UnitManager.MmToFoot(1)))
+            // What is already in place cuts nothing new: neither its category nor its size is judged.
+            bool placesNew = resolution.Action != ClashOpeningActionKind.AlreadyCurrent && decision.Linked is not { ReplacesOurs: true };
+            if (placesNew && pairs.Exists(pair => !ClashOpeningDecision.TakesOpening(pair.Kind)))
+            {
+                throw new ClashOpeningException(WrongCategoryMessage) { Forbidden = true };
+            }
+            if (placesNew && ClashOpeningSizing.ExceedsDiagonal(resolution.Sized, settings.MaxOpeningDiagonalMm, UnitManager.MmToFoot(1)))
             {
                 string noun = mode == ClashOpeningMode.Opening ? "отверстия" : "задания";
                 throw new ClashOpeningException(
@@ -575,13 +578,10 @@ internal static class ClashOpeningTask
             // After the measurement, so a clash that is gone still reports no intersection; before the diagonal a long run exceeds.
             if (LiesAlongSlab(pair))
             {
-                throw new ClashOpeningException(AlongSlabMessage);
+                throw new ClashOpeningException("Труба или воздуховод вдоль перекрытия: отверстие запрещено.") { Forbidden = true };
             }
-            if (!ClashOpeningDecision.TakesOpening(pair.Kind))
-            {
-                throw new ClashOpeningException(WrongCategoryMessage);
-            }
-            if (ClashOpeningSizing.ExceedsDiagonal(body, settings.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
+            // A tray takes no opening at all, so its size must not hide that refusal.
+            if (ClashOpeningDecision.TakesOpening(pair.Kind) && ClashOpeningSizing.ExceedsDiagonal(body, settings.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
             {
                 throw new ClashOpeningException($"Диагональ коллизии превышает {settings.MaxClashDiagonalMm} мм.");
             }
@@ -592,8 +592,6 @@ internal static class ClashOpeningTask
         }
         return (combined!.Value, [.. bodies], maxClearanceMm);
     }
-
-    private static bool IsForbidden(string reason) => reason is AlongSlabMessage or WrongCategoryMessage;
 
     // A pipe or duct lying along a slab would need a slot the length of its run: it takes no opening and widens none.
     private static bool LiesAlongSlab(ResolvedPair pair)

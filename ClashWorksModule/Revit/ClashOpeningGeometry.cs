@@ -109,6 +109,9 @@ internal sealed class ClashOpeningException : InvalidOperationException
     /// What the log adds to the message: the measurements and state that explain the rejection. Never shown to the user.
     /// </summary>
     public string? Details { get; init; }
+
+    /// <summary>The rules forbid an opening for this clash: it goes to «Активн.».</summary>
+    public bool Forbidden { get; init; }
 }
 
 internal static class ClashOpeningGeometry

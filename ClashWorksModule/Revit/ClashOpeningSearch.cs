@@ -509,7 +509,7 @@ internal static class ClashOpeningSearch
         return slash < 0 || document.GetElement(source.Substring(0, slash)) is RevitLinkInstance link && link.GetLinkDocument() is not null;
     }
 
-    /// <summary>The pipes, ducts and trays of the model and its loaded links whose bounds reach a box given in the opening axes.</summary>
+    /// <summary>The pipes, ducts, trays and equipment of the model and its loaded links whose bounds reach a box given in the opening axes.</summary>
     public static List<(ClashOpeningElement Source, ClashOpeningServiceKind Kind)> FindServices(Document document, Transform frame, Box3D box)
     {
         List<(ClashOpeningElement Source, ClashOpeningServiceKind Kind)> found = [];

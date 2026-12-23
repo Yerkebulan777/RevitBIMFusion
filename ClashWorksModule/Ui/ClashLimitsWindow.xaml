@@ -42,7 +42,7 @@
                 <TextBox ToolTip="Трубы" Text="{Binding PipeClearanceText, UpdateSourceTrigger=PropertyChanged}" />
             </HeaderedContentControl>
             <HeaderedContentControl Header="Воздуховоды">
-                <TextBox ToolTip="Воздуховоды" Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBox ToolTip="Воздуховоды и оборудование" Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}" />
             </HeaderedContentControl>
             <HeaderedContentControl Header="Лотки и короба">
                 <TextBox ToolTip="Лотки и короба" Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}" />

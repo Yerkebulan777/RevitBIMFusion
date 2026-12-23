@@ -1030,6 +1030,32 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task EverySelectedForbiddenRowIsMarkedActive()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "two.html", @"C:\Model.rvt", "New");
+        File.WriteAllText(report, File.ReadAllText(report).Replace("</table>",
+            "<tr><td>Second</td><td>New</td><td>Element ID: 20</td><td>C:\\Model.rvt</td>"
+            + "<td>Element ID: 21</td><td>C:\\Model.rvt</td></tr></table>"));
+        var (vm, host) = await ImportReportsAsync(report);
+        host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
+        ClashIssue[] rows = vm.ProjectIssues;
+        host.RaisedRequests.Clear();
+        vm.SetSelection(rows, rows[0]);
+
+        for (int index = 0; index < rows.Length; index++)
+        {
+            var preview = Assert.IsType<ClashPanePreview>(host.RaisedRequests[^1].Request);
+            vm.ApplyUpdate(new ClashPaneUpdate(null, new ClashOpeningPanelState(preview.Issue, false, "запрещено", "Вырезать отверстие",
+                false, [], ClashMessageSeverity.Error, Forbidden: true), true));
+            await vm.PendingResolution;
+        }
+
+        Assert.Equal(2, rows.Length);
+        Assert.All(rows, row => Assert.Equal(ClashStatus.Active, row.Status));
+    }
+
+    [Fact]
     public async Task ZoomedResolvedClashCanBeMadeActiveAgain()
     {
         using var temp = new TestSupport.TempDirectory();
