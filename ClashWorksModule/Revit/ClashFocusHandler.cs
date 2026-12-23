@@ -1352,7 +1352,9 @@ internal sealed class ClashFocusHandler(
 
             if (candidates.Count == 0 && symbols is not null)
             {
-                LinkedClashElement? match = ResolveLinkedSymbol(document, issue, state.LocalElements, symbols, misses, out symbolProblem);
+                // The resolution check must not take a neighbour for the reported element: it would skip the look at everything else at the point.
+                int reachMm = state.AllowSubstitute ? InstanceToleranceMm : ResolutionSymbolToleranceMm;
+                LinkedClashElement? match = ResolveLinkedSymbol(document, issue, state.LocalElements, symbols, reachMm, misses, out symbolProblem);
                 if (match is not null)
                 {
                     candidates.Add(match);
@@ -1404,9 +1406,10 @@ internal sealed class ClashFocusHandler(
     // How far from the report's point an element still counts as the clashing one.
     private const int InstanceToleranceMm = 300;
     private static readonly double InstanceToleranceFeet = UnitManager.MmToFoot(InstanceToleranceMm);
+    private const int ResolutionSymbolToleranceMm = 50;
     private static readonly double SizeToleranceFeet = UnitManager.MmToFoot(10);
 
-    private static LinkedClashElement? ResolveLinkedSymbol(Document document, ClashIssue issue, IReadOnlyList<Element> locals, List<(LoadedLink Link, FamilySymbol Symbol)> symbols, List<string> misses, out string? problem)
+    private static LinkedClashElement? ResolveLinkedSymbol(Document document, ClashIssue issue, IReadOnlyList<Element> locals, List<(LoadedLink Link, FamilySymbol Symbol)> symbols, int reachMm, List<string> misses, out string? problem)
     {
         problem = null;
         if (issue.PointMeters is null || locals.Count != 1
@@ -1418,7 +1421,8 @@ internal sealed class ClashFocusHandler(
             return null;
         }
 
-        var instances = new NearestClashInstance<LinkedClashElement>(InstanceToleranceFeet);
+        double reach = UnitManager.MmToFoot(reachMm);
+        var instances = new NearestClashInstance<LinkedClashElement>(reach);
         var seen = new List<(double Feet, long Id)>();
         foreach ((LoadedLink link, FamilySymbol symbol) in symbols)
         {
@@ -1428,8 +1432,8 @@ internal sealed class ClashFocusHandler(
         {
             string nearest = string.Join(", ", seen.OrderBy(item => item.Feet).Take(3)
                 .Select(item => $"{item.Id}: {UnitManager.FootToMm(item.Feet):F0} мм"));
-            int within = seen.Count(item => item.Feet <= InstanceToleranceFeet);
-            misses.Add($"нет единственного экземпляра в {InstanceToleranceMm} мм: рядом {within} из {seen.Count}, ближайшие [{nearest}]");
+            int within = seen.Count(item => item.Feet <= reach);
+            misses.Add($"нет единственного экземпляра в {reachMm} мм: рядом {within} из {seen.Count}, ближайшие [{nearest}]");
             if (seen.Count == 0 && IsTypeUnused(symbols))
             {
                 problem = "в связи нет элементов типа из отчёта. Возможно, их удалили или сменили им тип.";
@@ -1439,7 +1443,7 @@ internal sealed class ClashFocusHandler(
                 string found = within > 0 ? "подходящих несколько"
                     : seen.Count > 0 ? $"ближайший в {UnitManager.FootToMm(seen.Min(item => item.Feet)):F0} мм"
                     : "у элементов этого типа нет габаритов";
-                problem = $"в отчёте указан тип, а не элемент. Нужен один элемент этого типа в {InstanceToleranceMm} мм от точки коллизии: {found}.";
+                problem = $"в отчёте указан тип, а не элемент. Нужен один элемент этого типа в {reachMm} мм от точки коллизии: {found}.";
             }
         }
         return instances.Match;
