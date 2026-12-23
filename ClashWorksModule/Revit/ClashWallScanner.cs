@@ -43,7 +43,7 @@ internal sealed class ClashWallScanHandler(Action<ClashWallScanSnapshot?> onComp
         return snapshot;
     }
 
-    private static string? ReadMark(Element instance) =>
+    internal static string? ReadMark(Element instance) =>
         instance.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
 
     public string GetName() => "RevitBIMFusion.ClashWorks.WallScan";

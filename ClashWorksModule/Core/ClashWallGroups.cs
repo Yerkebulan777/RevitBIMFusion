@@ -443,6 +443,23 @@ internal sealed record ClashWallScanSnapshot(
         return new ClashWallScanSnapshot(modelName, prefixes, hostById);
     }
 
+    /// <summary>
+    /// Counts a clash under its host. The second wall of a pair gets a row in the groups window
+    /// without being counted again, so the totals stay per clash.
+    /// </summary>
+    public static void CountClash(
+        Dictionary<(ClashHostKind Kind, string Prefix), int> counts,
+        (ClashHostKind Kind, string Prefix) host,
+        string? secondWallPrefix)
+    {
+        counts.TryGetValue(host, out int count);
+        counts[host] = count + 1;
+        if (secondWallPrefix is not null && !counts.ContainsKey((ClashHostKind.Wall, secondWallPrefix)))
+        {
+            counts[(ClashHostKind.Wall, secondWallPrefix)] = 0;
+        }
+    }
+
     public static (string First, string Second)? FindWallPair(
         ClashIssue issue,
         (string ModelName, string ModelPath, string? CentralPath) projectKey,

@@ -57,7 +57,7 @@ internal sealed record ClashAutoFixPlan(
 
         text.AppendLine();
         text.AppendLine(MarkResolved
-            ? "После обработки успешно исправленные коллизии получат статус «Исправлено» в HTML (с проверкой пересечения для отверстий)."
+            ? "После обработки успешно исправленные коллизии получат статус «Исправлено» в HTML (с проверкой пересечения для отверстий и пар стен)."
             : "Статусы в HTML-отчёте изменяться не будут.");
         text.AppendLine();
         text.Append("Запустить автоматическое исправление?");
@@ -217,11 +217,9 @@ internal static class ClashAutoFix
                 skippedIncomplete++;
                 continue;
             }
-            // A wall pair is skipped if either wall says so, and needs one wall in «Вырезать».
-            ClashWallGroup group = !issue.IsWallPair ? issue.WallGroup
-                : issue.WallGroup == ClashWallGroup.Skip || issue.SecondWallGroup == ClashWallGroup.Skip ? ClashWallGroup.Skip
-                : issue.WallGroup == ClashWallGroup.Cut || issue.SecondWallGroup == ClashWallGroup.Cut ? ClashWallGroup.Cut
-                : ClashWallGroup.Manual;
+            ClashWallGroup group = issue.IsWallPair
+                ? ClashWallJoinRules.PairGroup(issue.WallGroup, issue.SecondWallGroup)
+                : issue.WallGroup;
             if (group == ClashWallGroup.Skip)
             {
                 skippedWallSkip++;

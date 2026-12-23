@@ -864,8 +864,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 issue.SecondWallGroup = _wallGroupSettings.ClassifyPrefix(ClashHostKind.Wall, issue.SecondWallPrefix);
                 if (!issue.IsInner && host is { } group)
                 {
-                    counts.TryGetValue(group, out int count);
-                    counts[group] = count + 1;
+                    ClashWallScanSnapshot.CountClash(counts, group, issue.SecondWallPrefix);
                 }
             }
             report.ClashCounts = counts;

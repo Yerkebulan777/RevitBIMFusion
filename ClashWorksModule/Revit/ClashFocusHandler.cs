@@ -932,7 +932,7 @@ internal sealed class ClashFocusHandler(
                 or ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.AlreadyCurrent;
         if (canMarkResolved)
         {
-            if (request.OpeningSettings.LocalHostMode == ClashOpeningMode.Opening || execution.RequiresIntersectionCheck)
+            if (request.OpeningSettings.LocalHostMode == ClashOpeningMode.Opening)
             {
                 try
                 {

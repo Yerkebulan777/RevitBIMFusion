@@ -62,6 +62,14 @@ public sealed class ClashAutoFixTests
     }
 
     [Theory]
+    [InlineData((int)ClashWallGroup.Cut, (int)ClashWallGroup.Cut, true)]
+    [InlineData((int)ClashWallGroup.Manual, (int)ClashWallGroup.Cut, true)]
+    [InlineData((int)ClashWallGroup.Cut, (int)ClashWallGroup.Manual, false)]
+    [InlineData((int)ClashWallGroup.Skip, (int)ClashWallGroup.Cut, false)]
+    public void OnlyCutGroupWallLosesVolume(int cutting, int cut, bool expected) =>
+        Assert.Equal(expected, ClashWallJoinRules.CanJoin((ClashWallGroup)cutting, (ClashWallGroup)cut));
+
+    [Theory]
     [InlineData(95, 100, 500, true)]
     [InlineData(94, 100, 500, false)]
     [InlineData(95, 500, 100, true)]

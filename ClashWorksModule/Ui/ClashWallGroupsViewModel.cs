@@ -195,10 +195,7 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
         {
             foreach (var pair in _clashCounts)
             {
-                if (pair.Value > 0)
-                {
-                    AddRow(pair.Key, pair.Value);
-                }
+                AddRow(pair.Key, pair.Value);
             }
         }
         else

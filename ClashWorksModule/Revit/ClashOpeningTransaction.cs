@@ -11,7 +11,7 @@ internal static class ClashOpeningTransaction
 
     // A null result requests a rollback. The caller may retry only after Revit confirms it.
     public static ElementId? RunTransaction(Document document, string transactionName, string defaultFailureReason,
-        Func<ElementId?> body, bool retryFamilyCut = false)
+        Func<ElementId?> body, bool retryFamilyCut = false, bool rollBackCutFailures = false)
     {
         using var transaction = new Transaction(document, transactionName);
         if (transaction.Start() != TransactionStatus.Started)
@@ -19,7 +19,7 @@ internal static class ClashOpeningTransaction
             throw new ClashOpeningException("Не удалось начать транзакцию.");
         }
 
-        var failures = new RollBackTaskFailures();
+        var failures = new RollBackTaskFailures { AnyCutFailure = rollBackCutFailures };
         using FailureHandlingOptions handling = transaction.GetFailureHandlingOptions()
             .SetFailuresPreprocessor(failures)
             .SetClearAfterRollback(true)
@@ -96,6 +96,7 @@ internal static class ClashOpeningTransaction
     private sealed class RollBackTaskFailures : IFailuresPreprocessor
     {
         public ElementId? NewFamilyId { get; set; }
+        public bool AnyCutFailure { get; set; }
         private int _cutErrors;
         public bool OnlyNewFamilyCutFailed => _cutErrors > 0 && _cutErrors == Errors.Count;
         public List<string> Errors { get; } = [];
@@ -108,8 +109,8 @@ internal static class ClashOpeningTransaction
             {
                 FailureDefinitionId id = message.GetFailureDefinitionId();
                 FailureSeverity severity = message.GetSeverity();
-                bool cutFailure = NewFamilyId is not null && IsCutFailure(id)
-                    && message.GetFailingElementIds().Contains(NewFamilyId);
+                bool cutFailure = IsCutFailure(id)
+                    && (AnyCutFailure || (NewFamilyId is not null && message.GetFailingElementIds().Contains(NewFamilyId)));
                 if (severity >= FailureSeverity.Error
                     || cutFailure
                     || id == BuiltInFailures.OverlapFailures.DuplicateInstances

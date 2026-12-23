@@ -27,10 +27,7 @@ internal static class ClashWallJoinTask
             }
             if (volumes.Common <= ClashOpeningGeometry.MinimumIntersectionVolume)
             {
-                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Стены уже не пересекаются.")
-                {
-                    RequiresIntersectionCheck = true,
-                };
+                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Стены уже не пересекаются.");
             }
             if (ClashWallJoinRules.IsDuplicate(volumes.Common, volumes.First, volumes.Second))
             {
@@ -50,7 +47,7 @@ internal static class ClashWallJoinTask
             {
                 ClashWallGroup cuttingGroup = Classify(settings, cutting);
                 ClashWallGroup cutGroup = Classify(settings, cut);
-                if (cuttingGroup == ClashWallGroup.Skip || cutGroup != ClashWallGroup.Cut)
+                if (!ClashWallJoinRules.CanJoin(cuttingGroup, cutGroup))
                 {
                     return Skipped("Группы стен не позволяют объединить пару: уступающая стена должна быть в «Вырезать».");
                 }
@@ -74,23 +71,23 @@ internal static class ClashWallJoinTask
                     return Measure(first, second) is { } after && after.Common <= ClashOpeningGeometry.MinimumIntersectionVolume
                         ? cut.Id
                         : null;
-                });
+                },
+                // A door or window that stops cutting its wall is only a warning to Revit.
+                rollBackCutFailures: true);
 
             if (id is null)
             {
-                return Skipped("После объединения пересечение осталось, изменение отменено.");
+                return Skipped("После объединения пересечение осталось или не проверяется, изменение отменено.");
             }
 
             _logger.LogInformation("Clash {Clash}: walls joined: cutting={Cutting}, cut={Cut}",
                 clash, ElementIdHelper.GetRaw(cutting.Id), ElementIdHelper.GetRaw(cut.Id));
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Joined, "Стены объединены.", id)
-            {
-                RequiresIntersectionCheck = true,
-            };
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Joined, "Стены объединены.", id);
         }
         catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
         {
-            _logger.LogWarning(ex, "Clash {Clash}: walls not joined: {Reason}", clash, ex.Message);
+            _logger.LogWarning(ex, "Clash {Clash}: walls not joined: {Reason}; {Details}",
+                clash, ex.Message, (ex as ClashOpeningException)?.Details);
             return Skipped(ex is ClashOpeningException ? ex.Message : "Не удалось объединить стены.");
         }
 
@@ -99,7 +96,7 @@ internal static class ClashWallJoinTask
 
     private static ClashWallGroup Classify(ClashWallGroupSettings settings, Wall wall) =>
         settings.ClassifyPrefix(ClashHostKind.Wall,
-            ClashWallPrefix.Extract(wall.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString()));
+            ClashWallPrefix.Extract(ClashWallScanHandler.ReadMark(wall)));
 
     // Null when either wall has no solid-only geometry to compare.
     private static (double Common, double First, double Second)? Measure(Wall first, Wall second)
@@ -112,13 +109,21 @@ internal static class ClashWallJoinTask
         }
 
         double common = 0;
-        foreach (Solid left in a.Solids)
+        try
         {
-            foreach (Solid right in b.Solids)
+            foreach (Solid left in a.Solids)
             {
-                using Solid overlap = BooleanOperationsUtils.ExecuteBooleanOperation(left, right, BooleanOperationsType.Intersect);
-                common += Math.Abs(overlap.Volume);
+                foreach (Solid right in b.Solids)
+                {
+                    using Solid overlap = BooleanOperationsUtils.ExecuteBooleanOperation(left, right, BooleanOperationsType.Intersect);
+                    common += Math.Abs(overlap.Volume);
+                }
             }
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        {
+            _logger.LogWarning(ex, "Walls {First} and {Second}: solids cannot be compared", first.Id, second.Id);
+            return null;
         }
         return (common, a.Solids.Sum(solid => Math.Abs(solid.Volume)), b.Solids.Sum(solid => Math.Abs(solid.Volume)));
     }

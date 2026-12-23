@@ -225,6 +225,18 @@ public sealed class ClashWallGroupsTests
     }
 
     [Fact]
+    public void SecondWallOfPairGetsGroupRowWithoutSecondCount()
+    {
+        var counts = new Dictionary<(ClashHostKind Kind, string Prefix), int>();
+
+        ClashWallScanSnapshot.CountClash(counts, (ClashHostKind.Wall, "СЖМ"), "ПМ");
+        ClashWallScanSnapshot.CountClash(counts, (ClashHostKind.Wall, "СЖМ"), "СЖМ");
+
+        Assert.Equal(2, counts[(ClashHostKind.Wall, "СЖМ")]);
+        Assert.Equal(0, counts[(ClashHostKind.Wall, "ПМ")]);
+    }
+
+    [Fact]
     public void FindWallPairNeedsTwoLocalWalls()
     {
         ClashWallScanSnapshot snapshot = ClashWallScanSnapshot.Build("Model",
