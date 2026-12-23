@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
 using ClashWorksModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,42 @@ internal static class ClashWallJoinTask
 {
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallJoinTask));
 
+    /// <summary>Two constructions, one of them a wall that can be joined or trimmed.</summary>
+    public static bool CanFix(ClashOpeningElement first, ClashOpeningElement second) =>
+        first.Element is Wall or Floor && second.Element is Wall or Floor
+        && (IsLocalBasicWall(first) || IsLocalBasicWall(second));
+
+    public static ClashOpeningPreview BuildPreview(ClashIssue issue, ClashOpeningElement first, ClashOpeningElement second)
+    {
+        using ExtractedElementGeometry a = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(first.Element, first.ToProject);
+        using ExtractedElementGeometry b = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(second.Element, second.ToProject);
+        return CommonVolume(a, b) <= ClashOpeningGeometry.MinimumIntersectionVolume
+            ? Preview(issue, "Элементы уже не пересекаются.", canExecute: false)
+            : Preview(issue, "Стена с конструкцией · геометрия объединится или стена будет подрезана");
+    }
+
+    /// <summary>Fixes the clash the user picked. The auto-fix groups do not apply, as with a single opening.</summary>
+    public static ClashOpeningExecutionResult ExecuteSingle(UIDocument uiDocument, OpeningPlanRequest request, ClashIssue issue)
+    {
+        (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
+        ClashAutoFixExecutionResult result = Execute(
+            uiDocument.Document, first, second, groups: null, request.Settings.Sanitize(), request.Clash);
+        bool succeeded = result.Outcome is not (ClashAutoFixOutcome.Skipped or ClashAutoFixOutcome.Failed);
+        _logger.Log(succeeded ? LogLevel.Information : LogLevel.Warning,
+            "Clash {Clash}: single wall fix outcome={Outcome}, message={Message}", request.Clash, result.Outcome, result.Message);
+        if (result.ElementId is { } id)
+        {
+            uiDocument.Selection.SetElementIds([id]);
+        }
+        uiDocument.RefreshActiveView();
+
+        ClashMessageSeverity severity = succeeded ? ClashMessageSeverity.Info
+            : result.Outcome == ClashAutoFixOutcome.Failed ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning;
+        // After a failed rollback the wall must be checked by hand before another try.
+        return new ClashOpeningExecutionResult(succeeded, result.Message,
+            Preview(issue, result.Message, canExecute: !succeeded && !result.Abort, severity), ElementId: result.ElementId);
+    }
+
     public static ClashAutoFixExecutionResult Execute(
         Document document, ClashOpeningElement first, ClashOpeningElement second, ClashWallGroupSettings? groups,
         ClashOpeningSettings settings, string clash)
@@ -27,6 +64,13 @@ internal static class ClashWallJoinTask
         };
     }
 
+    private static bool IsLocalBasicWall(ClashOpeningElement item) =>
+        item is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } };
+
+    private static ClashOpeningPreview Preview(
+        ClashIssue issue, string summary, bool canExecute = true, ClashMessageSeverity severity = ClashMessageSeverity.Info) =>
+        new(issue, IsWall: true, summary, "Исправить стену", canExecute, [], [], severity, IsWallFix: true);
+
     private static ClashAutoFixExecutionResult JoinOrTrim(
         Document document, ClashOpeningElement first, ClashOpeningElement second, ClashWallGroupSettings? groups,
         ClashOpeningSettings settings, string clash)
@@ -38,10 +82,9 @@ internal static class ClashWallJoinTask
 
         // The wall that may change comes first.
         (ClashOpeningElement own, ClashOpeningElement other) =
-            first is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } } ? (first, second) : (second, first);
+            IsLocalBasicWall(first) ? (first, second) : (second, first);
         var wall = (Wall)own.Element;
-        bool otherIsLocalWall = other is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } };
-        if (!otherIsLocalWall && other is not { Link: null, Element: Floor })
+        if (!IsLocalBasicWall(other) && other is not { Link: null, Element: Floor })
         {
             return ClashWallTrimTask.Execute(document, wall, other, groups, settings, clash);
         }
@@ -146,6 +189,13 @@ internal static class ClashWallJoinTask
     {
         using ExtractedElementGeometry a = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(first);
         using ExtractedElementGeometry b = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(second);
+        return CommonVolume(a, b) is { } common
+            ? (common, a.Solids.Sum(solid => Math.Abs(solid.Volume)), b.Solids.Sum(solid => Math.Abs(solid.Volume)))
+            : null;
+    }
+
+    private static double? CommonVolume(ExtractedElementGeometry a, ExtractedElementGeometry b)
+    {
         if (Overlap(a, b) is not { } pieces)
         {
             return null;
@@ -157,7 +207,7 @@ internal static class ClashWallJoinTask
             common += Math.Abs(piece.Volume);
             piece.Dispose();
         }
-        return (common, a.Solids.Sum(solid => Math.Abs(solid.Volume)), b.Solids.Sum(solid => Math.Abs(solid.Volume)));
+        return common;
     }
 
     /// <summary>

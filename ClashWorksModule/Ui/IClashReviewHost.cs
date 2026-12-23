@@ -76,7 +76,7 @@ internal sealed record ClashOpeningPanelState(
     string[] AvailableSymbols,
     ClashMessageSeverity Severity = ClashMessageSeverity.Info,
     bool ResolveOnly = false,
-    bool IsHostPair = false);
+    bool IsWallFix = false);
 
 /// <summary>
 /// What <see cref="ClashReviewViewModel"/> needs from Revit and from the UI thread. The events come from Revit's thread;

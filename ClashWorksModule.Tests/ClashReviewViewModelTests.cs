@@ -351,7 +351,7 @@ public sealed class ClashReviewViewModelTests
 
         var first = new ClashIssue("A", "", ClashStatus.New, "", new ClashElement(1, "Model"), new ClashElement(2, "Model"), null);
         ClashIssue second = first with { Name = "B" };
-        var state = new ClashOpeningPanelState(first, true, "Стена", "Исправить стену", true, [], IsHostPair: true);
+        var state = new ClashOpeningPanelState(first, true, "Стена", "Исправить стену", true, [], IsWallFix: true);
         vm.SetSelection([first], first);
         vm.ApplyUpdate(new ClashPaneUpdate(null, state, true));
         Assert.Equal("Исправить стену", vm.OpeningButtonText);
@@ -360,7 +360,7 @@ public sealed class ClashReviewViewModelTests
         Assert.Same(first, Assert.Single(Assert.IsType<ClashPaneExecute>(host.RaisedRequests.Last().Request).Issues));
 
         vm.SetSelection([first, second], second);
-        vm.ApplyUpdate(new ClashPaneUpdate(null, state with { Issue = second }, true));
+        vm.ApplyUpdate(new ClashPaneUpdate(null, state with { Issue = second, IsWallFix = false }, true));
         Assert.False(vm.OpeningCommand.CanExecute(null));
         Assert.Contains("по одной", vm.OpeningSummaryText);
     }
@@ -926,7 +926,7 @@ public sealed class ClashReviewViewModelTests
         vm.SetSelection([issue], issue);
 
         Assert.False(vm.OpeningCommand.CanExecute(null));
-        Assert.Contains("заблокирована", vm.OpeningSummaryText);
+        Assert.Contains("заблокированы", vm.OpeningSummaryText);
         Assert.DoesNotContain(host.RaisedRequests, raised => raised.Request is ClashPanePreview);
 
         if (status != "Active")

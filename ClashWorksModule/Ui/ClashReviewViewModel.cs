@@ -31,7 +31,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private const string ZoneZoomToolTip = "Доступно после приближения зоны коллизии: откройте строку ещё раз";
     private const string MarkActiveText = "Сделать активной";
     private const string UnmarkActiveText = "Снять активность";
-    private const string BlockedText = "Статус «Активн.», «Проанализировано» или «Подтверждено» — вставка отверстия и задания заблокирована.";
+    private const string BlockedText = "Статус «Активн.», «Проанализировано» или «Подтверждено» — отверстие, задание и исправление стены заблокированы.";
     private const string IdleStatus = "Откройте модель и загрузите HTML-отчёт.";
 
     private readonly IClashReviewHost _host;
@@ -1230,7 +1230,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 ? $"Общее задание ({selected.Length})"
                 : $"Общее задание / отверстие ({selected.Length})";
             _openingEnabled = false;
-            if (_selectionPreviews.FirstOrDefault(state => state.IsHostPair) is { } pair)
+            if (_selectionPreviews.FirstOrDefault(state => state.IsWallFix) is { } pair)
             {
                 OpeningSummaryText = $"{pair.Issue.Name} · Стену с конструкцией исправляйте по одной коллизии.";
                 OpeningSummarySeverity = ClashMessageSeverity.Warning;

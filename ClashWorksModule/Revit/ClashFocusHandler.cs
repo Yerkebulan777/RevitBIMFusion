@@ -275,7 +275,7 @@ internal sealed class ClashFocusHandler(
         {
             _logger.LogError(ex, "ClashWorks failed to execute {RequestType}", request.GetType().Name);
             string message = request is ClashOpeningExecuteRequest
-                ? "Ошибка создания задания/отверстия. См. журнал."
+                ? "Ошибка исправления коллизии. См. журнал."
                 : request is ClashAutoFixStepRequest
                     ? "Ошибка автоисправления. См. журнал."
                     : request is ClashResolveRequest
