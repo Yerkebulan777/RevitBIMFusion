@@ -1462,9 +1462,7 @@ internal sealed class ClashFocusHandler(
         }
 
         bool typeUnused = symbols is not null && IsTypeUnused(symbols);
-        // An alike element wins: another one clashing at the same point must not tie it out.
-        var alikeMatches = new NearestClashInstance<LinkedClashElement>(InstanceToleranceFeet);
-        var anyMatches = new NearestClashInstance<LinkedClashElement>(InstanceToleranceFeet);
+        var near = new List<(LinkedClashElement Candidate, bool Alike, double Feet)>();
         using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(locals[0]);
         foreach (LoadedLink link in links)
         {
@@ -1476,18 +1474,22 @@ internal sealed class ClashFocusHandler(
                 // Insulation can clash, but no opening is made for it.
                 bool alike = (name.Length > 0 && string.Equals(element.Name, name, StringComparison.OrdinalIgnoreCase))
                     || sizes.Any(size => ClashSectionBoxMath.SameSize(size, box, SizeToleranceFeet));
-                if ((alike || typeUnused) && element is not InsulationLiningBase && ClashesAtPoint(local, element, link.Transform, point))
+                if ((alike || typeUnused) && element is not InsulationLiningBase)
                 {
-                    var candidate = new LinkedClashElement(link.Instance, element, link.Transform);
-                    anyMatches.Consider(candidate, linkPoint, box);
-                    if (alike)
-                    {
-                        alikeMatches.Consider(candidate, linkPoint, box);
-                    }
+                    near.Add((new LinkedClashElement(link.Instance, element, link.Transform), alike, Math.Sqrt(linkPoint.SquaredDistanceTo(box))));
                 }
             }
         }
-        return alikeMatches.Match ?? anyMatches.Match;
+
+        // Both searches below ask about alike elements: the solids of each are compared once.
+        var met = new Dictionary<LinkedClashElement, bool>();
+        bool Clashes(LinkedClashElement candidate) => met.TryGetValue(candidate, out bool known)
+            ? known
+            : met[candidate] = ClashesAtPoint(local, candidate.Element, candidate.Transform, point);
+
+        // An alike element wins: another one clashing at the same point must not tie it out.
+        return NearestClashInstance<LinkedClashElement>.NearestPassing(near.Where(item => item.Alike).Select(item => (item.Candidate, item.Feet)), Clashes)
+            ?? NearestClashInstance<LinkedClashElement>.NearestPassing(near.Select(item => (item.Candidate, item.Feet)), Clashes);
     }
 
     // A box around a sloped run holds points metres away from it, so the solids have to meet at the clash point.

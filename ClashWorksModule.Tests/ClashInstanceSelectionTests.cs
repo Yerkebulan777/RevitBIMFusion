@@ -41,6 +41,25 @@ public sealed class ClashInstanceSelectionTests
         Assert.Null(search.Match);
     }
 
+    [Theory]
+    [InlineData("far near", "near")]
+    [InlineData("far", "far")]
+    [InlineData("", null)]
+    [InlineData("near twin", null)] // as near as each other
+    [InlineData("twin far", "twin")] // the other twin does not pass
+    public void TakesTheNearestThatPasses(string passing, string? expected)
+    {
+        (string, double)[] candidates = [("far", 3), ("near", 1), ("twin", 1)];
+        List<string> asked = [];
+        Assert.Equal(expected, NearestClashInstance<string>.NearestPassing(candidates, name =>
+        {
+            asked.Add(name);
+            return passing.Split(' ').Contains(name);
+        }));
+        // The far one is tested only when nothing nearer passes.
+        Assert.Equal(!passing.Contains("near") && !passing.Contains("twin"), asked.Contains("far"));
+    }
+
     [Fact]
     public void ComparesEachPlacementInItsOwnAxesAndAcceptsTheBoundary()
     {

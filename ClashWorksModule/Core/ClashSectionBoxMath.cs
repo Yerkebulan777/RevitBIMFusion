@@ -137,6 +137,30 @@ internal sealed class NearestClashInstance<T>(double tolerance) where T : class
 
     public T? Match => _second - _nearest >= TieToleranceFeet ? _candidate : null;
 
+    // For a test too costly to run on everything: the nearest candidate that passes it, none when another passes as near.
+    public static T? NearestPassing(IEnumerable<(T Candidate, double Distance)> candidates, Func<T, bool> passes)
+    {
+        T? nearest = null;
+        double nearestDistance = 0;
+        foreach ((T candidate, double distance) in candidates.OrderBy(item => item.Distance))
+        {
+            if (nearest is not null && distance - nearestDistance >= TieToleranceFeet)
+            {
+                break;
+            }
+            if (!passes(candidate))
+            {
+                continue;
+            }
+            if (nearest is not null)
+            {
+                return null;
+            }
+            (nearest, nearestDistance) = (candidate, distance);
+        }
+        return nearest;
+    }
+
     /// <returns>Distance from the point to the bounds, also for candidates beyond the tolerance.</returns>
     public double Consider(T candidate, Box3D point, Box3D bounds)
     {
