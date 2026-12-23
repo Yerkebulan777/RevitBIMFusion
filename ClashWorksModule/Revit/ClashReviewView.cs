@@ -18,7 +18,7 @@ internal static class ClashReviewView
         (View3D preview, string? origin) = ViewHelper.GetOrCreateNavisworksView(document);
         if (preview.IsPerspective)
         {
-            throw new InvalidOperationException($"Вид {preview.Name} должен быть ортогональным.");
+            throw new InvalidOperationException($"Переключите вид «{preview.Name}» из перспективы в ортогональный.");
         }
 
         // The marker stores the highlighted elements, so the next zoom can undo their overrides; a view without it starts empty.

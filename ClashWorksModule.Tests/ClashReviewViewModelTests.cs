@@ -216,7 +216,7 @@ public sealed class ClashReviewViewModelTests
     {
         var (vm, _) = Create();
 
-        vm.ApplyUpdate(new ClashPaneUpdate("Не удалось показать коллизию. См. журнал.", null, false) { Severity = ClashMessageSeverity.Error });
+        vm.ApplyUpdate(new ClashPaneUpdate("Не удалось показать коллизию. Подробности в журнале.", null, false) { Severity = ClashMessageSeverity.Error });
         Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
 
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, true));
@@ -990,7 +990,7 @@ public sealed class ClashReviewViewModelTests
         vm.SetSelection([issue], issue);
 
         Assert.False(vm.OpeningCommand.CanExecute(null));
-        Assert.Contains("заблокированы", vm.OpeningSummaryText);
+        Assert.Contains("заблокировано", vm.OpeningSummaryText);
         Assert.DoesNotContain(host.RaisedRequests, raised => raised.Request is ClashPanePreview);
 
         if (status != "Active")
@@ -1769,7 +1769,7 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal(ClashWallGroup.Skip, Assert.Single(vm.ProjectIssues).WallGroup);
         vm.AutoFixCommand.Execute(null);
         Assert.Null(host.LastConfirmedAutoFixPlan);
-        Assert.Contains("Нет нерешённых", vm.StatusText);
+        Assert.Contains("Автоисправлению нечего делать", vm.StatusText);
 
         vm.RequestWallScan();
         host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "А-1")]) with { SourceTests = firstTests });

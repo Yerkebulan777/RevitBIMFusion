@@ -465,11 +465,11 @@ public sealed class ClashWallGroupsTests
         Assert.Equal("Перекрытие", floorRow.HostKindLabel);
         Assert.Equal(ClashWallGroup.Cut, wallRow.Group);
         Assert.Equal(ClashWallGroup.Skip, floorRow.Group);
-        Assert.Contains("нет отчёта", vm.SummaryText);
+        Assert.Contains("Отчёта для модели нет", vm.SummaryText);
         Assert.Equal("–", floorRow.ClashCountText);
 
         floorRow.SetCutCommand.Execute(null);
-        Assert.Contains("нет отчёта", vm.SummaryText);
+        Assert.Contains("Отчёта для модели нет", vm.SummaryText);
 
         vm.SaveCommand.Execute(null);
         Assert.NotNull(saved);

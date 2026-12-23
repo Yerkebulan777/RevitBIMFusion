@@ -19,7 +19,7 @@ internal static class ClashWallProfileTask
 #if REVIT2019
     public static ClashAutoFixExecutionResult Execute(
         Document document, Wall wall, IReadOnlyList<PlanarFace> overlapFaces, Func<bool> isTrimmed, string clash) =>
-        new(ClashAutoFixOutcome.Skipped, "Параметрами стену не подогнать, а профиль в Revit 2019 не редактируется.");
+        new(ClashAutoFixOutcome.Skipped, "В Revit 2019 эту стену можно исправить только вручную.");
 #else
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallProfileTask));
 
@@ -30,14 +30,14 @@ internal static class ClashWallProfileTask
     {
         if (wall.SketchId == ElementId.InvalidElementId && !wall.CanHaveProfileSketch())
         {
-            return Skipped("Профиль этой стены не редактируется: исправьте вручную.");
+            return Skipped("Профиль стены не редактируется: исправьте вручную.");
         }
 
         // Not TransactionHelper.TryTransactionGroup: it drops the rollback status.
         using var group = new TransactionGroup(document, "Подрезка профиля стены");
         if (group.Start() != TransactionStatus.Started)
         {
-            return Skipped("Не удалось начать транзакцию.");
+            return Skipped("Revit не даёт изменить модель. Повторите попытку.");
         }
 
         string reason;
@@ -49,7 +49,7 @@ internal static class ClashWallProfileTask
             }
             else if (!isTrimmed())
             {
-                reason = "После изменения пересечение осталось или стена потеряла лишний объём, изменение отменено.";
+                reason = "Подрезка не помогла или срезала лишнее и отменена.";
             }
             else if (group.Assimilate() == TransactionStatus.Committed)
             {
@@ -73,7 +73,7 @@ internal static class ClashWallProfileTask
         {
             _failedRollbacks.Add(wall.UniqueId);
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Failed,
-                $"{reason} Изменение не удалось отменить: проверьте стену и отмените действие вручную.", Abort: true);
+                $"{reason} Отменить изменение не удалось: проверьте стену и отмените вручную.", Abort: true);
         }
         return Skipped(reason);
 
@@ -98,7 +98,7 @@ internal static class ClashWallProfileTask
         var sketch = (Sketch)document.GetElement(wall.SketchId);
         if (NewContour(sketch, overlapFaces) is not { } curves)
         {
-            return "Подрезка сделала бы отверстие или разделила стену: исправьте вручную.";
+            return "Подрезка разделит стену или сделает в ней дыру: исправьте вручную.";
         }
 
         using var scope = new SketchEditScope(document, "Подрезка профиля стены");

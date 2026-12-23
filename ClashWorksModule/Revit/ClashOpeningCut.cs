@@ -25,7 +25,7 @@ internal static class ClashOpeningCut
         ClashOpeningHostedFamily.LogState(created, host, result, before, after);
         if (host.AssemblyInstanceId != assemblyId)
         {
-            throw new ClashOpeningException("Изменилась принадлежность конструкции к сборке. Операция отменена.");
+            throw new ClashOpeningException("Конструкция изменила сборку. Операция отменена.");
         }
         if (result == CutResult.RetryNative)
         {
@@ -34,12 +34,12 @@ internal static class ClashOpeningCut
         if (result == CutResult.Reject)
         {
             throw new ClashOpeningException(updatingFamily
-                ? "Семейство больше не вырезает проём в конструкции. Изменение отменено."
-                : "Не подтверждено уменьшение объёма конструкции. Системный проём отменён.");
+                ? "Семейство перестало вырезать отверстие. Изменение отменено."
+                : "Отверстие не вырезалось в конструкции и отменено.");
         }
         if (document.IsWorkshared && created.WorksetId.IntegerValue != host.WorksetId.IntegerValue)
         {
-            throw new ClashOpeningException("Не удалось разместить отверстие в рабочем наборе конструкции.");
+            throw new ClashOpeningException("Не удалось перенести отверстие в рабочий набор конструкции.");
         }
         return true;
     }

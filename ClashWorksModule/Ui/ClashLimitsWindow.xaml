@@ -65,14 +65,14 @@
             <HeaderedContentControl Header="Диагональ коллизии">
                 <TextBox ToolTip="Наибольшая диагональ коллизии" Text="{Binding MaxClashDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
             </HeaderedContentControl>
-            <HeaderedContentControl Header="Диагональ проёма">
-                <TextBox ToolTip="Наибольшая диагональ проёма или задания" Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
+            <HeaderedContentControl Header="Диагональ отверстия">
+                <TextBox ToolTip="Наибольшая диагональ отверстия или задания" Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
             </HeaderedContentControl>
-            <HeaderedContentControl Header="Избыток проёма">
-                <TextBox ToolTip="Проём больше нужного сильнее этого не уменьшается" Text="{Binding MaxCorrectionText, UpdateSourceTrigger=PropertyChanged}" />
+            <HeaderedContentControl Header="Избыток отверстия">
+                <TextBox ToolTip="Если избыток больше, отверстие не уменьшается" Text="{Binding MaxCorrectionText, UpdateSourceTrigger=PropertyChanged}" />
             </HeaderedContentControl>
             <HeaderedContentControl Header="Мин. толщина">
-                <TextBox ToolTip="Тоньше этого проём не нужен" Text="{Binding MinHostThicknessText, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBox ToolTip="Тоньше этого отверстие не нужно" Text="{Binding MinHostThicknessText, UpdateSourceTrigger=PropertyChanged}" />
             </HeaderedContentControl>
             <HeaderedContentControl Header="Порог объединения">
                 <TextBox ToolTip="Порог объединения соседних отверстий" Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}" />
@@ -85,6 +85,6 @@
                    Text="{Binding SettingsErrorText}"
                    Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
         <TextBlock Style="{StaticResource Caption}" Margin="0,10,0,0" TextWrapping="Wrap"
-                   Text="Значение применяется после паузы в наборе, по Enter или при выходе из поля: расчёт выбранной коллизии обновится сразу. Уже запущенное автоисправление идёт с прежними значениями." />
+                   Text="Значения применяются после паузы, по Enter или при выходе из поля. Запущенное автоисправление использует прежние." />
     </StackPanel>
 </Window>

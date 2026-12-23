@@ -233,12 +233,12 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
         }
         if (_clashCounts is null)
         {
-            SummaryText = "Для этой модели нет отчёта. Показаны сохранённые правила.";
+            SummaryText = "Отчёта для модели нет. Показаны сохранённые правила.";
             return;
         }
         if (_snapshot is null)
         {
-            SummaryText = "Скан модели ещё не выполнен — нажмите «Обновить из модели».";
+            SummaryText = "Нажмите «Обновить из модели».";
             return;
         }
 

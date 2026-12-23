@@ -25,13 +25,13 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private const string AutoSymbolLabel = "Авто";
     private const string DefaultOpeningToolTip = "Для пересечения со стеной или плитой";
     // The tooltip while the opening button only marks the report entry: a press resolves the clash.
-    private const string ResolvedInPlaceToolTip = "Уже на месте — нажатие запишет статус «Исправлено»";
-    private const string ImportFailedStatus = "Не удалось загрузить отчёт. См. журнал.";
-    private const string SettingsRangeMessage = "Значения в мм: 0..10000; шаг размера: 1..10000; дубликат: 50..100 %.";
-    private const string ZoneZoomToolTip = "Доступно после приближения зоны коллизии: откройте строку ещё раз";
+    private const string ResolvedInPlaceToolTip = "Уже сделано: нажмите, чтобы отметить «Исправлено»";
+    private const string ImportFailedStatus = "Не удалось загрузить отчёт. Подробности в журнале.";
+    private const string SettingsRangeMessage = "Допустимо: от 0 до 10000 мм, шаг размера от 1 мм, дубликат 50–100 %.";
+    private const string ZoneZoomToolTip = "Откройте строку ещё раз, чтобы приблизить коллизию";
     private const string MarkActiveText = "Сделать активной";
     private const string UnmarkActiveText = "Снять активность";
-    private const string BlockedText = "Статус «Активн.», «Проанализировано» или «Подтверждено» — отверстие, задание и исправление стены заблокированы.";
+    private const string BlockedText = "Статус «Активн.», «Проанализировано» или «Подтверждено»: исправление заблокировано.";
     private const string IdleStatus = "Откройте модель и загрузите HTML-отчёт.";
 
     private readonly IClashReviewHost _host;
@@ -515,7 +515,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             }
             else if (result is null && _pendingSelectionPreview is { } failed)
             {
-                result = new ClashOpeningPanelState(failed.Issue, false, update.StatusMessage ?? "Не удалось проверить возможность размещения.",
+                result = new ClashOpeningPanelState(failed.Issue, false, update.StatusMessage ?? "Не удалось проверить, можно ли исправить коллизию.",
                     ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode),
                     false, [], ClashMessageSeverity.Warning);
             }
@@ -646,7 +646,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (results.All(result => result.Tests is { Count: 0 }))
         {
-            SetStatus("Коллизии не найдены. Нужен табличный HTML-отчёт с ID элементов.", ClashMessageSeverity.Warning);
+            SetStatus("Коллизии не найдены. Нужен HTML-отчёт с таблицей и ID элементов.", ClashMessageSeverity.Warning);
             return false;
         }
         // The UI stays free while the reports are being read, so the model may have been closed since.
@@ -712,7 +712,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             ? fileSummary
             : $"Отчётов: {reports.Count} · проверок: {reports.Sum(report => report.Tests.Count)}"
                 + $" · коллизий: {reports.Sum(report => report.ProjectIssues.Length)} из {reports.Sum(report => report.ReportIssues.Length)}";
-        summary += "\nДвойной клик или Enter — показать в 3D (повторно — элемент/зона).";
+        summary += "\nДвойной клик или Enter покажет коллизию в 3D.";
         if (unreadable.Count > 0)
         {
             summary += $"\nНе прочитаны: {string.Join(", ", unreadable)}.";
@@ -784,7 +784,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         if (!accepted)
         {
             summary += grouping
-                ? "\nRevit занят. Выберите файл снова для группировки."
+                ? "\nRevit занят. Выберите файл ещё раз."
                 : "\nRevit занят. Марки не обновлены. Повторите попытку.";
             severity = ClashMessageSeverity.Warning;
         }
@@ -930,7 +930,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (_autoFix is not null || _savingBatchResolutions)
         {
-            SetStatus("Обновите марки после завершения автоисправления.", ClashMessageSeverity.Warning);
+            SetStatus("Идёт автоисправление. Обновите марки после него.", ClashMessageSeverity.Warning);
             NotifyWallScan(false);
             return;
         }
@@ -966,7 +966,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (_autoFix is not null || _savingBatchResolutions)
         {
-            SetStatus("Дождитесь завершения автоисправления и сохраните правила ещё раз.", ClashMessageSeverity.Warning);
+            SetStatus("Идёт автоисправление. Сохраните правила после него.", ClashMessageSeverity.Warning);
             return false;
         }
 
@@ -977,7 +977,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "Could not save ClashWallGroups settings");
-            SetStatus("Не удалось сохранить правила. Проверьте доступ к ClashWallGroups.xml и повторите попытку.", ClashMessageSeverity.Error);
+            SetStatus("Не удалось сохранить правила. Проверьте доступ к ClashWallGroups.xml.", ClashMessageSeverity.Error);
             return false;
         }
 
@@ -1742,7 +1742,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             {
                 if (!_closed && _autoFix is null && !_savingBatchResolutions && _host.HasPendingClear)
                 {
-                    RaiseView(new ClashPaneClearHighlight(), "Статус «Исправлено» записан. Подсветка снимется при следующем действии.");
+                    RaiseView(new ClashPaneClearHighlight(), "Статус «Исправлено» записан.");
                 }
             });
 
@@ -1793,7 +1793,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (!_host.IsReportDocumentEditable)
         {
-            SetStatus("Откройте модель этого отчёта для редактирования.", ClashMessageSeverity.Warning);
+            SetStatus("Откройте модель отчёта с правом редактирования.", ClashMessageSeverity.Warning);
             return;
         }
         if (ReportBusy(allowSupersedePreview: true) || !TryCommitSettings())
@@ -1808,7 +1808,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (_host.IsGroupingPending || _host.IsWallScanPending)
         {
-            SetStatus("Дождитесь завершения группировки и обновления марок.", ClashMessageSeverity.Warning);
+            SetStatus("Дождитесь обновления марок.", ClashMessageSeverity.Warning);
             return;
         }
         if (!HasListPlacement)
@@ -1819,7 +1819,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         if (!report.HasCurrentWallScan)
         {
-            SetStatus("Обновите марки конструкций перед автоисправлением.", ClashMessageSeverity.Warning);
+            SetStatus("Сначала обновите марки конструкций.", ClashMessageSeverity.Warning);
             return;
         }
 
@@ -1843,7 +1843,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (!_host.IsReportDocumentEditable)
         {
-            SetStatus("Откройте модель этого отчёта для редактирования.", ClashMessageSeverity.Warning);
+            SetStatus("Откройте модель отчёта с правом редактирования.", ClashMessageSeverity.Warning);
             return;
         }
         if (ReportBusy(allowSupersedePreview: true))
@@ -1857,14 +1857,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (_openingSettings != openingSettings)
         {
-            SetStatus("Настройки исправления изменились. Запустите автоисправление заново.", ClashMessageSeverity.Warning);
+            SetStatus("Настройки изменились. Запустите автоисправление заново.", ClashMessageSeverity.Warning);
             return;
         }
 
         if (_host.IsGroupingPending || _host.IsWallScanPending || !HasListPlacement || !report.HasCurrentWallScan ||
             !ReferenceEquals(rules, _wallGroupSettings) || !ReferenceEquals(scan, LastWallScan))
         {
-            SetStatus("Группы конструкций обновляются или изменились. Запустите автоисправление заново.", ClashMessageSeverity.Warning);
+            SetStatus("Группы изменились. Запустите автоисправление заново.", ClashMessageSeverity.Warning);
             return;
         }
 
@@ -2202,7 +2202,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (files is null)
         {
-            SetStatus("Ошибка поиска связей. См. журнал.", ClashMessageSeverity.Error);
+            SetStatus("Не удалось найти связи. Подробности в журнале.", ClashMessageSeverity.Error);
             return;
         }
         if (!ReportBusy())

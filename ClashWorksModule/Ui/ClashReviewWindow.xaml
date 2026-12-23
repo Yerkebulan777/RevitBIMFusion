@@ -262,18 +262,18 @@
                     </TextBlock.Style>
                 </TextBlock>
                 <TextBlock DockPanel.Dock="Top" Margin="0,4,0,10" TextWrapping="Wrap"
-                           Text="Стены и перекрытия группы «Авто» во всём текущем отчёте. Фильтры и выделение строк не ограничивают обработку." />
+                           Text="Обрабатывает всю группу «Авто» в отчёте, без учёта фильтров и выделения." />
                 <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="Firebrick" TextWrapping="Wrap"
                            Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}"
                            Text="Откройте «Пороги…» и проверьте значения." />
                 <Button DockPanel.Dock="Right" Height="32" Padding="12,0" FontWeight="SemiBold"
                         Command="{Binding AutoFixCommand}" Content="Запустить…"
                         ToolTipService.ShowOnDisabled="True"
-                        ToolTip="Откройте отчёт и его модель для редактирования. Перед запуском вы увидите количество коллизий и сможете отменить операцию." />
+                        ToolTip="Нужны отчёт и его модель. Перед запуском появится подтверждение." />
                 <CheckBox VerticalAlignment="Center" Margin="0,0,8,0"
                           IsChecked="{Binding AutoFixMarkResolved, Mode=TwoWay}"
                           Content="Помечать решёнными в отчёте"
-                          ToolTip="Проверять отсутствие пересечения (для отверстий) и записывать «Исправлено» в HTML-отчёт" />
+                          ToolTip="Записывать «Исправлено» в отчёт. Пересечение проверяется для отверстий, объединения и подрезки" />
             </DockPanel>
         </Border>
 
@@ -284,7 +284,7 @@
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <Button DockPanel.Dock="Right" Height="28" Padding="8,0" Margin="8,0,0,0"
                             Click="OpenLimitsWindow" Content="Пороги…"
-                            ToolTip="Зазоры, округление и ограничения в отдельном окне. Его можно не закрывать во время проверки." />
+                            ToolTip="Зазоры, округление и ограничения. Окно можно не закрывать." />
                     <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="Настройки исправления" />
                 </DockPanel>
                 <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="0,10,0,0" MinHeight="40">
@@ -294,10 +294,10 @@
                     <Button Tag="&#xE769;" Margin="4,0,0,0" Padding="4,0"
                             Command="{Binding ActiveCommand}" Content="{Binding ActiveButtonText}"
                             ToolTipService.ShowOnDisabled="True"
-                            ToolTip="Коллизия со статусом «Активн.» не получает отверстие, задание и исправление стены. Статус записывается в отчёт; «Проанализировано» и «Подтверждено» не меняются. Доступно после приближения зоны коллизии (повторного открытия строки)" />
+                            ToolTip="«Активн.» запрещает исправлять коллизию и записывается в отчёт. Сначала откройте строку ещё раз" />
                     <Button Tag="&#xE73E;" Margin="4,0,0,0" Padding="4,0"
                             Command="{Binding ResolveCommand}" Content="Пометить решённым"
-                            ToolTipService.ShowOnDisabled="True" ToolTip="Доступно после приближения зоны коллизии: откройте строку ещё раз" />
+                            ToolTipService.ShowOnDisabled="True" ToolTip="Откройте строку ещё раз, чтобы приблизить коллизию" />
                 </UniformGrid>
                 <TextBlock DockPanel.Dock="Bottom" Margin="0,4,0,0" Foreground="Firebrick" FontSize="11" TextWrapping="Wrap"
                            Text="{Binding SettingsErrorText}"
@@ -315,7 +315,7 @@
                                Text="Локальная конструкция" />
                     <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}"
                               IsEnabled="{Binding LocalHostModeEnabled}" ToolTipService.ShowOnDisabled="True"
-                              ToolTip="Для трубы, воздуховода или лотка — отверстие или задание. Для стены со стеной или перекрытием — подрезка: сначала объединение геометрии, затем подрезка стены">
+                              ToolTip="Коммуникации: отверстие или задание. Стены: объединение или подрезка.">
                         <ComboBoxItem Content="Отверстие" />
                         <ComboBoxItem Content="Задание" />
                         <!-- Shown by the view model for a wall pair; never offered in the open list. -->
@@ -405,7 +405,7 @@
                 </ToggleButton>
                 <ToggleButton x:Name="AutoFixPanelToggle" Checked="OnAutoFixOpened" Margin="4,0,0,0"
                               Tag="&#xE768;" Content="Авто" Padding="6,0" FontSize="13"
-                              ToolTip="Показать или скрыть панель автоисправления. Запуск требует подтверждения." />
+                              ToolTip="Панель автоисправления" />
             </UniformGrid>
             <ScrollViewer Grid.Row="3" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
                 <StackPanel>

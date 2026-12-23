@@ -20,9 +20,9 @@ internal sealed record ClashWallFixRequest(Document Document, ClashOpeningElemen
 /// </summary>
 internal static class ClashWallJoinTask
 {
-    private const string DuplicateText = "Дубликат стены: удалите лишнюю вручную.";
+    private const string DuplicateText = "Стены дублируют друг друга: удалите лишнюю вручную.";
     private const string StackedText = "Часть составной стены: объедините вручную.";
-    private const string UncheckedText = "Изменение стены не удалось отменить: проверьте стену и перезапустите Revit.";
+    private const string UncheckedText = "Не удалось отменить изменение стены. Проверьте её и перезапустите Revit.";
 
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallJoinTask));
 
@@ -39,7 +39,7 @@ internal static class ClashWallJoinTask
         }
 
         ClashOpeningSettings settings = request.Settings.Sanitize();
-        string possible = $"Стена с конструкцией · геометрия объединится или стена будет подрезана не глубже {settings.MaxTrimMm} мм";
+        string possible = $"Стена с конструкцией · объединение или подрезка до {settings.MaxTrimMm} мм";
         var extracted = new List<ExtractedElementGeometry>(2);
         try
         {
@@ -192,7 +192,7 @@ internal static class ClashWallJoinTask
         {
             if (Measure(wall, other.Element) is not { } volumes)
             {
-                return Skipped("Не удалось проверить объёмную геометрию.");
+                return Skipped("Не удалось проверить пересечение элементов.");
             }
             if (volumes.Common <= ClashOpeningGeometry.MinimumIntersectionVolume)
             {
@@ -218,7 +218,7 @@ internal static class ClashWallJoinTask
 
             if (groups is not null && !ClashWallJoinRules.CanJoin(Classify(groups, cutting), Classify(groups, cut)))
             {
-                return Skipped("Группы не позволяют объединить пару: уступающая стена должна быть в «Авто».");
+                return Skipped("Группы не позволяют: подрезаемая стена должна быть в «Авто», другая — не в «Пропустить».");
             }
 
             string refusal;

@@ -52,17 +52,17 @@ internal sealed record ClashAutoFixPlan(
 
         text.AppendLine();
         text.AppendLine(MarkResolved
-            ? "После обработки успешно исправленные коллизии получат статус «Исправлено» в HTML (с проверкой пересечения: отверстия, объединение и подрезку)."
-            : "Статусы в HTML-отчёте изменяться не будут.");
+            ? "Исправленные коллизии получат в отчёте статус «Исправлено». Пересечение проверяется для отверстий, объединения и подрезки."
+            : "Статусы в отчёте не изменятся.");
         text.AppendLine();
-        text.Append("Запустить автоматическое исправление?");
+        text.Append("Запустить автоисправление?");
         return text.ToString();
     }
 
     public string FormatEmptyMessage()
     {
         var text = new StringBuilder();
-        text.AppendLine("Нет нерешённых коллизий для автоисправления.");
+        text.AppendLine("Автоисправлению нечего делать.");
         AppendSkips(text);
         return text.ToString().TrimEnd();
     }
@@ -94,7 +94,8 @@ internal sealed record ClashAutoFixStepResult(
     bool ReadyToResolve = false,
     bool ResolutionCheckFailed = false,
     long? ElementId = null,
-    bool Aborted = false);
+    bool Aborted = false,
+    bool Substituted = false);
 
 internal sealed class ClashAutoFixSummary(int total)
 {
@@ -112,13 +113,15 @@ internal sealed class ClashAutoFixSummary(int total)
     public int MarkedResolved { get; set; }
     public bool Cancelled { get; set; }
     public bool HtmlSaveError { get; set; }
+    // Clashes fixed against an element the report did not name; the user has to look at each.
+    public List<string> Substituted { get; } = [];
 
     public bool HasModelChanges => Created + Updated + Merged + Joined + Trimmed > 0;
 
     public ClashMessageSeverity Severity =>
         Failed > 0 || HtmlSaveError
             ? ClashMessageSeverity.Error
-            : Cancelled || Skipped > 0 || ResolutionCheckFailed > 0
+            : Cancelled || Skipped > 0 || ResolutionCheckFailed > 0 || Substituted.Count > 0
                 ? ClashMessageSeverity.Warning
                 : ClashMessageSeverity.Info;
 
@@ -153,6 +156,11 @@ internal sealed class ClashAutoFixSummary(int total)
                 break;
         }
 
+        if (result.Substituted && result.Outcome is not (ClashAutoFixOutcome.Skipped or ClashAutoFixOutcome.Failed))
+        {
+            Substituted.Add(result.Issue.Name);
+        }
+
         if (result.ResolutionCheckFailed)
         {
             ResolutionCheckFailed++;
@@ -172,15 +180,19 @@ internal sealed class ClashAutoFixSummary(int total)
         AddPart(parts, "стена подрезана", Trimmed);
         AddPart(parts, "уже актуально", AlreadyCurrent);
         AddPart(parts, "статус «Исправлено»", MarkedResolved);
-        AddPart(parts, "не подтверждено пересечение", ResolutionCheckFailed);
+        AddPart(parts, "не прошли проверку", ResolutionCheckFailed);
         AddPart(parts, "пропущено", Skipped);
         AddPart(parts, "ошибок", Failed);
 
         string header = Cancelled ? "Автоисправление остановлено" : "Автоисправление завершено";
         string summary = $"{header}: {string.Join(", ", parts)}.";
+        if (Substituted.Count > 0)
+        {
+            summary += $" Проверьте замену элемента: {string.Join(", ", Substituted)}.";
+        }
         if (HtmlSaveError)
         {
-            summary += " Не удалось сохранить статусы в HTML-отчёт.";
+            summary += " Статусы в отчёт не сохранены.";
         }
         return summary;
     }

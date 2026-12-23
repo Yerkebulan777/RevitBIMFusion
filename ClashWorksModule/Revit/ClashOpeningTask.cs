@@ -148,7 +148,7 @@ internal static class ClashOpeningTask
     // A task in a wall or slab reaches 100 mm beyond each face of its host.
     private const double OverhangMm = 100;
 
-    private const string ModelChanged = "Модель изменилась — проверьте расчёт и нажмите снова.";
+    private const string ModelChanged = "Модель изменилась. Проверьте расчёт и нажмите ещё раз.";
 
     // The task family shipped in the plugin's Families folder: one family for walls and slabs, loaded on placement.
     internal const string TaskFamilyName = "Задание на отверстие";
@@ -291,7 +291,7 @@ internal static class ClashOpeningTask
     {
         if (request.Pairs.Count != 1)
         {
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Ожидалась одна коллизия.");
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Выберите одну коллизию.");
         }
 
         (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
@@ -303,7 +303,7 @@ internal static class ClashOpeningTask
 
         if (!IsOpeningPair(first.Element, second.Element))
         {
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Не инженерная коммуникация (требуется труба, воздуховод или лоток).");
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Нужна коллизия стены или плиты с трубой, воздуховодом или лотком.");
         }
 
         ClashOpeningElement host = first.Element is Wall or Floor ? first : second;
@@ -317,14 +317,14 @@ internal static class ClashOpeningTask
             };
         if (hostKind == ClashHostKind.None)
         {
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Конструкция не является базовой стеной или перекрытием текущей модели.");
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Нужна базовая стена или перекрытие этой модели.");
         }
         ClashOpeningElement service = ReferenceEquals(host, first) ? second : first;
         if (wallGroupSettings is not null && !ClashWallScanHandler.IsCut(wallGroupSettings, hostKind, host.Element, service, issue.ElementTypeName,
                 // With a row of the service itself, the reported type is the service's and must still match.
                 reportNamedLayer: service.FromLayer && issue.ServiceRow is null))
         {
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Марка конструкции или тип элемента в модели не относится к группе «Авто».");
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Конструкция или тип элемента не в группе «Авто».");
         }
 
         OpeningPlan plan;
@@ -390,7 +390,7 @@ internal static class ClashOpeningTask
         ClashOpeningMode mode = settings.ResolveMode(primary.Host.Link is null);
         if (mode == ClashOpeningMode.Opening && primary.Host.Element is Wall { WallType.Kind: not WallKind.Basic })
         {
-            throw new ClashOpeningException("Проём только для базовых стен. Переключите в ⚙ на «Задание».");
+            throw new ClashOpeningException("Отверстие вырезается только в базовой стене. Выберите режим «Задание».");
         }
 
         SymbolChoice? choice = mode == ClashOpeningMode.Task ? LoadSymbols(request.Document) : SymbolChoice.None;
@@ -412,9 +412,9 @@ internal static class ClashOpeningTask
             if (resolution.Action != ClashOpeningActionKind.AlreadyCurrent && decision.Linked is not { ReplacesOurs: true }
                 && ClashOpeningSizing.ExceedsDiagonal(resolution.Sized, settings.MaxOpeningDiagonalMm, UnitManager.MmToFoot(1)))
             {
-                string noun = mode == ClashOpeningMode.Opening ? "проёма" : "задания";
+                string noun = mode == ClashOpeningMode.Opening ? "отверстия" : "задания";
                 throw new ClashOpeningException(
-                    $"Диагональ {noun} превышает {settings.MaxOpeningDiagonalMm} мм. Выполните вручную.");
+                    $"Диагональ {noun} превышает {settings.MaxOpeningDiagonalMm} мм. Сделайте вручную.");
             }
 
             string levelText = FormattableString.Invariant($"{level.Name} ({UnitManager.FootToWholeMm(level.ProjectElevation):0} mm)");
@@ -465,10 +465,10 @@ internal static class ClashOpeningTask
             return null;
         }
         string? oversized = decision.Resolution.LeftOversized
-            ? $"Существующее больше нужного более чем на {maxCorrectionMm} мм с одной из сторон, размер не уменьшается."
+            ? $"Размер не уменьшается: избыток больше {maxCorrectionMm} мм."
             : null;
         string? unloaded = measured.UnloadedLinks.Length > 0 && (decision.Match is not null || decision.Absorbed.Length > 0)
-            ? $"Не загружены связи секции: {string.Join(", ", measured.UnloadedLinks)}. Размер существующего не уменьшается."
+            ? $"Не загружены связи секции: {string.Join(", ", measured.UnloadedLinks)}. Размер не уменьшается."
             : null;
         string?[] notes = [oversized, unloaded, ClashOpeningGeometry.CheckHostBoundsWarning(measured.HostBox, decision.Resolution.Sized)];
         string text = string.Join(" ", notes.Where(note => note is not null));
@@ -485,7 +485,7 @@ internal static class ClashOpeningTask
             ClashOpeningElement source = ReferenceEquals(host, first) ? second : first;
             if (host.Element is not (Wall or Floor) || !ClashOpeningGeometry.TryGetServiceKind(source.Element, out ClashOpeningServiceKind kind))
             {
-                throw new ClashOpeningException("Нужна коллизия стены/плиты с трубой, воздуховодом или лотком.");
+                throw new ClashOpeningException("Нужна коллизия стены или плиты с трубой, воздуховодом или лотком.");
             }
             if (resolved.Count > 0 && !string.Equals(resolved[0].Host.Key, host.Key, StringComparison.Ordinal))
             {
@@ -506,7 +506,7 @@ internal static class ClashOpeningTask
         (double Min, double Max) depth = ClashOpeningGeometry.MeasureHostDepth(scope.Primary.Host, scope.Frame);
         if (depth.Max - depth.Min < UnitManager.MmToFoot(settings.MinHostThicknessMm) - Tolerance)
         {
-            throw new ClashOpeningException($"Толщина меньше {settings.MinHostThicknessMm} мм — проём не нужен.");
+            throw new ClashOpeningException($"Толщина меньше {settings.MinHostThicknessMm} мм — отверстие не нужно.");
         }
         double overhangFeet = scope.Mode == ClashOpeningMode.Task ? UnitManager.MmToFoot(OverhangMm) : 0;
 
@@ -817,8 +817,8 @@ internal static class ClashOpeningTask
         bool small = role == ClashOpeningDecision.LinkedRole.Blocks && links.TooSmall is not null;
         (LinkedTask task, Box3D box) = small ? links.TooSmall!.Value : links.Tasks[0];
         string size = FormatDimensionsMm(box.MaxX - box.MinX, box.MaxY - box.MinY, box.MaxZ - box.MinZ);
-        string verdict = small ? "мало, поправьте в связи"
-            : role == ClashOpeningDecision.LinkedRole.Blocks ? "есть только у части выбранных, обрабатывайте строки по отдельности"
+        string verdict = small ? "мало, увеличьте в связи"
+            : role == ClashOpeningDecision.LinkedRole.Blocks ? "есть не у всех выбранных, обрабатывайте по одной"
             : "подходит";
         return new LinkedPlan(role, task.Id, $"Задание в связи «{task.LinkName}», «{task.FamilyName}» (ID {task.Id}), {size}: {verdict}.");
     }
@@ -835,7 +835,7 @@ internal static class ClashOpeningTask
             _ => "Создать задание на отверстие",
         };
 
-        ElementId id = ClashOpeningTransaction.RunTransaction(document, transactionName, "Проверьте семейство и доступ на запись.", () =>
+        ElementId id = ClashOpeningTransaction.RunTransaction(document, transactionName, "Проверьте семейство и доступ к редактированию.", () =>
         {
             // The family is loaded in this transaction, so a rejected task rolls the load back too.
             // Its type was chosen by name, before the family was in the model.
@@ -932,13 +932,13 @@ internal static class ClashOpeningTask
             _logger.LogWarning("Clash {Clash}: family placement rolled back. Trying native opening, assembly={Assembly}",
                 plan.Clash, assembly);
             family = null;
-            id = Attempt(null) ?? throw new ClashOpeningException("Системный проём отменён.");
+            id = Attempt(null) ?? throw new ClashOpeningException("Не удалось вырезать отверстие.");
         }
 
         _logger.LogInformation("Clash {Clash}: opening cut {Action} succeeded: id={Id}, family={Family}, pairs={PairCount}",
             plan.Clash, plan.Action, ElementIdHelper.GetRaw(id), family?.FamilyName ?? "Opening", plan.PairKeys.Length);
         string message = Outcome(plan, id, removed);
-        return (id, family is null ? $"{message} Системный проём." : message);
+        return (id, family is null ? $"{message} Вырезано средствами Revit, без семейства." : message);
 
         ElementId? Attempt(HostedOpeningFamily? selected) => ClashOpeningTransaction.RunTransaction(document, transactionName, "Проверьте геометрию конструкции.", () =>
         {
@@ -968,7 +968,7 @@ internal static class ClashOpeningTask
             {
                 if (plan.ExistingElement is FamilyInstance)
                 {
-                    throw new ClashOpeningException("Невозможно заменить существующее семейство системным проёмом без потери связей.");
+                    throw new ClashOpeningException("Нельзя заменить семейство отверстием Revit: потеряются зависимости.");
                 }
                 created = CreateOpeningElement(document, plan);
             }
@@ -981,7 +981,7 @@ internal static class ClashOpeningTask
             Box3D? actualBox = ClashOpeningSearch.ReadExistingOpeningBox(created, plan.Frame, toOpening, plan.Depth, plan.IsWall);
             if (actualBox is not { } actual || !ClashOpeningSizing.Covers(actual, plan.RequiredBox))
             {
-                throw new ClashOpeningException("Проём меньше расчётного. Проверьте границы конструкции.")
+                throw new ClashOpeningException("Отверстие вышло меньше нужного. Проверьте края конструкции.")
                 {
                     Details = $"opening {ElementIdHelper.GetRaw(created.Id)}: cut {ClashGeometryBounds.DescribeMm(actualBox)} mm, required {ClashGeometryBounds.DescribeMm(plan.RequiredBox)} mm"
                 };
@@ -1022,7 +1022,7 @@ internal static class ClashOpeningTask
             XYZ corner1 = plan.Frame.OfPoint(new XYZ(plan.SizedBox.MinX, plan.SizedBox.MinY, centerZ));
             XYZ corner2 = plan.Frame.OfPoint(new XYZ(plan.SizedBox.MaxX, plan.SizedBox.MaxY, centerZ));
             return document.Create.NewOpening(wall, corner1, corner2)
-                ?? throw new ClashOpeningException("Не удалось вырезать проём в стене.");
+                ?? throw new ClashOpeningException("Не удалось вырезать отверстие в стене.");
         }
 
         XYZ p0 = plan.Frame.OfPoint(new XYZ(plan.SizedBox.MinX, plan.SizedBox.MinY, centerZ));
@@ -1041,7 +1041,7 @@ internal static class ClashOpeningTask
         profile.Append(e3);
 
         return document.Create.NewOpening(plan.Host.Element, profile, true)
-            ?? throw new ClashOpeningException("Не удалось вырезать проём в плите.");
+            ?? throw new ClashOpeningException("Не удалось вырезать отверстие в плите.");
     }
 
     private static FamilyInstance InsertTaskInstance(Document document, OpeningPlan plan, TaskUpdateContext context)
@@ -1136,7 +1136,7 @@ internal static class ClashOpeningTask
             && ClashOpeningSizing.Covers(actual, plan.RequiredBox) && ClashOpeningSizing.MatchesBox(actual, plan.SizedBox);
         if (!levelOk || !boxOk)
         {
-            throw new ClashOpeningException("Задание отменено: размер или положение не совпали. Проверьте семейство.")
+            throw new ClashOpeningException("Задание отменено: вышли неверные размер или положение. Проверьте семейство.")
             {
                 Details = $"task {ElementIdHelper.GetRaw(task.Id)} after placement: level={ElementIdHelper.GetRaw(task.LevelId)} " +
                     $"(expected {ElementIdHelper.GetRaw(plan.Level.Id)}), box={ClashGeometryBounds.DescribeMm(taskBox)} mm, " +

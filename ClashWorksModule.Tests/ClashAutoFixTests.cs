@@ -116,6 +116,17 @@ public sealed class ClashAutoFixTests
             ClashWallJoinRules.PairGroup((ClashWallGroup)wall, (ClashWallGroup)floor, ClashHostKind.Floor));
 
     [Fact]
+    public void SummaryNamesOnlyFixedClashesThatTookASubstitute()
+    {
+        var summary = new ClashAutoFixSummary(2);
+        summary.Record(new ClashAutoFixStepResult(MakeIssue("Fixed", 1), ClashAutoFixOutcome.Created, "", Substituted: true));
+        summary.Record(new ClashAutoFixStepResult(MakeIssue("Untouched", 2), ClashAutoFixOutcome.Failed, "", Substituted: true));
+
+        Assert.Equal(["Fixed"], summary.Substituted);
+        Assert.Contains("Проверьте замену элемента: Fixed.", summary.FormatSummary());
+    }
+
+    [Fact]
     public void SummaryCountsTrimmedWalls()
     {
         var summary = new ClashAutoFixSummary(1);
@@ -625,7 +636,7 @@ public sealed class ClashAutoFixTests
         await vm.PendingResolution;
 
         Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
-        Assert.Contains("Не удалось сохранить статусы в HTML-отчёт", vm.StatusText);
+        Assert.Contains("Статусы в отчёт не сохранены", vm.StatusText);
         Assert.False(vm.ProjectIssues.Single(i => i.Name == "C1").MarkedResolved);
     }
 
@@ -961,7 +972,7 @@ public sealed class ClashAutoFixTests
         Assert.False(vmA.IsAutoFixRunning);
         Assert.Empty(hostA.RaisedRequests);
         Assert.Equal(ClashMessageSeverity.Warning, vmA.StatusSeverity);
-        Assert.Contains("Настройки исправления изменились", vmA.StatusText);
+        Assert.Contains("Настройки изменились", vmA.StatusText);
 
         // Part B: running session keeps the snapshotted settings and wall group rules.
         var initialWallRules = new ClashWallGroupSettings(cutPrefixes: ["А"]);

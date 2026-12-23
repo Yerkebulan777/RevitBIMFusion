@@ -24,7 +24,7 @@ internal static class ClashWallTrimTask
         var wall = (Wall)target.Element;
         if (groups is not null && !ClashWallScanHandler.IsCut(groups, ClashHostKind.Wall, wall, cutter, request.ElementType))
         {
-            return Skipped("Стена или тип элемента не в группе «Авто».");
+            return Skipped("Конструкция или тип элемента не в группе «Авто».");
         }
         if (WallRefusal(wall, cutter) is { } refusal)
         {
@@ -40,7 +40,7 @@ internal static class ClashWallTrimTask
                 ClashGeometryExtractor.ExtractElementSolidsAndMeshes(cutter.Element, cutter.ToProject);
             if (ClashWallJoinTask.Overlap(own, other) is not { } overlap)
             {
-                return Skipped("Не удалось проверить объёмную геометрию.");
+                return Skipped("Не удалось проверить пересечение элементов.");
             }
 
             var pieces = new List<Solid>();
@@ -73,7 +73,7 @@ internal static class ClashWallTrimTask
                             clash, ElementIdHelper.GetRaw(wall.Id), UnitManager.FootToMm(wall.Width),
                             UnitManager.FootToMm(Math.Abs(piece.Volume) / frontArea), backArea / frontArea,
                             UnitManager.FootToMm(shift), pieces.Count);
-                        return Skipped("Пересечение не насквозь или под углом: исправьте вручную.");
+                        return Skipped("Пересечение неполное или под углом: исправьте вручную.");
                     }
 
                     Facade facade = Project([piece], origin, line.Direction);
@@ -124,7 +124,7 @@ internal static class ClashWallTrimTask
                         {
                             return wall.Id;
                         }
-                        reason = "После изменения пересечение осталось или стена потеряла лишний объём, изменение отменено.";
+                        reason = "Подрезка не помогла или срезала лишнее и отменена.";
                         return null;
                     },
                     rollBackCutFailures: true);
@@ -263,7 +263,7 @@ internal static class ClashWallTrimTask
         bool moved = inserts.Select(insert => (insert.Location as LocationPoint)?.Point)
             .Zip(before, (now, was) => now is not null && was is not null && !now.IsAlmostEqualTo(was))
             .Any(changed => changed);
-        return moved ? "Вставки стены сместились бы: исправьте вручную." : null;
+        return moved ? "Вставки стены сместятся: исправьте вручную." : null;
     }
 
     private static bool IsAttached(Wall wall) =>

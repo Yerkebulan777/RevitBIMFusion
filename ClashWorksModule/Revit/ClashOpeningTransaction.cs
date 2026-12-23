@@ -16,7 +16,7 @@ internal static class ClashOpeningTransaction
         using var transaction = new Transaction(document, transactionName);
         if (transaction.Start() != TransactionStatus.Started)
         {
-            throw new ClashOpeningException("Не удалось начать транзакцию.");
+            throw new ClashOpeningException("Revit не даёт изменить модель. Повторите попытку.");
         }
 
         var failures = new RollBackTaskFailures { AnyCutFailure = rollBackCutFailures };
@@ -50,7 +50,7 @@ internal static class ClashOpeningTransaction
         {
             if (transaction.RollBack() != TransactionStatus.RolledBack)
             {
-                throw new ClashOpeningException("Не удалось отменить размещение семейства. Системный проём не создан.");
+                throw new ClashOpeningException("Семейство не удалось убрать, отверстие не создано.");
             }
             return null;
         }
