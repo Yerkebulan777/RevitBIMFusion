@@ -118,12 +118,17 @@ public sealed class ClashAutoFixTests
     [Fact]
     public void SummaryNamesOnlyFixedClashesThatTookASubstitute()
     {
-        var summary = new ClashAutoFixSummary(2);
+        var summary = new ClashAutoFixSummary(3);
         summary.Record(new ClashAutoFixStepResult(MakeIssue("Fixed", 1), ClashAutoFixOutcome.Created, "", Substituted: true));
         summary.Record(new ClashAutoFixStepResult(MakeIssue("Untouched", 2), ClashAutoFixOutcome.Failed, "", Substituted: true));
+        summary.Record(new ClashAutoFixStepResult(MakeIssue("Left", 3), ClashAutoFixOutcome.Skipped, "", Substituted: true));
 
-        Assert.Equal(["Fixed"], summary.Substituted);
-        Assert.Contains("Проверьте замену элемента: Fixed.", summary.FormatSummary());
+        Assert.Equal(["Fixed"], summary.SubstitutedClashes);
+        Assert.Contains("Проверьте замену элемента в коллизиях: Fixed.", summary.FormatSummary());
+
+        var onlySubstitute = new ClashAutoFixSummary(1);
+        onlySubstitute.Record(new ClashAutoFixStepResult(MakeIssue("Fixed", 1), ClashAutoFixOutcome.Created, "", Substituted: true));
+        Assert.Equal(ClashMessageSeverity.Warning, onlySubstitute.Severity);
     }
 
     [Fact]

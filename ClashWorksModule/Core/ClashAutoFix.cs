@@ -114,14 +114,14 @@ internal sealed class ClashAutoFixSummary(int total)
     public bool Cancelled { get; set; }
     public bool HtmlSaveError { get; set; }
     // Clashes fixed against an element the report did not name; the user has to look at each.
-    public List<string> Substituted { get; } = [];
+    public List<string> SubstitutedClashes { get; } = [];
 
     public bool HasModelChanges => Created + Updated + Merged + Joined + Trimmed > 0;
 
     public ClashMessageSeverity Severity =>
         Failed > 0 || HtmlSaveError
             ? ClashMessageSeverity.Error
-            : Cancelled || Skipped > 0 || ResolutionCheckFailed > 0 || Substituted.Count > 0
+            : Cancelled || Skipped > 0 || ResolutionCheckFailed > 0 || SubstitutedClashes.Count > 0
                 ? ClashMessageSeverity.Warning
                 : ClashMessageSeverity.Info;
 
@@ -158,7 +158,7 @@ internal sealed class ClashAutoFixSummary(int total)
 
         if (result.Substituted && result.Outcome is not (ClashAutoFixOutcome.Skipped or ClashAutoFixOutcome.Failed))
         {
-            Substituted.Add(result.Issue.Name);
+            SubstitutedClashes.Add(result.Issue.Name);
         }
 
         if (result.ResolutionCheckFailed)
@@ -186,9 +186,9 @@ internal sealed class ClashAutoFixSummary(int total)
 
         string header = Cancelled ? "Автоисправление остановлено" : "Автоисправление завершено";
         string summary = $"{header}: {string.Join(", ", parts)}.";
-        if (Substituted.Count > 0)
+        if (SubstitutedClashes.Count > 0)
         {
-            summary += $" Проверьте замену элемента: {string.Join(", ", Substituted)}.";
+            summary += $" Проверьте замену элемента в коллизиях: {string.Join(", ", SubstitutedClashes)}.";
         }
         if (HtmlSaveError)
         {

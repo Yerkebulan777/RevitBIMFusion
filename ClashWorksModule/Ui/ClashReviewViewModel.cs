@@ -1864,7 +1864,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         if (_host.IsGroupingPending || _host.IsWallScanPending || !HasListPlacement || !report.HasCurrentWallScan ||
             !ReferenceEquals(rules, _wallGroupSettings) || !ReferenceEquals(scan, LastWallScan))
         {
-            SetStatus("Группы изменились. Запустите автоисправление заново.", ClashMessageSeverity.Warning);
+            SetStatus("Группы обновляются или изменились. Запустите автоисправление заново.", ClashMessageSeverity.Warning);
             return;
         }
 
