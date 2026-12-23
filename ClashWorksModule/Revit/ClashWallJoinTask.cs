@@ -4,7 +4,6 @@ using ClashWorksModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using System.Runtime.CompilerServices;
 
 namespace ClashWorksModule.Revit;
 
@@ -18,11 +17,10 @@ internal sealed record ClashWallFixRequest(Document Document, ClashOpeningElemen
 internal static class ClashWallJoinTask
 {
     private const string DuplicateText = "Дубликат стены: удалите лишнюю вручную.";
+    private const string StackedText = "Часть составной стены: объедините вручную.";
+    private const string UncheckedText = "Изменение стены не удалось отменить: проверьте стену и перезапустите Revit.";
 
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallJoinTask));
-
-    // By the report row: opening the report again reads new rows and lifts the block.
-    private static readonly ConditionalWeakTable<ClashIssue, object> _failedRollbacks = new();
 
     /// <summary>Two constructions, one of them a wall that can be joined or trimmed.</summary>
     public static bool CanFix(ClashOpeningElement first, ClashOpeningElement second) =>
@@ -31,9 +29,9 @@ internal static class ClashWallJoinTask
 
     public static ClashOpeningPreview BuildPreview(OpeningPreviewRequest request)
     {
-        if (_failedRollbacks.TryGetValue(request.Issue, out _))
+        if (IsUnchecked(request.First, request.Second))
         {
-            return Preview(request.Issue, "Изменение не удалось отменить: проверьте стену и откройте отчёт заново.", canExecute: false, ClashMessageSeverity.Error);
+            return Preview(request.Issue, UncheckedText, canExecute: false, ClashMessageSeverity.Error);
         }
 
         ClashOpeningSettings settings = request.Settings.Sanitize();
@@ -84,10 +82,6 @@ internal static class ClashWallJoinTask
             LogLevel level = succeeded ? LogLevel.Information : LogLevel.Warning;
             _logger.Log(level, "Clash {Clash}: single wall fix outcome={Outcome}, message={Message}", request.Clash, result.Outcome, result.Message);
         }
-        if (result.Abort)
-        {
-            _failedRollbacks.GetValue(issue, _ => new object());
-        }
         if (result.ElementId is { } id)
         {
             uiDocument.Selection.SetElementIds([id]);
@@ -124,18 +118,27 @@ internal static class ClashWallJoinTask
     private static bool IsJoinable(ClashOpeningElement item) =>
         IsLocalBasicWall(item) || item is { Link: null, Element: Floor };
 
+    private static bool IsUnchecked(ClashOpeningElement first, ClashOpeningElement second) =>
+        ClashWallProfileTask.RollbackFailed(first.Element) || ClashWallProfileTask.RollbackFailed(second.Element);
+
+    private static bool IsStacked(ClashOpeningElement first, ClashOpeningElement second) =>
+        first.Element is Wall { IsStackedWallMember: true } || second.Element is Wall { IsStackedWallMember: true };
+
     // The wall that may change comes first.
     private static (ClashOpeningElement Own, ClashOpeningElement Other) WallFirst(ClashOpeningElement first, ClashOpeningElement second) =>
         IsLocalBasicWall(first) ? (first, second) : (second, first);
 
-    // Why the thresholds would refuse the press; null when they would not.
+    // Why the press would refuse, as far as the preview can tell; null when it would not.
     private static string? Refusal(OpeningPreviewRequest request, ClashOpeningSettings settings, (double Common, double First, double Second) volumes, List<Solid> overlap)
     {
+        if (IsStacked(request.First, request.Second))
+        {
+            return StackedText;
+        }
         (ClashOpeningElement own, ClashOpeningElement other) = WallFirst(request.First, request.Second);
         if (!IsJoinable(other))
         {
-            bool tooDeep = ClashWallTrimTask.ExceedsTrimLimit((Wall)own.Element, overlap, settings);
-            return tooDeep ? $"Глубина подрезки превышает {settings.MaxTrimMm} мм." : null;
+            return ClashWallTrimTask.PreviewRefusal((Wall)own.Element, other, overlap, settings);
         }
 
         bool duplicate = other.Element is Wall
@@ -164,9 +167,13 @@ internal static class ClashWallJoinTask
     private static ClashAutoFixExecutionResult JoinOrTrim(ClashWallFixRequest request)
     {
         (Document document, ClashOpeningElement first, ClashOpeningElement second, ClashWallGroupSettings? groups, ClashOpeningSettings settings, string clash) = request;
-        if (first.Element is Wall { IsStackedWallMember: true } || second.Element is Wall { IsStackedWallMember: true })
+        if (IsUnchecked(first, second))
         {
-            return Skipped("Часть составной стены: объедините вручную.");
+            return Skipped(UncheckedText);
+        }
+        if (IsStacked(first, second))
+        {
+            return Skipped(StackedText);
         }
 
         // The wall that may change comes first.

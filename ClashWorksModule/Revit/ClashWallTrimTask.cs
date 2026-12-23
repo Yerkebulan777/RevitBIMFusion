@@ -27,18 +27,12 @@ internal static class ClashWallTrimTask
         {
             return Skipped("Стена не в группе «Авто».");
         }
-        if (wall.IsStackedWallMember || wall.GroupId != ElementId.InvalidElementId)
+        if (WallRefusal(wall, cutter) is { } refusal)
         {
-            return Skipped("Стена в группе или составной стене: исправьте вручную.");
+            return Skipped(refusal);
         }
-        if (wall.Location is not LocationCurve { Curve: Line line } location)
-        {
-            return Skipped("Непрямая стена: исправьте вручную.");
-        }
-        if (IsParallelWall(cutter, line.Direction))
-        {
-            return Skipped("Параллельная стена: исправьте вручную.");
-        }
+        var location = (LocationCurve)wall.Location;
+        var line = (Line)location.Curve;
 
         try
         {
@@ -87,7 +81,7 @@ internal static class ClashWallTrimTask
                     if (ClashWallJoinRules.ExceedsTrim(facade.MaxU - facade.MinU, facade.MaxZ - facade.MinZ,
                             UnitManager.MmToFoot(settings.MaxTrimMm)))
                     {
-                        return Skipped($"Глубина подрезки превышает {settings.MaxTrimMm} мм.");
+                        return Skipped(TooDeep(settings));
                     }
                     shapes.Add((facade, frontArea, Bounds(Points(piece))));
                     faces.AddRange(Facing(piece, wall.Orientation));
@@ -161,13 +155,35 @@ internal static class ClashWallTrimTask
         static ClashAutoFixExecutionResult Skipped(string reason) => new(ClashAutoFixOutcome.Skipped, reason);
     }
 
-    /// <summary>Whether the trim would be refused as deeper than the limit, for the preview.</summary>
-    public static bool ExceedsTrimLimit(Wall wall, IEnumerable<Solid> overlap, ClashOpeningSettings settings)
+    /// <summary>Why a press would refuse to trim, as far as the preview can tell; null when it would not.</summary>
+    public static string? PreviewRefusal(Wall wall, ClashOpeningElement cutter, IEnumerable<Solid> overlap, ClashOpeningSettings settings)
     {
+        if (WallRefusal(wall, cutter) is { } refusal)
+        {
+            return refusal;
+        }
+        return ExceedsTrimLimit(wall, overlap, settings) ? TooDeep(settings) : null;
+    }
+
+    private static string TooDeep(ClashOpeningSettings settings) => $"Глубина подрезки превышает {settings.MaxTrimMm} мм.";
+
+    // What rules the wall out before its overlap is measured.
+    private static string? WallRefusal(Wall wall, ClashOpeningElement cutter)
+    {
+        if (wall.IsStackedWallMember || wall.GroupId != ElementId.InvalidElementId)
+        {
+            return "Стена в группе или составной стене: исправьте вручную.";
+        }
         if (wall.Location is not LocationCurve { Curve: Line line })
         {
-            return false;
+            return "Непрямая стена: исправьте вручную.";
         }
+        return IsParallelWall(cutter, line.Direction) ? "Параллельная стена: исправьте вручную." : null;
+    }
+
+    private static bool ExceedsTrimLimit(Wall wall, IEnumerable<Solid> overlap, ClashOpeningSettings settings)
+    {
+        var line = (Line)((LocationCurve)wall.Location).Curve;
 
         double max = UnitManager.MmToFoot(settings.MaxTrimMm);
         bool exceeds = false;

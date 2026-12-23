@@ -11,6 +11,11 @@ namespace ClashWorksModule.Revit;
 /// <summary>Trims a wall by the outer contour of its profile, where its parameters cannot.</summary>
 internal static class ClashWallProfileTask
 {
+    // Walls whose change could not be rolled back; kept until Revit restarts.
+    private static readonly HashSet<string> _failedRollbacks = [];
+
+    public static bool RollbackFailed(Element element) => _failedRollbacks.Contains(element.UniqueId);
+
 #if REVIT2019
     public static ClashAutoFixExecutionResult Execute(
         Document document, Wall wall, IReadOnlyList<PlanarFace> overlapFaces, Func<bool> isTrimmed, string clash) =>
@@ -66,6 +71,7 @@ internal static class ClashWallProfileTask
 
         if (!group.HasEnded() && group.RollBack() != TransactionStatus.RolledBack)
         {
+            _failedRollbacks.Add(wall.UniqueId);
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Failed,
                 $"{reason} Изменение не удалось отменить: проверьте стену и отмените действие вручную.", Abort: true);
         }
