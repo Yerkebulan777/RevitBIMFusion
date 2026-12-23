@@ -219,14 +219,9 @@ Tolerances: 1 % for volumes and areas, `Application.ShortCurveTolerance` for len
 - [ ] **Step 5: Check in Revit 2023**, each case followed by Undo: floor above and below the wall (connected and unconnected top); thinner wall ending inside a thicker one; linked floor; wall with a door at the trimmed side; second run («уже актуально»); the Review Focus lines; and as «Вручную»: attached top, overlap in the middle, crossing at an angle, linked duplicate wall.
 - [ ] **Step 6: Update the docs and commit** `feat(clashworks): trim walls in auto-fix`.
 
-### Task 5: Spike — rollback of a sketch edit (gate)
+### Task 5: Spike — rollback of a sketch edit (gate) — done, gate passed
 
-**Files:** `Revit/ClashWallProfileSpike.cs` and one line at the top of `ExecuteAutoFix`, both temporary and never committed (already in the working tree and deployed for Revit 2023). Modify the spec with the result.
-
-- [ ] **Step 1: The user runs auto-fix** in a copy of the model on a wall pair with a plain rectangular wall. The spike logs three variants: `A rollback`, `B refused commit`, `C assimilate`.
-- [ ] **Step 2: Read the log** in `Документы/RevitBIMFusion/Logs/CLASH/`. Expected: A and B leave `sketch=-1` and the same `topZ`; C leaves the top 1 ft lower; the user sees exactly one Undo entry `spike C assimilate`, and Undo restores a wall with no sketch.
-- [ ] **Step 3: Write the observed result** into the spec, delete the spike file, restore `ClashOpeningTask.cs`, rebuild and redeploy.
-- [ ] **Gate:** if `Start` throws or a rollback leaves changes, stop and take the result back to the user.
+The result is in the spec, «Результат пробы». The temporary spike code is removed. Still unchecked: the Undo entry after `Assimilate` and corner joins (Task 6, step 5).
 
 ### Task 6: Trim by profile
 
@@ -260,7 +255,7 @@ public void OnlyTheOuterContourMayChange(int solids, int before, int after, bool
   1. Reject: `SketchId` invalid and `!CanHaveProfileSketch()`.
   2. Own `TransactionGroup` «Подрезка профиля стены» (not `TransactionHelper.TryTransactionGroup`: it drops the rollback status). If there is no sketch, `CreateProfileSketch` through `ClashOpeningTransaction.RunTransaction(..., rollBackCutFailures: true)`.
   3. New contour: extrude `sketch.Profile` loops 1 ft along the plane normal; extrude each overlap face, moved onto the sketch plane, the same way; `Difference`; loops of the face facing the normal, moved back 1 ft. Reject unless `IsEdgeTrim` and every inner loop is unchanged (same curve ends and midpoints). Merge collinear adjoining segments.
-  4. `SketchEditScope.Start`; in one `RunTransaction`: keep each `ModelCurve` that matches a new curve, `SetGeometryCurve(curve, true)` on one that only got shorter or longer along its line, delete the rest, `NewModelCurve` the missing ones. `scope.Commit` with `RollBackTaskFailures { AnyCutFailure = true }`.
+  4. `SketchEditScope.Start`; in one `RunTransaction`: keep each `ModelCurve` that matches a new curve, `SetGeometryCurve(curve, true)` on one that only got shorter or longer along its line, delete the rest, `NewModelCurve` the missing ones. Before `Commit`, check that the new curves form closed loops: an open loop shows a modal dialog whatever the preprocessor returns. `scope.Commit` with `RollBackTaskFailures { AnyCutFailure = true, DeleteWarnings = true }`; the new property calls `DeleteWarning` for each collected warning, otherwise the top-line warning stops the run with a dialog.
   5. Verify as in Global Constraints, then `Assimilate`, check `Committed`, return `Trimmed`, «Профиль стены изменён.», `wall.Id`.
   - Any `ApplicationException` or `ClashOpeningException` (short curves included): `scope.Cancel()` if active.
   - Every exit after step 2 that is not `Trimmed` rolls the group back. A status other than `RolledBack` returns `Failed` with `Abort: true`.
