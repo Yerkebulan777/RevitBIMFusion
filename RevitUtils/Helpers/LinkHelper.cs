@@ -295,7 +295,8 @@ public static class LinkHelper
 
     /// <summary>
     /// Switches relative top-level links to the absolute path type, so Manage Links shows the full path.
-    /// Server and external resource links stay as they are. Must run outside a transaction. Returns how many changed.
+    /// Server and external resource links stay as they are, as do links another user owns.
+    /// Must run outside a transaction. Returns how many changed.
     /// </summary>
     public static int SetAbsoluteLinkPaths(Document document, ILogger? logger = null)
     {
@@ -312,13 +313,24 @@ public static class LinkHelper
             {
                 try
                 {
-                    if (linkType.PathType == PathType.Relative)
+                    // External resource (cloud) links have no path type: reading it throws.
+                    if (!linkType.IsExternalFileReference() || linkType.PathType != PathType.Relative)
                     {
-                        linkType.PathType = PathType.Absolute;
-                        changed++;
+                        continue;
                     }
+
+                    // One link owned by a colleague would fail the commit and roll back all the others.
+                    if (document.IsWorkshared
+                        && WorksharingUtils.GetCheckoutStatus(document, linkType.Id) == CheckoutStatus.OwnedByOtherUser)
+                    {
+                        logger?.LogInformation("Link {LinkName} keeps its path type: owned by another user", SafeLinkName(linkType));
+                        continue;
+                    }
+
+                    linkType.PathType = PathType.Absolute;
+                    changed++;
                 }
-                catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+                catch (Autodesk.Revit.Exceptions.ApplicationException ex)
                 {
                     logger?.LogWarning(ex, "Link {LinkName} keeps its path type", SafeLinkName(linkType));
                 }
