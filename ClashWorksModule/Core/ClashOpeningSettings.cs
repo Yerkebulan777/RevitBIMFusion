@@ -16,6 +16,7 @@ internal enum ClashOpeningServiceKind
     Pipe,
     Duct,
     Tray,
+    Equipment,
 }
 
 internal enum ClashOpeningActionKind
@@ -54,7 +55,7 @@ internal sealed record ClashOpeningSettings(
 
     public double GetClearanceMm(ClashOpeningServiceKind kind) => kind switch
     {
-        ClashOpeningServiceKind.Duct => DuctClearanceMm,
+        ClashOpeningServiceKind.Duct or ClashOpeningServiceKind.Equipment => DuctClearanceMm,
         ClashOpeningServiceKind.Tray => TrayClearanceMm,
         _ => PipeClearanceMm,
     };

@@ -168,6 +168,7 @@ internal static class ClashOpeningTask
     private static readonly string[] _bundledHeight = ["Высота проема"];
     private static readonly string[] _bundledThickness = ["Толщина"];
     private const string AlongSlabMessage = "Труба или воздуховод вдоль перекрытия: отверстие запрещено.";
+    private const string WrongCategoryMessage = "Отверстия только для ВК, ОВ и оборудования.";
 
     public static ClashOpeningPreview? TryBuildPreview(OpeningPreviewRequest request)
     {
@@ -215,7 +216,7 @@ internal static class ClashOpeningTask
             [],
             Severity: ClashMessageSeverity.Error)
         {
-            Forbidden = reason == AlongSlabMessage,
+            Forbidden = IsForbidden(reason),
         };
     }
 
@@ -312,7 +313,7 @@ internal static class ClashOpeningTask
 
         if (!IsOpeningPair(first.Element, second.Element))
         {
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Нужна коллизия стены или плиты с трубой, воздуховодом или лотком.");
+            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Нужна коллизия стены или плиты с трубой, воздуховодом или оборудованием.");
         }
 
         ClashOpeningElement host = first.Element is Wall or Floor ? first : second;
@@ -346,7 +347,7 @@ internal static class ClashOpeningTask
             _logger.LogWarning(ex, "Clash {Clash}: auto-fix skipped: {Reason}", request.Clash, ex.Message);
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, ex.Message,
                 NoIntersection: ex.Message == ClashOpeningGeometry.NoIntersectionMessage,
-                Forbidden: ex.Message == AlongSlabMessage);
+                Forbidden: IsForbidden(ex.Message));
         }
 
         using (plan)
@@ -495,7 +496,7 @@ internal static class ClashOpeningTask
             ClashOpeningElement source = ReferenceEquals(host, first) ? second : first;
             if (host.Element is not (Wall or Floor) || !ClashOpeningGeometry.TryGetServiceKind(source.Element, out ClashOpeningServiceKind kind))
             {
-                throw new ClashOpeningException("Нужна коллизия стены или плиты с трубой, воздуховодом или лотком.");
+                throw new ClashOpeningException("Нужна коллизия стены или плиты с трубой, воздуховодом или оборудованием.");
             }
             if (resolved.Count > 0 && !string.Equals(resolved[0].Host.Key, host.Key, StringComparison.Ordinal))
             {
@@ -576,6 +577,10 @@ internal static class ClashOpeningTask
             {
                 throw new ClashOpeningException(AlongSlabMessage);
             }
+            if (!ClashOpeningDecision.TakesOpening(pair.Kind))
+            {
+                throw new ClashOpeningException(WrongCategoryMessage);
+            }
             if (ClashOpeningSizing.ExceedsDiagonal(body, settings.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
             {
                 throw new ClashOpeningException($"Диагональ коллизии превышает {settings.MaxClashDiagonalMm} мм.");
@@ -587,6 +592,8 @@ internal static class ClashOpeningTask
         }
         return (combined!.Value, [.. bodies], maxClearanceMm);
     }
+
+    private static bool IsForbidden(string reason) => reason is AlongSlabMessage or WrongCategoryMessage;
 
     // A pipe or duct lying along a slab would need a slot the length of its run: it takes no opening and widens none.
     private static bool LiesAlongSlab(ResolvedPair pair)

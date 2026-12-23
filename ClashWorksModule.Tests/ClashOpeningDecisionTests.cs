@@ -19,6 +19,14 @@ public sealed class ClashOpeningDecisionTests
     public void ServiceRunningAlongASlabGetsNoOpening(double axisZ, bool expected) =>
         Assert.Equal(expected, ClashOpeningDecision.RunsAlongSlab(axisZ));
 
+    [Theory]
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Duct), true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Tray), false)]
+    public void OnlyPlumbingHvacAndEquipmentTakeOpenings(string kind, bool expected) =>
+        Assert.Equal(expected, ClashOpeningDecision.TakesOpening(Enum.Parse<ClashOpeningServiceKind>(kind)));
+
     [Fact]
     public void FittingLiesAlongASlabOnlyWithEveryEndLevel()
     {

@@ -11,6 +11,9 @@ internal static class ClashOpeningDecision
 
     public enum LinkedRole { None, SizesCut, Stands, Blocks }
 
+    /// <summary>Openings and tasks are only for plumbing, HVAC and equipment, not for cable trays and conduits.</summary>
+    public static bool TakesOpening(ClashOpeningServiceKind kind) => kind != ClashOpeningServiceKind.Tray;
+
     // sin 5°: drainage is laid to fall, so a run a few degrees off level still lies along the slab.
     private const double MaxAlongSlabAxisZ = 0.0872;
 

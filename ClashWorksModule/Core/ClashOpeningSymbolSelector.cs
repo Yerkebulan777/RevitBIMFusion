@@ -93,7 +93,7 @@ internal static class ClashOpeningSymbolSelector
 
     private static (Regex Primary, Regex? Secondary) GetPriorityPatterns(ClashOpeningSymbolContext context) => context.ServiceKind switch
     {
-        ClashOpeningServiceKind.Duct => (_ductPattern, null),
+        ClashOpeningServiceKind.Duct or ClashOpeningServiceKind.Equipment => (_ductPattern, null),
         ClashOpeningServiceKind.Tray => (_trayPattern, null),
         _ => IsHeatingPipe(context.SystemName) || IsHeatingPipe(context.ModelName)
             ? (_hvacPipePattern, _plumbingPipePattern)

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **ClashWorks** makes openings and tasks only for plumbing, HVAC and Mechanical Equipment with connectors. Cable tray and conduit clashes are refused and marked «Активн.». [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** makes no opening or task for a pipe or duct, fitting and accessory included, running along a floor slab (within 5° of level), and does not widen an existing opening for one. Such a clash is marked «Активн.» in the report automatically, when its row is selected and at the end of auto-fix. [ClashWorks](Docs/ClashWorks.md).
 - **NWC, IFC and VRPACK export** hides Mechanical Equipment whose type name starts with `клапан_приточный` on the shared 3D service view. Elements cut off by the view's section box are now hidden too, and the export is cancelled when hiding fails. [Export](Docs/Export.md#не-листовые-форматы-nwc-ifc-data).
 - **ClashWorks** takes any element of the link that clashes with the local one at the clash point when the report names a family type that has no instance left in the link; auto-fix lists the clashes fixed with such a substitute, or any other, in its summary. Messages and tooltips are shorter and plainer. [ClashWorks](Docs/ClashWorks.md).

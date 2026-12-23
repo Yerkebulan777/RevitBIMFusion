@@ -144,6 +144,11 @@ internal static class ClashOpeningGeometry
             case (long)BuiltInCategory.OST_ConduitFitting:
                 kind = ClashOpeningServiceKind.Tray;
                 return true;
+            // The bundled opening task is equipment too; real equipment has connectors.
+            case (long)BuiltInCategory.OST_MechanicalEquipment
+                when element is FamilyInstance { MEPModel.ConnectorManager.Connectors.Size: > 0 }:
+                kind = ClashOpeningServiceKind.Equipment;
+                return true;
             default:
                 kind = default;
                 return false;
