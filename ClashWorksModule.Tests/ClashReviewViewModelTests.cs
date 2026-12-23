@@ -93,7 +93,7 @@ internal sealed class FakeHost : IClashReviewHost
     public void Post(Action action) => Dispatch(action);
 
     public void RaiseListPlacementCompleted(IReadOnlyList<ClashTest> tests) =>
-        RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", Array.Empty<(long, string?)>()) with
+        RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", []) with
         {
             SourceTests = tests,
             IncludesListPlacement = true,
@@ -673,7 +673,7 @@ public sealed class ClashReviewViewModelTests
             string second = WriteReport(directory, "second.html", ("Second clash", ""));
             var (vm, host) = await ImportReportsAsync(first, second);
             host.IsReportDocumentActive = true;
-            var firstScan = ClashWallScanSnapshot.Build("Model", [(10, "А-1")]) with { SourceTests = host.GroupedTests[0], IncludesListPlacement = true };
+            var firstScan = ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "А-1")]) with { SourceTests = host.GroupedTests[0], IncludesListPlacement = true };
             int refreshes = 0;
             vm.IssuesRefreshRequested += () => refreshes++;
             host.RaiseWallScanCompleted(firstScan);
@@ -687,7 +687,7 @@ public sealed class ClashReviewViewModelTests
             Assert.Contains("second.html", vm.StatusText);
 
             Assert.Null(vm.LastWallScan);
-            var secondScan = ClashWallScanSnapshot.Build("Model", [(10, "Б-1")]) with { SourceTests = host.GroupedTests[1] };
+            var secondScan = ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "Б-1")]) with { SourceTests = host.GroupedTests[1] };
             host.RaiseWallScanCompleted(secondScan);
             host.RaiseWallScanCompleted(firstScan);
             Assert.Same(secondScan, vm.LastWallScan);
@@ -1031,6 +1031,30 @@ public sealed class ClashReviewViewModelTests
         Assert.False(vm.IsListed(issue));
         vm.ShowResolved = true;
         Assert.True(vm.IsListed(issue));
+    }
+
+    [Fact]
+    public async Task ResolveLeavesAllMergedRowsUnchangedWhenOneRowHasChanged()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = Path.Combine(temp.Create(), "merged.html");
+        var (vm, host) = await ImportMergedRowsAsync(report, "New", "New");
+        host.IsReportDocumentActive = true;
+        host.CanResolveResult = true;
+        ClashIssue issue = Assert.Single(vm.ProjectIssues, row => !row.IsInner);
+        vm.SetSelection([issue], issue);
+
+        File.WriteAllText(report, File.ReadAllText(report).Replace("<td>Insulation</td>", "<td>Changed</td>"));
+        byte[] before = File.ReadAllBytes(report);
+
+        Assert.True(vm.ResolveCommand.CanExecute(null));
+        vm.ResolveCommand.Execute(null);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false, issue));
+        await vm.PendingResolution;
+
+        Assert.Equal(before, File.ReadAllBytes(report));
+        Assert.All(vm.ProjectIssues, row => Assert.Equal(ClashStatus.New, row.Status));
+        Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
     }
 
     // The insulation row is listed and hides the duct row. A row resolved on its own stays resolved;
@@ -1476,9 +1500,9 @@ public sealed class ClashReviewViewModelTests
 
             ClashWallScanSnapshot snapshot = ClashWallScanSnapshot.Build("Model",
             [
-                (10, "СЖМ - 200"),
-                (11, "cwv-150"),
-                (12, "ГКЛ-75"),
+                (10, ClashHostKind.Wall, "СЖМ - 200"),
+                (11, ClashHostKind.Wall, "cwv-150"),
+                (12, ClashHostKind.Wall, "ГКЛ-75"),
             ]);
             vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ"], ["CWV"]));
             host.RaiseWallScanCompleted(snapshot with { SourceTests = host.GroupedTests[0] });
@@ -1525,9 +1549,9 @@ public sealed class ClashReviewViewModelTests
             vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ"], ["CWV"]));
             host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model",
             [
-                (10, "СЖМ - 200"),
-                (11, "CWV - 100"),
-                (12, "ГКЛ - 50"),
+                (10, ClashHostKind.Wall, "СЖМ - 200"),
+                (11, ClashHostKind.Wall, "CWV - 100"),
+                (12, ClashHostKind.Wall, "ГКЛ - 50"),
             ]) with { SourceTests = host.GroupedTests[0] });
 
             vm.ShowWallSkip = false;
@@ -1594,7 +1618,7 @@ public sealed class ClashReviewViewModelTests
 
         await vm.ReadReportsAsync([first, second]);
         var firstTests = Assert.Single(host.GroupedTests);
-        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, "А-1")]) with
+        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "А-1")]) with
         {
             SourceTests = firstTests,
             IncludesListPlacement = true,
@@ -1602,7 +1626,7 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal(ClashWallGroup.Cut, Assert.Single(vm.ProjectIssues).WallGroup);
 
         vm.SelectedReportIndex = 1;
-        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, "Б-1")]) with
+        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "Б-1")]) with
         {
             SourceTests = host.GroupedTests[1],
             IncludesListPlacement = true,
@@ -1626,14 +1650,14 @@ public sealed class ClashReviewViewModelTests
 
         host.TryRaiseWallScanResult = true;
         vm.RequestWallScan();
-        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, "Б-1")]) with { SourceTests = firstTests });
+        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "Б-1")]) with { SourceTests = firstTests });
         Assert.Equal(ClashWallGroup.Skip, Assert.Single(vm.ProjectIssues).WallGroup);
         vm.AutoFixCommand.Execute(null);
         Assert.Null(host.LastConfirmedAutoFixPlan);
         Assert.Contains("Нет нерешённых", vm.StatusText);
 
         vm.RequestWallScan();
-        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, "А-1")]) with { SourceTests = firstTests });
+        host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "А-1")]) with { SourceTests = firstTests });
         vm.AutoFixCommand.Execute(null);
         Assert.Single(host.LastConfirmedAutoFixPlan!.Candidates);
     }
@@ -1645,7 +1669,7 @@ public sealed class ClashReviewViewModelTests
         string directory = temp.Create();
         var (vm, host) = await ImportReportsAsync(WriteReport(directory, "old.html", ("Old", "")));
         host.IsReportDocumentActive = true;
-        var oldScan = ClashWallScanSnapshot.Build("Model", [(10, "А-1")]) with
+        var oldScan = ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "А-1")]) with
         {
             SourceTests = host.GroupedTests[0],
             IncludesListPlacement = true,
@@ -1736,7 +1760,7 @@ public sealed class ClashReviewViewModelTests
             var (vm, host) = await ImportReportsAsync(report);
             host.IsReportDocumentActive = true;
             vm.ApplyWallGroupSettings(new ClashWallGroupSettings(["СЖМ"], ["CWV"]));
-            ClashWallScanSnapshot modelAScan = ClashWallScanSnapshot.Build("Model", [(10, "СЖМ - 200")]) with { SourceTests = host.GroupedTests[0] };
+            ClashWallScanSnapshot modelAScan = ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "СЖМ - 200")]) with { SourceTests = host.GroupedTests[0] };
             host.RaiseWallScanCompleted(modelAScan);
 
             Assert.Equal("Вырезать: 2 · Пропустить: 0 · Вручную: 0", vm.WallGroupsSummaryText);
@@ -1758,7 +1782,7 @@ public sealed class ClashReviewViewModelTests
                 updatedCounts = counts;
             };
 
-            ClashWallScanSnapshot modelBScan = ClashWallScanSnapshot.Build("OtherModel", [(50, "ГКЛ - 75")]);
+            ClashWallScanSnapshot modelBScan = ClashWallScanSnapshot.Build("OtherModel", [(50, ClashHostKind.Wall, "ГКЛ - 75")]);
             host.RaiseWallScanCompleted(modelBScan);
 
             Assert.Null(updatedScan);

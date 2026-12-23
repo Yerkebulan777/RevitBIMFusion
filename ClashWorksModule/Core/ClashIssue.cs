@@ -207,20 +207,6 @@ internal sealed record ClashIssue(
     /// <summary>True when another row stands for this one, so the list does not show it.</summary>
     public bool IsInner { get; private set; }
 
-    /// <summary>Writes the hidden rows first: a failure leaves this row unresolved, so the next press finishes the pair.</summary>
-    public bool SaveResolution(Func<ClashIssue, bool> save)
-    {
-        foreach (ClashIssue row in Inner.Where(row => row.OwnStatus != ClashStatus.Resolved))
-        {
-            if (!save(row))
-            {
-                return false;
-            }
-            row.MarkedResolved = true;
-        }
-        return save(this);
-    }
-
     /// <summary>
     /// Navisworks reports a duct and its insulation or lining as separate clashes with the same wall. The rows of one
     /// test that differ only in that layer merge: the rows inside the outermost layer hide under its first row.

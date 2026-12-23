@@ -106,28 +106,6 @@ public sealed class ClashLayerMergeTests
         Assert.Equal((ClashStatus)hidden is ClashStatus.Reviewed or ClashStatus.Approved, insulation.HasReviewDecision);
     }
 
-    [Fact]
-    public void ResolutionWritesTheHiddenRowFirstAndFinishesAfterAFailure()
-    {
-        ClashIssue duct = Row("duct", Wall, Duct);
-        ClashIssue insulation = Row("insulation", Wall, Insulation);
-        Merge(duct, insulation);
-        var written = new List<string>();
-
-        Assert.False(insulation.SaveResolution(row =>
-        {
-            written.Add(row.Name);
-            return row == duct;
-        }));
-        Assert.True(insulation.SaveResolution(row =>
-        {
-            written.Add(row.Name);
-            return true;
-        }));
-
-        Assert.Equal(["duct", "insulation", "insulation"], written);
-    }
-
     private static ClashIssue Row(string name, long wall, long service, ClashStatus status = ClashStatus.New) =>
         new(name, "", status, "", new ClashElement(wall, "AR"), new ClashElement(service, "OV"), null, RowFingerprint: name);
 

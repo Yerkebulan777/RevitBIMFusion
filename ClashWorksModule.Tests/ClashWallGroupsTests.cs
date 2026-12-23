@@ -43,7 +43,7 @@ public sealed class ClashWallGroupsTests
     [Fact]
     public void NewRuleStaysEditableIfReportIsUnloadedBeforeSaving()
     {
-        var scan = ClashWallScanSnapshot.Build("Model", [(10, "ПМ-1")]);
+        var scan = ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "ПМ-1")]);
         var counts = new Dictionary<(ClashHostKind, string), int> { [(ClashHostKind.Wall, "ПМ")] = 1 };
         var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => { }, () => { });
         Assert.Single(vm.Rows).SetCutCommand.Execute(null);
@@ -229,13 +229,13 @@ public sealed class ClashWallGroupsTests
     {
         ClashWallScanSnapshot snapshot = ClashWallScanSnapshot.Build("Model_AR",
         [
-            (10, "СЖМ - 200"),
-            (11, "сжм-150"),
-            (12, "СЖМ - 250"),
-            (13, "СЖМ - 300"),
-            (14, "CWV-100"),
-            (15, ""),
-            (16, "120-brick"),
+            (10, ClashHostKind.Wall, "СЖМ - 200"),
+            (11, ClashHostKind.Wall, "сжм-150"),
+            (12, ClashHostKind.Wall, "СЖМ - 250"),
+            (13, ClashHostKind.Wall, "СЖМ - 300"),
+            (14, ClashHostKind.Wall, "CWV-100"),
+            (15, ClashHostKind.Wall, ""),
+            (16, ClashHostKind.Wall, "120-brick"),
         ]);
 
         Assert.Equal(["СWV", "СЖМ", ""], snapshot.Prefixes.Select(item => item.Prefix).ToArray());
@@ -264,9 +264,9 @@ public sealed class ClashWallGroupsTests
         var initialSettings = new ClashWallGroupSettings(["СЖМ"], ["OLD"]);
         var snapshot = ClashWallScanSnapshot.Build("Model_AR",
         [
-            (1, "СЖМ - 200"),
-            (2, "CWV - 100"),
-            (3, ""),
+            (1, ClashHostKind.Wall, "СЖМ - 200"),
+            (2, ClashHostKind.Wall, "CWV - 100"),
+            (3, ClashHostKind.Wall, ""),
         ]);
         ClashWallGroupSettings? saved = null;
         var clashCounts = new Dictionary<(ClashHostKind Kind, string Prefix), int>
@@ -298,9 +298,9 @@ public sealed class ClashWallGroupsTests
         // Refreshing from scan preserves unsaved toggle.
         ClashWallScanSnapshot updatedScan = ClashWallScanSnapshot.Build("Model_AR",
         [
-            (1, "СЖМ - 200"),
-            (2, "CWV - 100"),
-            (4, "CIV - 120"),
+            (1, ClashHostKind.Wall, "СЖМ - 200"),
+            (2, ClashHostKind.Wall, "CWV - 100"),
+            (4, ClashHostKind.Wall, "CIV - 120"),
         ]);
         vm.UpdateFromScan(updatedScan, clashCounts, isScanning: false);
         Assert.Equal(ClashWallGroup.Cut, vm.Rows.Single(row => row.Prefix == "СWV").Group);
@@ -316,7 +316,7 @@ public sealed class ClashWallGroupsTests
     public void SavedOnlyPrefixRemainsVisibleAfterToggleToManualAndRefresh()
     {
         var initialSettings = new ClashWallGroupSettings(cutPrefixes: ["СЖМ"], skipPrefixes: ["OLD"]);
-        var snapshot = ClashWallScanSnapshot.Build("Model_AR", [(1, "СЖМ - 200")]);
+        var snapshot = ClashWallScanSnapshot.Build("Model_AR", [(1, ClashHostKind.Wall, "СЖМ - 200")]);
         ClashWallGroupSettings? saved = null;
 
         var vm = new ClashWallGroupsViewModel(

@@ -396,9 +396,6 @@ internal sealed record ClashWallScanSnapshot(
         }
     }
 
-    public static ClashWallScanSnapshot Build(string modelName, IEnumerable<(long WallId, string? Comment)> walls) =>
-        Build(modelName, walls.Select(wall => (wall.WallId, ClashHostKind.Wall, wall.Comment)));
-
     public static ClashWallScanSnapshot Build(string modelName, IEnumerable<(long ElementId, ClashHostKind Kind, string? Comment)> elements)
     {
         int capacity = elements is ICollection<(long ElementId, ClashHostKind Kind, string? Comment)> collection ? collection.Count : 0;

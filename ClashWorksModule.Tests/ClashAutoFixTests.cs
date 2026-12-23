@@ -533,7 +533,7 @@ public sealed class ClashAutoFixTests
         string path = WriteReport(temp.Create(), "report.html", ("C1", ClashStatus.New, 10, 101));
         FakeHost host = EditableHost();
         void Scan(string mark, bool includesListPlacement = false) => host.RaiseWallScanCompleted(
-            ClashWallScanSnapshot.Build("Model", [(10, mark)]) with
+            ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, mark)]) with
             {
                 SourceTests = Assert.Single(host.GroupedTests),
                 IncludesListPlacement = includesListPlacement,

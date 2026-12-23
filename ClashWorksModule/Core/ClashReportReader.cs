@@ -127,9 +127,6 @@ internal static class ClashReportReader
         return tests;
     }
 
-    public static void MarkResolved(string path, ClashTest test, ClashIssue issue) =>
-        WriteStatus(path, [(test, issue)], ClashStatus.Resolved);
-
     /// <summary>
     /// Writes the Navisworks New, Active or Resolved status into the issues' rows of the report file, all of them or
     /// none. Each row is found again by clash identity under the current headers, so a re-exported or reordered report

@@ -272,7 +272,7 @@ public sealed class ClashWorksTests : IDisposable
             """, Encoding.UTF8);
 
         ClashTest test = Assert.Single(ClashReportReader.Read(path));
-        ClashReportReader.MarkResolved(path, test, test.Issues[1]);
+        ClashReportReader.WriteStatus(path, [(test, test.Issues[1])], ClashStatus.Resolved);
 
         IReadOnlyList<ClashIssue> reread = Assert.Single(ClashReportReader.Read(path)).Issues;
         Assert.Equal([ClashStatus.Active, ClashStatus.Resolved], reread.Select(issue => issue.Status));
@@ -352,7 +352,7 @@ public sealed class ClashWorksTests : IDisposable
         string reexported = $"""<table class="mainTable">{Header}<tr><td>Clash 9</td><td>Active</td><td>Element ID: 9</td></tr></table>""";
         File.WriteAllText(path, reexported);
 
-        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.MarkResolved(path, test, test.Issues[0]));
+        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.WriteStatus(path, [(test, test.Issues[0])], ClashStatus.Resolved));
         Assert.Equal(reexported, File.ReadAllText(path));
     }
 
@@ -374,7 +374,7 @@ public sealed class ClashWorksTests : IDisposable
         ClashIssue issue = Assert.Single(test.Issues);
         Assert.Equal(ClashStatus.Unknown, issue.Status);
         Assert.False(issue.HasStatusCell);
-        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.MarkResolved(path, test, issue));
+        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.WriteStatus(path, [(test, issue)], ClashStatus.Resolved));
         Assert.Equal(report, File.ReadAllText(path));
     }
 
@@ -390,7 +390,7 @@ public sealed class ClashWorksTests : IDisposable
         ClashTest test = Assert.Single(ClashReportReader.Read(path));
         File.WriteAllText(path, Report("bbb"));
 
-        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.MarkResolved(path, test, test.Issues[0]));
+        _ = Assert.Throws<InvalidDataException>(() => ClashReportReader.WriteStatus(path, [(test, test.Issues[0])], ClashStatus.Resolved));
         Assert.Equal(Report("bbb"), File.ReadAllText(path));
     }
 
@@ -405,7 +405,7 @@ public sealed class ClashWorksTests : IDisposable
         ClashTest test = Assert.Single(ClashReportReader.Read(path));
         Assert.True(Assert.Single(test.Issues).HasStatusCell);
 
-        ClashReportReader.MarkResolved(path, test, test.Issues[0]);
+        ClashReportReader.WriteStatus(path, [(test, test.Issues[0])], ClashStatus.Resolved);
 
         ClashIssue reread = Assert.Single(Assert.Single(ClashReportReader.Read(path)).Issues);
         Assert.Equal(ClashStatus.Resolved, reread.Status);
@@ -456,7 +456,7 @@ public sealed class ClashWorksTests : IDisposable
         File.WriteAllBytes(path, latin1.GetBytes(report));
         ClashTest test = Assert.Single(ClashReportReader.Read(path));
 
-        ClashReportReader.MarkResolved(path, test, test.Issues[0]);
+        ClashReportReader.WriteStatus(path, [(test, test.Issues[0])], ClashStatus.Resolved);
 
         Assert.Equal(report.Replace("<td>Active</td>", "<td>Resolved</td>"), latin1.GetString(File.ReadAllBytes(path)));
     }
@@ -475,7 +475,7 @@ public sealed class ClashWorksTests : IDisposable
             <tr><td>Clash 1</td><td>Element ID: 1</td><td>Active</td></tr></table>
             """);
 
-        ClashReportReader.MarkResolved(path, test, test.Issues[0]);
+        ClashReportReader.WriteStatus(path, [(test, test.Issues[0])], ClashStatus.Resolved);
 
         ClashIssue reread = Assert.Single(Assert.Single(ClashReportReader.Read(path)).Issues);
         Assert.Equal(ClashStatus.Resolved, reread.Status);
