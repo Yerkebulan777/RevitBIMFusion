@@ -70,8 +70,21 @@ public sealed class NwcViewService(ILogger Logger)
         {
             if (restoreSectionBox)
             {
-                SetServiceViewSectionBox(doc, view, true);
+                RestoreSectionBox(doc, view);
             }
+        }
+    }
+
+    // Runs after the file is in place: a failure here must not turn a finished export into a failed one.
+    private void RestoreSectionBox(Document doc, View3D view)
+    {
+        try
+        {
+            SetServiceViewSectionBox(doc, view, true);
+        }
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+        {
+            Logger.LogWarning(ex, "Failed to restore the section box of 3D export view {ViewId}", view.Id);
         }
     }
 
@@ -206,7 +219,7 @@ public sealed class NwcViewService(ILogger Logger)
         return viewCollector.OfClass(typeof(ImportInstance)).Cast<ImportInstance>().Any(instance => instance.IsLinked);
     }
 
-    // Linked DWG are not deleted (the file link must survive), so they are hidden on the service view for good: nobody needs CAD there.
+    // Hidden on the service view for good. Linked DWG are hidden, not deleted, because the file link must survive.
     private bool HideServiceElements(Document doc, View3D view)
     {
         try
