@@ -167,7 +167,6 @@ internal static class ClashOpeningTask
     private static readonly string[] _bundledWidth = ["Ширина проема"];
     private static readonly string[] _bundledHeight = ["Высота проема"];
     private static readonly string[] _bundledThickness = ["Толщина"];
-    private const string WrongCategoryMessage = "Отверстия только для ВК, ОВ и оборудования.";
 
     public static ClashOpeningPreview? TryBuildPreview(OpeningPreviewRequest request)
     {
@@ -345,7 +344,7 @@ internal static class ClashOpeningTask
         {
             _logger.LogWarning(ex, "Clash {Clash}: auto-fix skipped: {Reason}", request.Clash, ex.Message);
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, ex.Message,
-                NoIntersection: ex.Message == ClashOpeningGeometry.NoIntersectionMessage,
+                NoIntersection: ex.NoIntersection,
                 Forbidden: ex.Forbidden);
         }
 
@@ -420,19 +419,12 @@ internal static class ClashOpeningTask
             ClashOpeningDecision.Resolution resolution = decision.Resolution;
             // What is already in place cuts nothing new: neither its category nor its size is judged.
             bool placesNew = resolution.Action != ClashOpeningActionKind.AlreadyCurrent && decision.Linked is not { ReplacesOurs: true };
-            if (placesNew && pairs.Exists(pair => !ClashOpeningDecision.TakesOpening(pair.Kind)))
+            ClashOpeningFacts[] clashes = [.. pairs.Select((pair, index) => new ClashOpeningFacts(pair.Kind, measured.Bodies[index], measured.Host.Depth))];
+            var planFacts = new ClashOpeningPlanFacts(mode, clashes, resolution.Sized, placesNew);
+            ClashOpeningRefusal? planRefusal = ClashOpeningRules.RefusePlan(planFacts, settings, UnitManager.MmToFoot(1));
+            if (planRefusal is not null)
             {
-                throw new ClashOpeningException(WrongCategoryMessage) { Forbidden = true };
-            }
-            if (placesNew && pairs.Where((pair, index) => StopsShort(pair, measured.Bodies[index], measured.Host)).Any())
-            {
-                throw new ClashOpeningException("Оборудование не проходит конструкцию насквозь: отверстие запрещено.") { Forbidden = true };
-            }
-            if (placesNew && ClashOpeningSizing.ExceedsDiagonal(resolution.Sized, settings.MaxOpeningDiagonalMm, UnitManager.MmToFoot(1)))
-            {
-                string noun = mode == ClashOpeningMode.Opening ? "отверстия" : "задания";
-                throw new ClashOpeningException(
-                    $"Диагональ {noun} превышает {settings.MaxOpeningDiagonalMm} мм. Сделайте вручную.");
+                throw new ClashOpeningException(planRefusal);
             }
 
             string levelText = FormattableString.Invariant($"{level.Name} ({UnitManager.FootToWholeMm(level.ProjectElevation):0} mm)");
@@ -579,15 +571,16 @@ internal static class ClashOpeningTask
         foreach (ResolvedPair pair in pairs)
         {
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
-            // After the measurement, so a clash that is gone still reports no intersection; before the diagonal a long run exceeds.
-            if (LiesAlongSlab(pair))
+            // After the measurement, so a clash that is gone still reports no intersection.
+            bool onFloor = pair.Host.Element is Floor;
+            double[]? serviceAxesZ = onFloor && pair.Kind is (ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct)
+                ? [.. pair.Source.ServiceDirections().Select(direction => direction.Z)]
+                : null;
+            var clash = new ClashOpeningFacts(pair.Kind, body, host.Depth, onFloor, serviceAxesZ);
+            ClashOpeningRefusal? clashRefusal = ClashOpeningRules.RefuseClash(clash, settings, UnitManager.MmToFoot(1));
+            if (clashRefusal is not null)
             {
-                throw new ClashOpeningException("Труба или воздуховод вдоль перекрытия: отверстие запрещено.") { Forbidden = true };
-            }
-            // A service that takes no opening at all must not have that refusal hidden by its size.
-            if (ClashOpeningDecision.TakesOpening(pair.Kind) && !StopsShort(pair, body, host) && ClashOpeningSizing.ExceedsDiagonal(body, settings.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
-            {
-                throw new ClashOpeningException($"Диагональ коллизии превышает {settings.MaxClashDiagonalMm} мм.");
+                throw new ClashOpeningException(clashRefusal);
             }
             bodies.Add(body);
             maxClearanceMm = Math.Max(maxClearanceMm, settings.GetClearanceMm(pair.Kind));

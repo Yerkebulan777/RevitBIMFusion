@@ -38,10 +38,12 @@
         <Compile Include="..\ClashWorksModule\Core\ClashOpeningDecision.cs" Link="ClashWorksModule\Core\ClashOpeningDecision.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashOpeningPartAtom.cs" Link="ClashWorksModule\Core\ClashOpeningPartAtom.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashOpeningPresentation.cs" Link="ClashWorksModule\Core\ClashOpeningPresentation.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashOpeningRules.cs" Link="ClashWorksModule\Core\ClashOpeningRules.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashOpeningSettings.cs" Link="ClashWorksModule\Core\ClashOpeningSettings.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashOpeningSizing.cs" Link="ClashWorksModule\Core\ClashOpeningSizing.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashOpeningSymbolSelector.cs" Link="ClashWorksModule\Core\ClashOpeningSymbolSelector.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashReportReader.cs" Link="ClashWorksModule\Core\ClashReportReader.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashReportStatusWriter.cs" Link="ClashWorksModule\Core\ClashReportStatusWriter.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashReviewSession.cs" Link="ClashWorksModule\Core\ClashReviewSession.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashSectionBoxMath.cs" Link="ClashWorksModule\Core\ClashSectionBoxMath.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashWallJoinRules.cs" Link="ClashWorksModule\Core\ClashWallJoinRules.cs" />
@@ -59,6 +61,8 @@
 
     <!-- The clash review panel's rules, tested through IClashReviewHost without Revit or WPF. -->
     <ItemGroup>
+        <Compile Include="..\ClashWorksModule\Ui\ClashAutoFixSession.cs" Link="ClashWorksModule\Ui\ClashAutoFixSession.cs" />
+        <Compile Include="..\ClashWorksModule\Ui\ClashReviewActivity.cs" Link="ClashWorksModule\Ui\ClashReviewActivity.cs" />
         <Compile Include="..\ClashWorksModule\Ui\ClashReviewViewModel.cs" Link="ClashWorksModule\Ui\ClashReviewViewModel.cs" />
         <Compile Include="..\ClashWorksModule\Ui\ClashWallGroupsViewModel.cs" Link="ClashWorksModule\Ui\ClashWallGroupsViewModel.cs" />
         <Compile Include="..\ClashWorksModule\Ui\IClashReviewHost.cs" Link="ClashWorksModule\Ui\IClashReviewHost.cs" />

@@ -1,0 +1,133 @@
+using ClashWorksModule.Core;
+using Xunit;
+
+namespace ClashWorksModule.Tests;
+
+// The order of the opening rules over measured facts: the one refusal a clash gets when more than one would apply.
+public sealed class ClashOpeningRulesTests
+{
+    private const double FeetPerMm = 1 / 304.8;
+    private const string AlongSlab = "Труба или воздуховод вдоль перекрытия: отверстие запрещено.";
+    private const string WrongCategory = "Отверстия только для ВК, ОВ и оборудования.";
+    private const string StopsShortText = "Оборудование не проходит конструкцию насквозь: отверстие запрещено.";
+
+    private static readonly ClashOpeningSettings Settings = new();
+
+    [Theory]
+    [InlineData(nameof(ClashOpeningServiceKind.Duct), true, 0, 0, true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), true, 0, 0.04, true)] // laid to fall
+    [InlineData(nameof(ClashOpeningServiceKind.Duct), false, 0, 0, false)] // the same run through a wall
+    [InlineData(nameof(ClashOpeningServiceKind.Duct), true, 0, 1, false)] // a tee with a vertical branch
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), true, 0, 0, false)]
+    [InlineData(nameof(ClashOpeningServiceKind.Tray), true, 0, 0, false)]
+    public void OnlyALevelPipeOrDuctOnASlabRunsAlongIt(string kind, bool onFloor, double firstAxisZ, double secondAxisZ, bool along)
+    {
+        var clash = Clash(Enum.Parse<ClashOpeningServiceKind>(kind), 200, 200, onFloor: onFloor, axesZ: [firstAxisZ, secondAxisZ]);
+
+        ClashOpeningRefusal? refusal = ClashOpeningRules.RefuseClash(clash, Settings, FeetPerMm);
+
+        Assert.Equal(along ? AlongSlab : null, refusal?.Message);
+        Assert.Equal(along, refusal?.Forbidden == true);
+    }
+
+    [Fact]
+    public void RunWithoutADirectionIsNotJudgedToLieAlongTheSlab()
+    {
+        var clash = Clash(ClashOpeningServiceKind.Duct, 200, 200, onFloor: true);
+
+        Assert.Null(ClashOpeningRules.RefuseClash(clash, Settings, FeetPerMm));
+    }
+
+    [Fact]
+    public void AlongSlabIsRefusedBeforeTheSizeOfTheRun()
+    {
+        var run = Clash(ClashOpeningServiceKind.Duct, 4000, 200, onFloor: true, axesZ: [0, 0]);
+
+        ClashOpeningRefusal? refusal = ClashOpeningRules.RefuseClash(run, Settings, FeetPerMm);
+
+        Assert.Equal(AlongSlab, refusal?.Message);
+    }
+
+    [Fact]
+    public void TrayKeepsTheRefusalOfThePlanInsteadOfOneAboutItsSize() =>
+        Assert.Null(ClashOpeningRules.RefuseClash(Clash(ClashOpeningServiceKind.Tray, 4000, 200), Settings, FeetPerMm));
+
+    [Fact]
+    public void EquipmentStoppingShortKeepsTheRefusalOfThePlanInsteadOfOneAboutItsSize() =>
+        Assert.Null(ClashOpeningRules.RefuseClash(Clash(ClashOpeningServiceKind.Equipment, 4000, 200, minZMm: 0, maxZMm: 100), Settings, FeetPerMm));
+
+    [Theory]
+    [InlineData(900, 1200, null)] // exactly 1500 mm
+    [InlineData(1600, 100, "Диагональ коллизии превышает 1500 мм.")]
+    public void LongClashIsLeftByHandByItsDiagonal(double widthMm, double heightMm, string? message)
+    {
+        var pipe = Clash(ClashOpeningServiceKind.Pipe, widthMm, heightMm);
+
+        ClashOpeningRefusal? refusal = ClashOpeningRules.RefuseClash(pipe, Settings, FeetPerMm);
+
+        Assert.Equal(message, refusal?.Message);
+        Assert.False(refusal?.Forbidden == true);
+    }
+
+    [Fact]
+    public void NewOpeningForATrayIsForbidden()
+    {
+        ClashOpeningRefusal? refusal = RefuseNewPlan(Clash(ClashOpeningServiceKind.Pipe, 200, 200), Clash(ClashOpeningServiceKind.Tray, 200, 200));
+
+        Assert.Equal(WrongCategory, refusal?.Message);
+        Assert.True(refusal?.Forbidden == true);
+    }
+
+    [Fact]
+    public void CategoryIsRefusedBeforeEquipmentThatStopsShort()
+    {
+        ClashOpeningFacts pipe = Clash(ClashOpeningServiceKind.Pipe, 200, 200);
+        ClashOpeningFacts tray = Clash(ClashOpeningServiceKind.Tray, 200, 200);
+        ClashOpeningFacts sunk = Clash(ClashOpeningServiceKind.Equipment, 200, 200, minZMm: 0, maxZMm: 100);
+
+        Assert.Equal(StopsShortText, RefuseNewPlan(pipe, sunk)?.Message);
+        Assert.Equal(WrongCategory, RefuseNewPlan(pipe, tray, sunk)?.Message);
+    }
+
+    [Fact]
+    public void WhatIsInPlaceIsJudgedNeitherByCategoryNorBySize()
+    {
+        ClashOpeningFacts tray = Clash(ClashOpeningServiceKind.Tray, 200, 200);
+        ClashOpeningFacts sunk = Clash(ClashOpeningServiceKind.Equipment, 200, 200, minZMm: 0, maxZMm: 100);
+        var inPlace = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [tray, sunk], Sized(4000, 4000), PlacesNew: false);
+
+        Assert.Null(ClashOpeningRules.RefusePlan(inPlace, Settings, FeetPerMm));
+    }
+
+    [Theory]
+    [InlineData(nameof(ClashOpeningMode.Opening), 1800, 2400, null)] // exactly 3000 mm
+    [InlineData(nameof(ClashOpeningMode.Opening), 3000, 3000, "Диагональ отверстия превышает 3000 мм. Сделайте вручную.")]
+    [InlineData(nameof(ClashOpeningMode.Task), 3000, 3000, "Диагональ задания превышает 3000 мм. Сделайте вручную.")]
+    public void OversizedOpeningIsLeftByHand(string mode, double widthMm, double heightMm, string? message)
+    {
+        var plan = new ClashOpeningPlanFacts(Enum.Parse<ClashOpeningMode>(mode), [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(widthMm, heightMm), PlacesNew: true);
+
+        ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings, FeetPerMm);
+
+        Assert.Equal(message, refusal?.Message);
+        Assert.False(refusal?.Forbidden == true);
+    }
+
+    [Fact]
+    public void ElementsThatNoLongerMeetCountAsSolvedNotForbidden()
+    {
+        Assert.Equal(ClashOpeningRefusalKind.NoIntersection, ClashOpeningRefusal.NoIntersection.Kind);
+        Assert.False(ClashOpeningRefusal.NoIntersection.Forbidden);
+        Assert.Equal("Элементы не пересекаются.", ClashOpeningRefusal.NoIntersection.Message);
+    }
+
+    private static ClashOpeningRefusal? RefuseNewPlan(params ClashOpeningFacts[] clashes) =>
+        ClashOpeningRules.RefusePlan(new ClashOpeningPlanFacts(ClashOpeningMode.Opening, clashes, Sized(500, 500), PlacesNew: true), Settings, FeetPerMm);
+
+    // The host faces are at Z 0 and 200 mm; a service through it runs from -10 to 210.
+    private static ClashOpeningFacts Clash(ClashOpeningServiceKind kind, double widthMm, double heightMm, double minZMm = -10, double maxZMm = 210, bool onFloor = false, double[]? axesZ = null) =>
+        new(kind, new Box3D(0, 0, minZMm * FeetPerMm, widthMm * FeetPerMm, heightMm * FeetPerMm, maxZMm * FeetPerMm), (0, 200 * FeetPerMm), onFloor, axesZ);
+
+    private static Box3D Sized(double widthMm, double heightMm) =>
+        new(0, 0, -10 * FeetPerMm, widthMm * FeetPerMm, heightMm * FeetPerMm, 210 * FeetPerMm);
+}

@@ -105,19 +105,29 @@ internal sealed class ClashOpeningException : InvalidOperationException
     {
     }
 
+    public ClashOpeningException(ClashOpeningRefusal refusal) : base(refusal.Message)
+    {
+        Kind = refusal.Kind;
+    }
+
+    /// <summary>The rule that refused, when one did.</summary>
+    public ClashOpeningRefusalKind Kind { get; init; }
+
     /// <summary>
     /// What the log adds to the message: the measurements and state that explain the rejection. Never shown to the user.
     /// </summary>
     public string? Details { get; init; }
 
     /// <summary>The rules forbid an opening for this clash: it goes to «Активн.».</summary>
-    public bool Forbidden { get; init; }
+    public bool Forbidden => Kind == ClashOpeningRefusalKind.Forbidden;
+
+    /// <summary>The elements no longer meet: the clash counts as solved, whatever the report says.</summary>
+    public bool NoIntersection => Kind == ClashOpeningRefusalKind.NoIntersection;
 }
 
 internal static class ClashOpeningGeometry
 {
     public const double MinimumIntersectionVolume = 1e-9;
-    public const string NoIntersectionMessage = "Элементы не пересекаются.";
     private const double Tolerance = ClashOpeningSizing.Tolerance;
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashOpeningGeometry));
 
@@ -255,7 +265,7 @@ internal static class ClashOpeningGeometry
         Box3D? body = MeasureBody(source, context, out bool meetsHost);
         if (!meetsHost && !(body is { } standing && context.OwnOpenings?.Any(opening => ClashOpeningDecision.StandsIn(standing, opening)) == true))
         {
-            throw new ClashOpeningException(NoIntersectionMessage);
+            throw new ClashOpeningException(ClashOpeningRefusal.NoIntersection);
         }
         return body ?? throw new ClashOpeningException("Не удалось измерить элемент.");
     }

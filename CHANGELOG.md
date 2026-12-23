@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **ClashWorks** internals, with no change of behaviour: the refusals of the opening rules are decided in one place over measured facts (`ClashOpeningRules`), in the same order for the preview, the press and the auto-fix; statuses are written into the report by one status writer, whose failed writes get one log line each; and what the review window waits for is owned by one module, so its busy checks and its progress line cannot disagree. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** has separate **По статусу** and **По группам** filters, aligned above the snapshot. Both filters can be used together. [ClashWorks](Docs/ClashWorks.md).
 
 - **AutoDIM `MeanDensity`** now scores the mean segment length of the chain (span of faces / segments): −1 at ≤ `MeanSegmentWorstMm` (100 mm), +1 at ≥ `MeanSegmentBestMm` (1000 mm), linear between (0 at 550 mm). Segments under `MinDimensionMm` (30 mm) are not counted, and stage 09 re-measures it on the selected faces like StepDensity. Faces per metre of line length counted empty line tails as room. Settings `MeanDensityBestFacesPerMeter` and `MeanDensityWorstFacesPerMeter` are replaced. [Model](Docs/AutoDimension-Model.md#средняя-плотность-meandensity).
