@@ -73,6 +73,9 @@ internal static class ClashWallJoinRules
         return ClashWallFit.None;
     }
 
+    /// <summary>A profile trim keeps one piece of wall and the same number of loops: no new hole, none opened.</summary>
+    public static bool IsEdgeTrim(int solids, int loopsBefore, int loopsAfter) => solids == 1 && loopsBefore == loopsAfter;
+
     /// <summary>The depth of a trim is the smaller facade side of an overlap piece.</summary>
     public static bool ExceedsTrim(double du, double dz, double max) => Math.Min(du, dz) > max + LengthTolerance;
 

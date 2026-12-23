@@ -64,6 +64,7 @@ internal static class ClashWallTrimTask
 
                 XYZ origin = line.GetEndPoint(0);
                 var shapes = new List<(Facade Facade, double Area, Box3D Box)>(pieces.Count);
+                var faces = new List<PlanarFace>();
                 foreach (Solid piece in pieces)
                 {
                     (double frontArea, XYZ front) = FaceArea(piece, wall.Orientation);
@@ -82,6 +83,7 @@ internal static class ClashWallTrimTask
                         return Skipped($"Глубина подрезки превышает {settings.MaxTrimMm} мм.");
                     }
                     shapes.Add((facade, frontArea, Bounds(Points(piece))));
+                    faces.AddRange(Facing(piece, wall.Orientation));
                 }
 
                 FamilyInstance[] inserts = Inserts(document, wall);
@@ -95,12 +97,15 @@ internal static class ClashWallTrimTask
                     ? ClashWallJoinRules.Fit(whole.Sides, shapes[0].Facade.Sides, shapes[0].Area,
                         document.Application.ShortCurveTolerance)
                     : ClashWallFit.None;
+                double expected = own.Solids.Sum(solid => Math.Abs(solid.Volume)) - volume;
                 if (fit == ClashWallFit.None)
                 {
-                    return Skipped("Параметрами стену не подогнать: нужна подрезка профиля.");
+                    return IsAttached(wall)
+                        ? Skipped("Верх или низ стены присоединён: исправьте вручную.")
+                        : ClashWallProfileTask.Execute(
+                            document, wall, faces, () => IsTrimmed(wall, other, expected, volume), clash);
                 }
 
-                double expected = own.Solids.Sum(solid => Math.Abs(solid.Volume)) - volume;
                 string? reason = null;
                 ElementId? id = ClashOpeningTransaction.RunTransaction(
                     document,
@@ -207,6 +212,10 @@ internal static class ClashWallTrimTask
         return moved ? "Вставки стены сместились бы: исправьте вручную." : null;
     }
 
+    private static bool IsAttached(Wall wall) =>
+        wall.get_Parameter(BuiltInParameter.WALL_TOP_IS_ATTACHED).AsInteger() != 0
+        || wall.get_Parameter(BuiltInParameter.WALL_BOTTOM_IS_ATTACHED).AsInteger() != 0;
+
     private static void Add(Wall wall, BuiltInParameter id, double delta)
     {
         Parameter parameter = wall.get_Parameter(id);
@@ -259,7 +268,7 @@ internal static class ClashWallTrimTask
     {
         double area = 0;
         XYZ weighted = XYZ.Zero;
-        foreach (PlanarFace face in solid.Faces.OfType<PlanarFace>().Where(item => item.FaceNormal.IsAlmostEqualTo(normal)))
+        foreach (PlanarFace face in Facing(solid, normal))
         {
             using Mesh mesh = face.Triangulate();
             for (int i = 0; i < mesh.NumTriangles; i++)
@@ -275,6 +284,9 @@ internal static class ClashWallTrimTask
         }
         return (area, area > 0 ? weighted / area : XYZ.Zero);
     }
+
+    private static IEnumerable<PlanarFace> Facing(Solid solid, XYZ normal) =>
+        solid.Faces.OfType<PlanarFace>().Where(face => face.FaceNormal.IsAlmostEqualTo(normal));
 
     private static IEnumerable<XYZ> Points(Solid solid) =>
         solid.Edges.Cast<Edge>().SelectMany(edge => edge.Tessellate());

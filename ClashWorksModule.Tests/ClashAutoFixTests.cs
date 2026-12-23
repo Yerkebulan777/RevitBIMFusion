@@ -155,6 +155,16 @@ public sealed class ClashAutoFixTests
     public void TrimDepthIsTheSmallerSide(double du, double dz, double max, bool expected) =>
         Assert.Equal(expected, ClashWallJoinRules.ExceedsTrim(du, dz, max));
 
+    [Theory]
+    [InlineData(1, 1, 1, true)]
+    [InlineData(1, 2, 2, true)]
+    [InlineData(1, 1, 2, false)]  // would make a hole
+    [InlineData(1, 2, 1, false)]  // would open an existing hole
+    [InlineData(2, 1, 2, false)]  // splits the wall
+    [InlineData(0, 1, 0, false)]  // removes the wall
+    public void OnlyTheOuterContourMayChange(int solids, int before, int after, bool expected) =>
+        Assert.Equal(expected, ClashWallJoinRules.IsEdgeTrim(solids, before, after));
+
     [Fact]
     public void SummaryCountsJoinedWalls()
     {

@@ -93,8 +93,11 @@ internal static class ClashOpeningTransaction
         }
     }
 
-    private sealed class RollBackTaskFailures : IFailuresPreprocessor
+    internal sealed class RollBackTaskFailures : IFailuresPreprocessor
     {
+        /// <summary>A sketch scope shows a kept warning in a dialog; deleting it lets a batch run go on.</summary>
+        public bool DeleteWarnings { get; set; }
+
         public ElementId? NewFamilyId { get; set; }
         public bool AnyCutFailure { get; set; }
         private int _cutErrors;
@@ -125,6 +128,10 @@ internal static class ClashOpeningTransaction
                 else if (severity == FailureSeverity.Warning)
                 {
                     Warnings.Add(message.GetDescriptionText());
+                    if (DeleteWarnings)
+                    {
+                        failures.DeleteWarning(message);
+                    }
                 }
             }
             return Errors.Count > 0 ? FailureProcessingResult.ProceedWithRollBack : FailureProcessingResult.Continue;
