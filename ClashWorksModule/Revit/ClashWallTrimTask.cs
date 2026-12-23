@@ -1,0 +1,295 @@
+using Autodesk.Revit.DB;
+using ClashWorksModule.Core;
+using CommonUtils.Logging;
+using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
+
+namespace ClashWorksModule.Revit;
+
+/// <summary>Trims a wall of the active model where its geometry cannot be joined with a wall or floor.</summary>
+internal static class ClashWallTrimTask
+{
+    private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallTrimTask));
+
+    /// <summary>A rectangle on the wall's facade: U along the location line from its start, Z up.</summary>
+    private readonly record struct Facade(double MinU, double MaxU, double MinZ, double MaxZ)
+    {
+        public (double MinU, double MaxU, double MinZ, double MaxZ) Sides => (MinU, MaxU, MinZ, MaxZ);
+    }
+
+    public static ClashAutoFixExecutionResult Execute(
+        Document document, Wall wall, ClashOpeningElement cutter, ClashWallGroupSettings? groups,
+        ClashOpeningSettings settings, string clash)
+    {
+        if (groups is not null && groups.ClassifyPrefix(ClashHostKind.Wall,
+                ClashWallPrefix.Extract(ClashWallScanHandler.ReadMark(wall))) != ClashWallGroup.Cut)
+        {
+            return Skipped("Стена не в группе «Авто».");
+        }
+        if (wall.IsStackedWallMember || wall.GroupId != ElementId.InvalidElementId)
+        {
+            return Skipped("Стена в группе или составной стене: исправьте вручную.");
+        }
+        if (wall.Location is not LocationCurve { Curve: Line line } location)
+        {
+            return Skipped("Непрямая стена: исправьте вручную.");
+        }
+        if (IsParallelWall(cutter, line.Direction))
+        {
+            return Skipped("Параллельная стена: исправьте вручную.");
+        }
+
+        try
+        {
+            using ExtractedElementGeometry own = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(wall);
+            using ExtractedElementGeometry other =
+                ClashGeometryExtractor.ExtractElementSolidsAndMeshes(cutter.Element, cutter.ToProject);
+            if (ClashWallJoinTask.Overlap(own, other) is not { } overlap)
+            {
+                return Skipped("Не удалось проверить объёмную геометрию.");
+            }
+
+            var pieces = new List<Solid>();
+            try
+            {
+                double volume = overlap.Sum(solid => Math.Abs(solid.Volume));
+                if (volume <= ClashOpeningGeometry.MinimumIntersectionVolume)
+                {
+                    return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Пересечения уже нет.");
+                }
+                foreach (Solid solid in overlap.Where(item => Math.Abs(item.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume))
+                {
+                    pieces.AddRange(SolidUtils.SplitVolumes(solid));
+                }
+
+                XYZ origin = line.GetEndPoint(0);
+                var shapes = new List<(Facade Facade, double Area, Box3D Box)>(pieces.Count);
+                foreach (Solid piece in pieces)
+                {
+                    (double frontArea, XYZ front) = FaceArea(piece, wall.Orientation);
+                    (double backArea, XYZ back) = FaceArea(piece, wall.Orientation.Negate());
+                    XYZ offset = front - back;
+                    double shift = (offset - (wall.Orientation * offset.DotProduct(wall.Orientation))).GetLength();
+                    if (!ClashWallJoinRules.IsPrism(Math.Abs(piece.Volume), frontArea, backArea, shift, wall.Width))
+                    {
+                        return Skipped("Пересечение не насквозь или под углом: исправьте вручную.");
+                    }
+
+                    Facade facade = Project([piece], origin, line.Direction);
+                    if (ClashWallJoinRules.ExceedsTrim(facade.MaxU - facade.MinU, facade.MaxZ - facade.MinZ,
+                            UnitManager.MmToFoot(settings.MaxTrimMm)))
+                    {
+                        return Skipped($"Глубина подрезки превышает {settings.MaxTrimMm} мм.");
+                    }
+                    shapes.Add((facade, frontArea, Bounds(Points(piece))));
+                }
+
+                FamilyInstance[] inserts = Inserts(document, wall);
+                if (inserts.Any(insert => Touches(insert, shapes.Select(shape => shape.Box))))
+                {
+                    return Skipped("Пересечение задевает вставку стены: исправьте вручную.");
+                }
+
+                Facade whole = Project(own.Solids, origin, line.Direction);
+                ClashWallFit fit = shapes.Count == 1 && !HasSketch(wall)
+                    ? ClashWallJoinRules.Fit(whole.Sides, shapes[0].Facade.Sides, shapes[0].Area,
+                        document.Application.ShortCurveTolerance)
+                    : ClashWallFit.None;
+                if (fit == ClashWallFit.None)
+                {
+                    return Skipped("Параметрами стену не подогнать: нужна подрезка профиля.");
+                }
+
+                double expected = own.Solids.Sum(solid => Math.Abs(solid.Volume)) - volume;
+                string? reason = null;
+                ElementId? id = ClashOpeningTransaction.RunTransaction(
+                    document,
+                    "Подгонка стены по коллизии",
+                    "Revit не изменил стену.",
+                    () =>
+                    {
+                        reason = Apply(document, wall, location, fit, whole, shapes[0].Facade, inserts);
+                        if (reason is not null)
+                        {
+                            return null;
+                        }
+                        document.Regenerate();
+                        if (IsTrimmed(wall, other, expected, volume))
+                        {
+                            return wall.Id;
+                        }
+                        reason = "После изменения пересечение осталось или стена потеряла лишний объём, изменение отменено.";
+                        return null;
+                    },
+                    rollBackCutFailures: true);
+
+                if (id is null)
+                {
+                    return Skipped(reason ?? "Revit не изменил стену.");
+                }
+
+                _logger.LogInformation("Clash {Clash}: wall trimmed: wall={Wall}, fit={Fit}",
+                    clash, ElementIdHelper.GetRaw(wall.Id), fit);
+                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Trimmed,
+                    fit is ClashWallFit.Top or ClashWallFit.Bottom ? "Смещение стены изменено." : "Конец стены передвинут.", id);
+            }
+            finally
+            {
+                pieces.ForEach(piece => piece.Dispose());
+                overlap.ForEach(solid => solid.Dispose());
+            }
+        }
+        catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
+        {
+            _logger.LogWarning(ex, "Clash {Clash}: wall not trimmed: {Reason}; {Details}",
+                clash, ex.Message, (ex as ClashOpeningException)?.Details);
+            return Skipped(ex is ClashOpeningException ? ex.Message : "Не удалось подрезать стену.");
+        }
+
+        static ClashAutoFixExecutionResult Skipped(string reason) => new(ClashAutoFixOutcome.Skipped, reason);
+    }
+
+    private static bool IsParallelWall(ClashOpeningElement cutter, XYZ direction)
+    {
+        if (cutter.Element is not Wall { Location: LocationCurve { Curve: Line line } })
+        {
+            return false;
+        }
+        XYZ other = cutter.ToProject?.OfVector(line.Direction) ?? line.Direction;
+        return other.CrossProduct(direction).GetLength() < 1e-3;
+    }
+
+    // Changes the parameter; the reason it cannot, else null.
+    private static string? Apply(Document document, Wall wall, LocationCurve location, ClashWallFit fit,
+        Facade whole, Facade overlap, FamilyInstance[] inserts)
+    {
+        bool hasTopLevel = wall.get_Parameter(BuiltInParameter.WALL_HEIGHT_TYPE).AsElementId() != ElementId.InvalidElementId;
+        if (fit == ClashWallFit.Top)
+        {
+            if (wall.get_Parameter(BuiltInParameter.WALL_TOP_IS_ATTACHED).AsInteger() != 0)
+            {
+                return "Верх стены присоединён: исправьте вручную.";
+            }
+            Add(wall, hasTopLevel ? BuiltInParameter.WALL_TOP_OFFSET : BuiltInParameter.WALL_USER_HEIGHT_PARAM,
+                overlap.MinZ - whole.MaxZ);
+            return null;
+        }
+        if (fit == ClashWallFit.Bottom)
+        {
+            if (wall.get_Parameter(BuiltInParameter.WALL_BOTTOM_IS_ATTACHED).AsInteger() != 0)
+            {
+                return "Низ стены присоединён: исправьте вручную.";
+            }
+            double raise = overlap.MaxZ - whole.MinZ;
+            Add(wall, BuiltInParameter.WALL_BASE_OFFSET, raise);
+            if (!hasTopLevel)
+            {
+                Add(wall, BuiltInParameter.WALL_USER_HEIGHT_PARAM, -raise);
+            }
+            return null;
+        }
+
+        var before = inserts.Select(insert => (insert.Location as LocationPoint)?.Point).ToArray();
+        int end = fit == ClashWallFit.Start ? 0 : 1;
+        WallUtils.DisallowWallJoinAtEnd(wall, end);
+        document.Regenerate();
+
+        var line = (Line)location.Curve;
+        XYZ start = line.GetEndPoint(0);
+        location.Curve = fit == ClashWallFit.Start
+            ? Line.CreateBound(start + (line.Direction * Math.Max(0, overlap.MaxU)), line.GetEndPoint(1))
+            : Line.CreateBound(start, start + (line.Direction * Math.Min(line.Length, overlap.MinU)));
+        document.Regenerate();
+
+        bool moved = inserts.Select(insert => (insert.Location as LocationPoint)?.Point)
+            .Zip(before, (now, was) => now is not null && was is not null && !now.IsAlmostEqualTo(was))
+            .Any(changed => changed);
+        return moved ? "Вставки стены сместились бы: исправьте вручную." : null;
+    }
+
+    private static void Add(Wall wall, BuiltInParameter id, double delta)
+    {
+        Parameter parameter = wall.get_Parameter(id);
+        parameter.Set(parameter.AsDouble() + delta);
+    }
+
+    // The clash is gone and the wall lost the overlap, no more: within 1 % of it.
+    private static bool IsTrimmed(Wall wall, ExtractedElementGeometry other, double expected, double overlapVolume)
+    {
+        using ExtractedElementGeometry after = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(wall);
+        if (ClashWallJoinTask.Overlap(after, other) is not { } left)
+        {
+            return false;
+        }
+        double common = left.Sum(solid => Math.Abs(solid.Volume));
+        left.ForEach(solid => solid.Dispose());
+        return common <= ClashOpeningGeometry.MinimumIntersectionVolume
+            && Math.Abs(after.Solids.Sum(solid => Math.Abs(solid.Volume)) - expected) <= 0.01 * overlapVolume;
+    }
+
+    // A wall with an edited profile has a sketch; parameters no longer describe its outline.
+    private static bool HasSketch(Wall wall)
+    {
+        using var filter = new ElementClassFilter(typeof(Sketch));
+        return wall.GetDependentElements(filter).Count > 0;
+    }
+
+    private static FamilyInstance[] Inserts(Document document, Wall wall)
+    {
+        using var collector = new FilteredElementCollector(document);
+        var found = new HashSet<ElementId>(wall.FindInserts(true, true, true, true));
+        return collector.OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>()
+            .Where(instance => found.Contains(instance.Id) || instance.Host?.Id == wall.Id)
+            .ToArray();
+    }
+
+    private static bool Touches(Element insert, IEnumerable<Box3D> overlaps)
+    {
+        using BoundingBoxXYZ? box = insert.get_BoundingBox(null);
+        if (box is null)
+        {
+            return false;
+        }
+        Box3D bounds = Bounds([box.Min, box.Max]);
+        return overlaps.Any(overlap => ClashOpeningSizing.Overlaps(bounds, overlap));
+    }
+
+    // The area of the faces looking along the normal, and their area-weighted centre.
+    private static (double Area, XYZ Center) FaceArea(Solid solid, XYZ normal)
+    {
+        double area = 0;
+        XYZ weighted = XYZ.Zero;
+        foreach (PlanarFace face in solid.Faces.OfType<PlanarFace>().Where(item => item.FaceNormal.IsAlmostEqualTo(normal)))
+        {
+            using Mesh mesh = face.Triangulate();
+            for (int i = 0; i < mesh.NumTriangles; i++)
+            {
+                MeshTriangle triangle = mesh.get_Triangle(i);
+                XYZ a = triangle.get_Vertex(0);
+                XYZ b = triangle.get_Vertex(1);
+                XYZ c = triangle.get_Vertex(2);
+                double part = (b - a).CrossProduct(c - a).GetLength() / 2;
+                area += part;
+                weighted += (a + b + c) * (part / 3);
+            }
+        }
+        return (area, area > 0 ? weighted / area : XYZ.Zero);
+    }
+
+    private static IEnumerable<XYZ> Points(Solid solid) =>
+        solid.Edges.Cast<Edge>().SelectMany(edge => edge.Tessellate());
+
+    private static Facade Project(IEnumerable<Solid> solids, XYZ origin, XYZ direction)
+    {
+        XYZ[] points = solids.SelectMany(Points).ToArray();
+        double[] u = points.Select(point => (point - origin).DotProduct(direction)).ToArray();
+        return new Facade(u.Min(), u.Max(), points.Min(point => point.Z), points.Max(point => point.Z));
+    }
+
+    private static Box3D Bounds(IEnumerable<XYZ> points)
+    {
+        XYZ[] all = points.ToArray();
+        return new Box3D(all.Min(p => p.X), all.Min(p => p.Y), all.Min(p => p.Z),
+            all.Max(p => p.X), all.Max(p => p.Y), all.Max(p => p.Z));
+    }
+}

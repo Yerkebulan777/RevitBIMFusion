@@ -103,28 +103,48 @@ internal static class ClashWallJoinTask
     {
         using ExtractedElementGeometry a = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(first);
         using ExtractedElementGeometry b = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(second);
-        if (a.Solids.Count == 0 || b.Solids.Count == 0 || a.Meshes.Count != 0 || b.Meshes.Count != 0)
+        if (Overlap(a, b) is not { } pieces)
         {
             return null;
         }
 
         double common = 0;
+        foreach (Solid piece in pieces)
+        {
+            common += Math.Abs(piece.Volume);
+            piece.Dispose();
+        }
+        return (common, a.Solids.Sum(solid => Math.Abs(solid.Volume)), b.Solids.Sum(solid => Math.Abs(solid.Volume)));
+    }
+
+    /// <summary>
+    /// The common solids of two elements, for the caller to dispose. Null when either has no solid-only geometry
+    /// or Revit cannot compare them.
+    /// </summary>
+    internal static List<Solid>? Overlap(ExtractedElementGeometry a, ExtractedElementGeometry b)
+    {
+        if (a.Solids.Count == 0 || b.Solids.Count == 0 || a.Meshes.Count != 0 || b.Meshes.Count != 0)
+        {
+            return null;
+        }
+
+        var pieces = new List<Solid>();
         try
         {
             foreach (Solid left in a.Solids)
             {
                 foreach (Solid right in b.Solids)
                 {
-                    using Solid overlap = BooleanOperationsUtils.ExecuteBooleanOperation(left, right, BooleanOperationsType.Intersect);
-                    common += Math.Abs(overlap.Volume);
+                    pieces.Add(BooleanOperationsUtils.ExecuteBooleanOperation(left, right, BooleanOperationsType.Intersect));
                 }
             }
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
-            _logger.LogWarning(ex, "Walls {First} and {Second}: solids cannot be compared", first.Id, second.Id);
+            _logger.LogWarning(ex, "Solids cannot be compared");
+            pieces.ForEach(piece => piece.Dispose());
             return null;
         }
-        return (common, a.Solids.Sum(solid => Math.Abs(solid.Volume)), b.Solids.Sum(solid => Math.Abs(solid.Volume)));
+        return pieces;
     }
 }

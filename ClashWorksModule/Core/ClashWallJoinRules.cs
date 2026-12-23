@@ -1,7 +1,23 @@
 namespace ClashWorksModule.Core;
 
+/// <summary>The wall parameter that removes a clash: an offset or an end of the location line.</summary>
+internal enum ClashWallFit
+{
+    None,
+    Top,
+    Bottom,
+    Start,
+    End,
+}
+
 internal static class ClashWallJoinRules
 {
+    /// <summary>Relative tolerance of volumes and areas.</summary>
+    private const double SizeTolerance = 0.01;
+
+    /// <summary>Feet; about Revit's short curve tolerance.</summary>
+    private const double LengthTolerance = 0.0025;
+
     /// <summary>Feet; wall widths closer than this are equal.</summary>
     private const double WidthTolerance = 1e-6;
 
@@ -14,6 +30,51 @@ internal static class ClashWallJoinRules
         : secondKind == ClashHostKind.Floor ? first
         : first == ClashWallGroup.Cut || second == ClashWallGroup.Cut ? ClashWallGroup.Cut
         : ClashWallGroup.Manual;
+
+    /// <summary>
+    /// Whether an overlap piece goes straight through the wall: the same area on both faces, one right behind
+    /// the other, and the volume of a prism between them.
+    /// </summary>
+    public static bool IsPrism(double volume, double frontArea, double backArea, double shift, double wallWidth) =>
+        frontArea > 0
+        && Math.Abs(frontArea - backArea) <= SizeTolerance * frontArea
+        && Math.Abs(volume - (frontArea * wallWidth)) <= SizeTolerance * frontArea * wallWidth
+        && shift <= LengthTolerance;
+
+    /// <summary>
+    /// Which wall parameter removes the overlap, both given in the wall's facade axes: U runs along the location
+    /// line from start to end. <see cref="ClashWallFit.None"/> leaves the wall to the profile trim.
+    /// </summary>
+    public static ClashWallFit Fit(
+        (double MinU, double MaxU, double MinZ, double MaxZ) wall,
+        (double MinU, double MaxU, double MinZ, double MaxZ) overlap,
+        double overlapArea,
+        double tolerance)
+    {
+        // A slanted or notched overlap has the bounding box of a strip but less area: an offset would take too much.
+        double box = (overlap.MaxU - overlap.MinU) * (overlap.MaxZ - overlap.MinZ);
+        if (overlapArea < box * (1 - SizeTolerance))
+        {
+            return ClashWallFit.None;
+        }
+
+        bool start = overlap.MinU <= wall.MinU + tolerance;
+        bool end = overlap.MaxU >= wall.MaxU - tolerance;
+        bool bottom = overlap.MinZ <= wall.MinZ + tolerance;
+        bool top = overlap.MaxZ >= wall.MaxZ - tolerance;
+        if (start && end)
+        {
+            return top == bottom ? ClashWallFit.None : top ? ClashWallFit.Top : ClashWallFit.Bottom;
+        }
+        if (top && bottom)
+        {
+            return start == end ? ClashWallFit.None : start ? ClashWallFit.Start : ClashWallFit.End;
+        }
+        return ClashWallFit.None;
+    }
+
+    /// <summary>The depth of a trim is the smaller facade side of an overlap piece.</summary>
+    public static bool ExceedsTrim(double du, double dz, double max) => Math.Min(du, dz) > max + LengthTolerance;
 
     /// <summary>Only a wall in «Авто» may lose volume, and a skipped wall is never touched.</summary>
     public static bool CanJoin(ClashWallGroup cutting, ClashWallGroup cut) =>

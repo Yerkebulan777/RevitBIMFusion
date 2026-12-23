@@ -125,6 +125,36 @@ public sealed class ClashAutoFixTests
         Assert.Contains("стена подрезана: 1", summary.FormatSummary());
     }
 
+    [Theory]
+    [InlineData(2.0, 4.0, 4.0, 0.0, true)]   // prism through the whole wall
+    [InlineData(1.2, 4.0, 4.0, 0.0, false)]  // part of the thickness
+    [InlineData(2.0, 4.0, 0.0, 0.0, false)]  // does not reach the far face
+    [InlineData(2.0, 4.0, 4.0, 0.2, false)]  // crosses at an angle
+    [InlineData(0.0, 0.0, 0.0, 0.0, false)]
+    public void OverlapMustBeAStraightPrism(double volume, double front, double back, double shift, bool expected) =>
+        Assert.Equal(expected, ClashWallJoinRules.IsPrism(volume, front, back, shift, 0.5));
+
+    [Theory] // wall is 10 long, 3 high
+    [InlineData(0, 10, 2.8, 3, 2.0, (int)ClashWallFit.Top)]
+    [InlineData(0, 10, 0, 0.2, 2.0, (int)ClashWallFit.Bottom)]
+    [InlineData(0, 0.3, 0, 3, 0.9, (int)ClashWallFit.Start)]
+    [InlineData(9.7, 10, 0, 3, 0.9, (int)ClashWallFit.End)]
+    [InlineData(0, 4, 2.8, 3, 0.8, (int)ClashWallFit.None)]   // part of the length
+    [InlineData(4, 4.3, 0, 3, 0.9, (int)ClashWallFit.None)]   // splits the wall
+    [InlineData(0, 10, 0, 3, 30.0, (int)ClashWallFit.None)]   // whole wall
+    [InlineData(0, 10, 2.8, 3, 1.0, (int)ClashWallFit.None)]  // slanted, not a rectangle
+    public void OnlyAFullStripOnOneSideFitsParameters(
+        double minU, double maxU, double minZ, double maxZ, double area, int expected) =>
+        Assert.Equal((ClashWallFit)expected,
+            ClashWallJoinRules.Fit((0, 10, 0, 3), (minU, maxU, minZ, maxZ), area, 0.001));
+
+    [Theory]
+    [InlineData(10.0, 3.0, 3.0, false)]
+    [InlineData(10.0, 3.5, 3.0, true)]
+    [InlineData(3.5, 3.5, 3.0, true)]
+    public void TrimDepthIsTheSmallerSide(double du, double dz, double max, bool expected) =>
+        Assert.Equal(expected, ClashWallJoinRules.ExceedsTrim(du, dz, max));
+
     [Fact]
     public void SummaryCountsJoinedWalls()
     {
