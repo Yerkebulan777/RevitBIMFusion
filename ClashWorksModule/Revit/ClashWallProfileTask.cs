@@ -105,8 +105,8 @@ internal static class ClashWallProfileTask
             {
                 return "Новый контур стены не замкнут: исправьте вручную.";
             }
+            // Commit regenerates; Regenerate here would be outside a transaction and throw.
             scope.Commit(new ClashOpeningTransaction.RollBackTaskFailures { AnyCutFailure = true, DeleteWarnings = true });
-            document.Regenerate();
             return null;
         }
         finally
