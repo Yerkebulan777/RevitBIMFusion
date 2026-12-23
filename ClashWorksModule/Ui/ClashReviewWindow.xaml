@@ -86,18 +86,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
-            <RowDefinition MaxHeight="360">
-                <RowDefinition.Style>
-                    <Style TargetType="RowDefinition">
-                        <Setter Property="Height" Value="0" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsSettingsOpen}" Value="True">
-                                <Setter Property="Height" Value="2*" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </RowDefinition.Style>
-            </RowDefinition>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -243,6 +232,9 @@
                     <Button DockPanel.Dock="Right" Height="28" Padding="8,0" Margin="8,0,0,0"
                             Command="{Binding OpenWallGroupsCommand}" Content="Группы конструкций…"
                             ToolTip="Выбрать стены и перекрытия для автоисправления" />
+                    <Button DockPanel.Dock="Right" Height="28" Padding="8,0" Margin="8,0,0,0"
+                            Click="OpenLimitsWindow" Content="Пороги…"
+                            ToolTip="Зазоры, округление и ограничения для автоисправления" />
                     <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"
                                ToolTip="Режим можно изменить в разделе «Исправить»">
                         <TextBlock.Style>
@@ -273,7 +265,7 @@
                            Text="Стены и перекрытия группы «Авто» во всём текущем отчёте. Фильтры и выделение строк не ограничивают обработку." />
                 <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="Firebrick" TextWrapping="Wrap"
                            Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}"
-                           Text="Откройте «Исправить» и проверьте значения в настройках." />
+                           Text="Откройте «Пороги…» и проверьте значения." />
                 <Button DockPanel.Dock="Right" Height="32" Padding="12,0" FontWeight="SemiBold"
                         Command="{Binding AutoFixCommand}" Content="Запустить…"
                         ToolTipService.ShowOnDisabled="True"
@@ -289,8 +281,12 @@
                 Margin="0,8,0,0" Padding="12" Background="#F7F9FB" CornerRadius="5"
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Top" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"
-                           Text="Настройки исправления" />
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <Button DockPanel.Dock="Right" Height="28" Padding="8,0" Margin="8,0,0,0"
+                            Click="OpenLimitsWindow" Content="Пороги…"
+                            ToolTip="Зазоры, округление и ограничения в отдельном окне. Его можно не закрывать во время проверки." />
+                    <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="Настройки исправления" />
+                </DockPanel>
                 <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="0,10,0,0" MinHeight="40">
                     <Button Tag="&#xE91B;" FontWeight="SemiBold" Margin="0,0,4,0" Padding="4,0"
                             Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
@@ -306,96 +302,28 @@
                 <TextBlock DockPanel.Dock="Bottom" Margin="0,4,0,0" Foreground="Firebrick" FontSize="11" TextWrapping="Wrap"
                            Text="{Binding SettingsErrorText}"
                            Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="0,0,6,0">
-                        <StackPanel.Resources>
-                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                                <EventSetter Event="LostFocus" Handler="OnSettingsLostFocus" />
-                                <EventSetter Event="KeyDown" Handler="OnSettingsKeyDown" />
-                            </Style>
-                        </StackPanel.Resources>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
-                                       Text="Локальная конструкция" />
-                            <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}">
-                                <ComboBoxItem Content="Отверстие" />
-                                <ComboBoxItem Content="Задание" />
-                            </ComboBox>
-                            <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
-                                       Text="Тип семейства" />
-                            <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
-                                      ItemsSource="{Binding SymbolChoices}" SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
-                                      IsEnabled="{Binding SymbolChoiceEnabled}"
-                                      ToolTip="Тип задания («Авто» — по разделу модели)" />
-                        </Grid>
-
-                        <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Зазоры, мм" />
-                        <UniformGrid Rows="1">
-                            <StackPanel Margin="0,2,6,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Трубы" />
-                                <TextBox ToolTip="Трубы" Text="{Binding PipeClearanceText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Margin="3,2,3,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Воздуховоды" />
-                                <TextBox ToolTip="Воздуховоды" Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Margin="6,2,0,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Лотки и короба" />
-                                <TextBox ToolTip="Лотки и короба" Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                        </UniformGrid>
-                        <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Округление, мм" />
-                        <UniformGrid Rows="1">
-                            <StackPanel Margin="0,2,6,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Шаг размера" />
-                                <TextBox ToolTip="Округление ширины и высоты" Text="{Binding SizeStepText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Margin="3,2,3,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Шаг отметки" />
-                                <TextBox ToolTip="Шаг привязки отметки" Text="{Binding ElevationStepText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                        </UniformGrid>
-                        <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Text="Ограничения, мм" />
-                        <UniformGrid Columns="3">
-                            <StackPanel Margin="0,2,6,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Подрезка стены" />
-                                <TextBox ToolTip="Наибольшая глубина подрезки стены" Text="{Binding MaxTrimText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Margin="3,2,3,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Диагональ коллизии" />
-                                <TextBox ToolTip="Наибольшая диагональ коллизии" Text="{Binding MaxClashDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Margin="6,2,0,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Диагональ проёма" />
-                                <TextBox ToolTip="Наибольшая диагональ проёма или задания" Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Margin="0,2,6,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Избыток проёма" />
-                                <TextBox ToolTip="Проём больше нужного сильнее этого не уменьшается" Text="{Binding MaxCorrectionText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Margin="3,2,3,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Мин. толщина" />
-                                <TextBox ToolTip="Тоньше этого проём не нужен" Text="{Binding MinHostThicknessText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Margin="6,2,0,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Порог объединения" />
-                                <TextBox ToolTip="Порог объединения соседних отверстий" Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                            <StackPanel Margin="0,2,6,0">
-                                <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="Дубликат стены, %" />
-                                <TextBox ToolTip="Доля общего объёма, при которой стена считается дубликатом" Text="{Binding DuplicatePercentText, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                        </UniformGrid>
-                    </StackPanel>
-                </ScrollViewer>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
+                               Text="Локальная конструкция" />
+                    <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}">
+                        <ComboBoxItem Content="Отверстие" />
+                        <ComboBoxItem Content="Задание" />
+                    </ComboBox>
+                    <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
+                               Text="Тип семейства" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
+                              ItemsSource="{Binding SymbolChoices}" SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
+                              IsEnabled="{Binding SymbolChoiceEnabled}"
+                              ToolTip="Тип задания («Авто» — по разделу модели)" />
+                </Grid>
             </DockPanel>
         </Border>
 

@@ -414,6 +414,22 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public void ClosingLimitsKeepsValidValuesAndRestoresTheLastOnesOtherwise()
+    {
+        var (vm, host) = Create();
+        vm.MaxTrimText = "700";
+        vm.CommitOrRestoreSettings();
+        Assert.Equal(700, Assert.Single(host.Saved).MaxTrimMm);
+
+        vm.MaxTrimText = "много";
+        vm.CommitOrRestoreSettings();
+
+        Assert.False(vm.HasSettingsError);
+        Assert.Equal("700", vm.MaxTrimText);
+        Assert.Single(host.Saved);
+    }
+
+    [Fact]
     public void SettingsValidEditIsSavedOnceAndUnchangedCommitIsSilent()
     {
         var (vm, host) = Create();

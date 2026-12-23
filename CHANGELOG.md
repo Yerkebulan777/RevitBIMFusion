@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **ClashWorks** keeps every fix threshold (clearances, rounding, limits) in one **Пороги…** window that stays open during the review; a change recalculates the selected clash. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** fixes a single clash of a basic wall with a wall or floor from **Исправить → Исправить стену**: the same join and trim as in auto-fix, regardless of the group. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** auto-fix resolves a clash of two basic walls of the active model by joining their geometry; no opening is made. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** wall and floor group «Вырезать» is renamed to «Авто»; saved rules are kept. [ClashWorks](Docs/ClashWorks.md).

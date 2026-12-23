@@ -1551,6 +1551,16 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         return true;
     }
 
+    /// <summary>For the closing limits window: a wrong value must not stay behind it and block the fix buttons.</summary>
+    internal void CommitOrRestoreSettings()
+    {
+        if (!TryCommitSettings())
+        {
+            ApplySettingsToUi();
+            HasSettingsError = false;
+        }
+    }
+
     private void SaveAndRefreshOpeningPreview()
     {
         _host.SaveSettings(_openingSettings);

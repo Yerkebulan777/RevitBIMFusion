@@ -41,6 +41,7 @@ public sealed partial class ClashReviewWindow : Window
     private readonly ClashReviewViewModel _viewModel;
     private readonly List<(string Property, ListSortDirection Direction)> _columnSorts = [];
     private ClashWallGroupsWindow? _wallGroupsWindow;
+    private ClashLimitsWindow? _limitsWindow;
 
     // Also retries selection checks that could not be queued while Revit was busy.
     private readonly DispatcherTimer _progressTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
@@ -72,13 +73,18 @@ public sealed partial class ClashReviewWindow : Window
             return false;
         }
 
+        BringToFront(window);
+        return true;
+    }
+
+    private static void BringToFront(Window window)
+    {
         if (window.WindowState == WindowState.Minimized)
         {
             window.WindowState = WindowState.Normal;
         }
 
         window.Activate();
-        return true;
     }
 
     /// <summary>Closes the open window while the application still runs, before Revit tears it down with its own windows.</summary>
@@ -89,6 +95,7 @@ public sealed partial class ClashReviewWindow : Window
         base.OnClosed(e);
         _open = null;
         _wallGroupsWindow?.Close();
+        _limitsWindow?.Close();
         _progressTimer.Stop();
         _viewModel.Close();
         _host.Dispose();
@@ -98,11 +105,7 @@ public sealed partial class ClashReviewWindow : Window
     {
         if (_wallGroupsWindow is { } existing)
         {
-            if (existing.WindowState == WindowState.Minimized)
-            {
-                existing.WindowState = WindowState.Normal;
-            }
-            existing.Activate();
+            BringToFront(existing);
             return;
         }
 
@@ -128,6 +131,20 @@ public sealed partial class ClashReviewWindow : Window
         window = new ClashWallGroupsWindow(viewModel) { Owner = this };
         window.Closed += (_, _) => _wallGroupsWindow = null;
         _wallGroupsWindow = window;
+        window.Show();
+    }
+
+    private void OpenLimitsWindow(object sender, RoutedEventArgs args)
+    {
+        if (_limitsWindow is { } existing)
+        {
+            BringToFront(existing);
+            return;
+        }
+
+        var window = new ClashLimitsWindow(_viewModel) { Owner = this };
+        window.Closed += (_, _) => _limitsWindow = null;
+        _limitsWindow = window;
         window.Show();
     }
 
@@ -163,19 +180,6 @@ public sealed partial class ClashReviewWindow : Window
     private void OnAutoFixOpened(object sender, RoutedEventArgs args) => _viewModel.IsSettingsOpen = false;
 
     private void OnSettingsOpened(object sender, RoutedEventArgs args) => AutoFixPanelToggle.IsChecked = false;
-
-    private void OnSettingsLostFocus(object sender, RoutedEventArgs args) => _viewModel.CommitSettingsCommand.Execute(null);
-
-    private void OnSettingsKeyDown(object sender, KeyEventArgs args)
-    {
-        if (args.Key != Key.Return)
-        {
-            return;
-        }
-
-        args.Handled = true;
-        _viewModel.CommitSettingsCommand.Execute(null);
-    }
 
     // The grid's source is the report's issues; the view model decides which rows pass the filters.
     private void ShowProjectIssues()
