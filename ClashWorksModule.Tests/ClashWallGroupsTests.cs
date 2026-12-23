@@ -225,6 +225,22 @@ public sealed class ClashWallGroupsTests
     }
 
     [Fact]
+    public void FindWallPairNeedsTwoLocalWalls()
+    {
+        ClashWallScanSnapshot snapshot = ClashWallScanSnapshot.Build("Model",
+            [(1, ClashHostKind.Wall, "СЖМ-1"), (2, ClashHostKind.Wall, "ПМ-2"), (3, ClashHostKind.Floor, "ПМ-3")]);
+        (string, string, string?) key = ("Model", @"C:\Model.rvt", null);
+        ClashElement Local(long id) => new(id, "Model", @"C:\Model.rvt");
+        (string, string)? Find(ClashElement first, ClashElement second) => ClashWallScanSnapshot.FindWallPair(
+            new ClashIssue("A", "G", ClashStatus.New, "", first, second, null), key, snapshot.HostById);
+
+        Assert.Equal(("СЖМ", "ПМ"), Find(Local(1), Local(2)));
+        Assert.Null(Find(Local(1), Local(3)));
+        Assert.Null(Find(Local(1), new ClashElement(2, "OV", @"C:\OV.rvt")));
+        Assert.Null(Find(Local(1), Local(1)));
+    }
+
+    [Fact]
     public void ScanSnapshotAggregatesSamplesAndFindsLocalWallPrefix()
     {
         ClashWallScanSnapshot snapshot = ClashWallScanSnapshot.Build("Model_AR",

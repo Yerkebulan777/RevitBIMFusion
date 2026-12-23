@@ -443,6 +443,27 @@ internal sealed record ClashWallScanSnapshot(
         return new ClashWallScanSnapshot(modelName, prefixes, hostById);
     }
 
+    public static (string First, string Second)? FindWallPair(
+        ClashIssue issue,
+        (string ModelName, string ModelPath, string? CentralPath) projectKey,
+        IReadOnlyDictionary<long, (ClashHostKind Kind, string Prefix)> hostById)
+    {
+        if (issue.FirstElement?.Id == issue.SecondElement?.Id)
+        {
+            return null;
+        }
+
+        string? first = WallPrefix(issue.FirstElement);
+        string? second = WallPrefix(issue.SecondElement);
+        return first is null || second is null ? null : (first, second);
+
+        string? WallPrefix(ClashElement? element) =>
+            element is not null && element.MatchesProject(projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath)
+            && hostById.TryGetValue(element.Id, out (ClashHostKind Kind, string Prefix) entry) && entry.Kind == ClashHostKind.Wall
+                ? entry.Prefix
+                : null;
+    }
+
     public static (ClashHostKind Kind, string Prefix)? FindHost(
         ClashIssue issue,
         (string ModelName, string ModelPath, string? CentralPath) projectKey,

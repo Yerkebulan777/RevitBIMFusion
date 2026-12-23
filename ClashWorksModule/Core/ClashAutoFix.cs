@@ -26,6 +26,8 @@ internal sealed record ClashAutoFixPlan(
     ClashOpeningMode LocalHostMode,
     bool MarkResolved)
 {
+    public int WallPairCount => Candidates.Count(issue => issue.IsWallPair);
+
     public string FormatConfirmationMessage()
     {
         var text = new StringBuilder();
@@ -39,6 +41,10 @@ internal sealed record ClashAutoFixPlan(
                 ? $"Будет обработано коллизий (перекрытия «Вырезать»): {Candidates.Count}"
                 : $"Будет обработано коллизий (стены «Вырезать»): {Candidates.Count}";
         text.AppendLine(candidatesLine);
+        if (WallPairCount > 0)
+        {
+            text.AppendLine($"Из них пар стен (объединение): {WallPairCount}");
+        }
 
         AppendSkip(text, "Конструкции «Пропустить»", SkippedWallSkipCount);
         AppendSkip(text, "Конструкции «Вручную»", SkippedWallManualCount);
@@ -205,17 +211,22 @@ internal static class ClashAutoFix
                 skippedIncomplete++;
                 continue;
             }
-            if (issue.WallGroup == ClashWallGroup.Skip)
+            // A wall pair is skipped if either wall says so, and needs one wall in «Вырезать».
+            ClashWallGroup group = !issue.IsWallPair ? issue.WallGroup
+                : issue.WallGroup == ClashWallGroup.Skip || issue.SecondWallGroup == ClashWallGroup.Skip ? ClashWallGroup.Skip
+                : issue.WallGroup == ClashWallGroup.Cut || issue.SecondWallGroup == ClashWallGroup.Cut ? ClashWallGroup.Cut
+                : ClashWallGroup.Manual;
+            if (group == ClashWallGroup.Skip)
             {
                 skippedWallSkip++;
                 continue;
             }
-            if (issue.WallGroup == ClashWallGroup.Manual)
+            if (group == ClashWallGroup.Manual)
             {
                 skippedWallManual++;
                 continue;
             }
-            if (issue.WallGroup != ClashWallGroup.Cut)
+            if (group != ClashWallGroup.Cut)
             {
                 skippedNonWall++;
                 continue;

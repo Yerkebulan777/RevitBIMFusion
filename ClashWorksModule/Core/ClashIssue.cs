@@ -122,6 +122,13 @@ internal sealed record ClashIssue(
         }
     }
 
+    /// <summary>Mark prefix of the second wall; set only when both elements are local basic walls.</summary>
+    public string? SecondWallPrefix { get; set; }
+
+    public ClashWallGroup SecondWallGroup { get; set; }
+
+    public bool IsWallPair => SecondWallPrefix is not null;
+
     /// <summary>Assigned wall group for a clash against a local basic wall.</summary>
     public ClashWallGroup WallGroup
     {

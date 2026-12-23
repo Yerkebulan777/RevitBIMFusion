@@ -19,7 +19,8 @@ public sealed class ClashAutoFixTests
         ClashStatus status = ClashStatus.New,
         bool isLinkMissing = false,
         int listOrder = 0,
-        ClashHostKind? hostKind = null)
+        ClashHostKind? hostKind = null,
+        ClashWallGroup? second = null)
     {
         var issue = new ClashIssue(
             name,
@@ -35,7 +36,29 @@ public sealed class ClashAutoFixTests
             IsLinkMissing = isLinkMissing,
             ListOrder = listOrder,
         };
+        if (second is { } secondGroup)
+        {
+            issue.SecondWallPrefix = "X";
+            issue.SecondWallGroup = secondGroup;
+        }
         return issue;
+    }
+
+    [Theory]
+    [InlineData((int)ClashWallGroup.Cut, (int)ClashWallGroup.Manual, 1, 0, 0)]
+    [InlineData((int)ClashWallGroup.Manual, (int)ClashWallGroup.Cut, 1, 0, 0)]
+    [InlineData((int)ClashWallGroup.Cut, (int)ClashWallGroup.Skip, 0, 1, 0)]
+    [InlineData((int)ClashWallGroup.Skip, (int)ClashWallGroup.Cut, 0, 1, 0)]
+    [InlineData((int)ClashWallGroup.Manual, (int)ClashWallGroup.Manual, 0, 0, 1)]
+    public void BuildPlanSelectsWallPairsByBothGroups(int first, int second, int candidates, int skip, int manual)
+    {
+        ClashIssue issue = MakeIssue("A", 1, wallGroup: (ClashWallGroup)first, second: (ClashWallGroup)second);
+
+        ClashAutoFixPlan plan = ClashAutoFix.BuildPlan([issue], ProjectKey, new ClashOpeningSettings());
+
+        Assert.Equal((candidates, candidates, skip, manual),
+            (plan.Candidates.Count, plan.WallPairCount, plan.SkippedWallSkipCount, plan.SkippedWallManualCount));
+        Assert.Equal(candidates > 0, plan.FormatConfirmationMessage().Contains("Из них пар стен (объединение): 1"));
     }
 
     private static string WriteReport(string directory, string fileName, params (string Name, ClashStatus Status, long LocalId, long LinkId)[] rows) =>
