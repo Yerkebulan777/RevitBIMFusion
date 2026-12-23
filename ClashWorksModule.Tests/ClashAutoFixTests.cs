@@ -61,6 +61,33 @@ public sealed class ClashAutoFixTests
         Assert.Equal(candidates > 0, plan.FormatConfirmationMessage().Contains("Из них пар стен (объединение): 1"));
     }
 
+    [Theory]
+    [InlineData(95, 100, 500, true)]
+    [InlineData(94, 100, 500, false)]
+    [InlineData(95, 500, 100, true)]
+    public void WallDuplicateIsMeasuredAgainstSmallerWall(double common, double first, double second, bool expected) =>
+        Assert.Equal(expected, ClashWallJoinRules.IsDuplicate(common, first, second));
+
+    [Theory]
+    [InlineData(0.4, 0.2, false, 2, 1, true)]   // thicker wins over the current order
+    [InlineData(0.2, 0.4, true, 1, 2, false)]
+    [InlineData(0.2, 0.2, true, 2, 1, true)]    // equal: keep the current order
+    [InlineData(0.2, 0.2, false, 1, 2, false)]
+    [InlineData(0.2, 0.2, null, 1, 2, true)]    // equal, not joined: lower ID
+    [InlineData(0.2, 0.2, null, 2, 1, false)]
+    public void ThickerWallCuts(double first, double second, bool? already, long firstId, long secondId, bool expected) =>
+        Assert.Equal(expected, ClashWallJoinRules.FirstCuts(first, second, already, firstId, secondId));
+
+    [Fact]
+    public void SummaryCountsJoinedWalls()
+    {
+        var summary = new ClashAutoFixSummary(1);
+        summary.Record(new ClashAutoFixStepResult(MakeIssue("A", 1), ClashAutoFixOutcome.Joined, ""));
+
+        Assert.True(summary.HasModelChanges);
+        Assert.Contains("стены объединены: 1", summary.FormatSummary());
+    }
+
     private static string WriteReport(string directory, string fileName, params (string Name, ClashStatus Status, long LocalId, long LinkId)[] rows) =>
         WriteReport(directory, fileName, rows.Select(r => (r.Name, r.Status, r.LocalId, r.LinkId, @"C:\OV.rvt")).ToArray());
 

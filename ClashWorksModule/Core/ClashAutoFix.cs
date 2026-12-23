@@ -7,6 +7,7 @@ internal enum ClashAutoFixOutcome
     Created,
     Updated,
     Merged,
+    Joined,
     AlreadyCurrent,
     Skipped,
     Failed,
@@ -88,6 +89,7 @@ internal sealed class ClashAutoFixSummary(int total)
     public int Created { get; set; }
     public int Updated { get; set; }
     public int Merged { get; set; }
+    public int Joined { get; set; }
     public int AlreadyCurrent { get; set; }
     public int Skipped { get; set; }
     public int Failed { get; set; }
@@ -96,7 +98,7 @@ internal sealed class ClashAutoFixSummary(int total)
     public bool Cancelled { get; set; }
     public bool HtmlSaveError { get; set; }
 
-    public bool HasModelChanges => Created + Updated + Merged > 0;
+    public bool HasModelChanges => Created + Updated + Merged + Joined > 0;
 
     public ClashMessageSeverity Severity =>
         Failed > 0 || HtmlSaveError
@@ -118,6 +120,9 @@ internal sealed class ClashAutoFixSummary(int total)
                 break;
             case ClashAutoFixOutcome.Merged:
                 Merged++;
+                break;
+            case ClashAutoFixOutcome.Joined:
+                Joined++;
                 break;
             case ClashAutoFixOutcome.AlreadyCurrent:
                 AlreadyCurrent++;
@@ -145,6 +150,7 @@ internal sealed class ClashAutoFixSummary(int total)
         AddPart(parts, "создано", Created);
         AddPart(parts, "обновлено", Updated);
         AddPart(parts, "объединено", Merged);
+        AddPart(parts, "стены объединены", Joined);
         AddPart(parts, "уже актуально", AlreadyCurrent);
         AddPart(parts, "статус «Исправлено»", MarkedResolved);
         AddPart(parts, "не подтверждено пересечение", ResolutionCheckFailed);

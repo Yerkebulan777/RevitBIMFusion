@@ -928,10 +928,11 @@ internal sealed class ClashFocusHandler(
         string message = execution.Message;
         bool canMarkResolved = request.OpeningSettings.AutoFixMarkResolved
             && request.Issue.HasStatusCell
-            && execution.Outcome is ClashAutoFixOutcome.Created or ClashAutoFixOutcome.Updated or ClashAutoFixOutcome.Merged or ClashAutoFixOutcome.AlreadyCurrent;
+            && execution.Outcome is ClashAutoFixOutcome.Created or ClashAutoFixOutcome.Updated or ClashAutoFixOutcome.Merged
+                or ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.AlreadyCurrent;
         if (canMarkResolved)
         {
-            if (request.OpeningSettings.LocalHostMode == ClashOpeningMode.Opening)
+            if (request.OpeningSettings.LocalHostMode == ClashOpeningMode.Opening || execution.RequiresIntersectionCheck)
             {
                 try
                 {

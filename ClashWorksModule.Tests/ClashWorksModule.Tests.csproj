@@ -44,6 +44,7 @@
         <Compile Include="..\ClashWorksModule\Core\ClashReportReader.cs" Link="ClashWorksModule\Core\ClashReportReader.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashReviewSession.cs" Link="ClashWorksModule\Core\ClashReviewSession.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashSectionBoxMath.cs" Link="ClashWorksModule\Core\ClashSectionBoxMath.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashWallJoinRules.cs" Link="ClashWorksModule\Core\ClashWallJoinRules.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashWallGroups.cs" Link="ClashWorksModule\Core\ClashWallGroups.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileSystem\FileCleaner.cs" />
         <Compile Include="..\CommonUtils\Helpers\StringHelper.cs" Link="CommonUtils\Helpers\StringHelper.cs" />
