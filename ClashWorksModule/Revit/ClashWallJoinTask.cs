@@ -6,100 +6,143 @@ using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
 
-/// <summary>Joins the geometry of two clashing walls of the active model in one transaction.</summary>
+/// <summary>
+/// Removes a clash of a local basic wall with a wall or floor: two elements of the active model are joined first;
+/// a linked construction, or a refused join, leaves the wall to <see cref="ClashWallTrimTask"/>.
+/// </summary>
 internal static class ClashWallJoinTask
 {
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallJoinTask));
 
     public static ClashAutoFixExecutionResult Execute(
-        Document document, Wall first, Wall second, ClashWallGroupSettings? settings, ClashOpeningSettings limits, string clash)
+        Document document, ClashOpeningElement first, ClashOpeningElement second, ClashWallGroupSettings? groups,
+        ClashOpeningSettings settings, string clash)
     {
-        if (first.IsStackedWallMember || second.IsStackedWallMember)
+        ClashAutoFixExecutionResult result = JoinOrTrim(document, first, second, groups, settings, clash);
+        // The status of a construction pair is written only after every layer is verified clear, in task mode too.
+        return result with
+        {
+            RequiresClearCheck = result.Outcome
+                is ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.Trimmed or ClashAutoFixOutcome.AlreadyCurrent,
+        };
+    }
+
+    private static ClashAutoFixExecutionResult JoinOrTrim(
+        Document document, ClashOpeningElement first, ClashOpeningElement second, ClashWallGroupSettings? groups,
+        ClashOpeningSettings settings, string clash)
+    {
+        if (first.Element is Wall { IsStackedWallMember: true } || second.Element is Wall { IsStackedWallMember: true })
         {
             return Skipped("Часть составной стены: объедините вручную.");
         }
 
+        // The wall that may change comes first.
+        (ClashOpeningElement own, ClashOpeningElement other) =
+            first is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } } ? (first, second) : (second, first);
+        var wall = (Wall)own.Element;
+        bool otherIsLocalWall = other is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } };
+        if (!otherIsLocalWall && other is not { Link: null, Element: Floor })
+        {
+            return ClashWallTrimTask.Execute(document, wall, other, groups, settings, clash);
+        }
+
         try
         {
-            if (Measure(first, second) is not { } volumes)
+            if (Measure(wall, other.Element) is not { } volumes)
             {
-                return Skipped("Не удалось проверить объёмную геометрию стен.");
+                return Skipped("Не удалось проверить объёмную геометрию.");
             }
             if (volumes.Common <= ClashOpeningGeometry.MinimumIntersectionVolume)
             {
-                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Стены уже не пересекаются.");
-            }
-            if (ClashWallJoinRules.IsDuplicate(volumes.Common, volumes.First, volumes.Second, limits.DuplicatePercent))
-            {
-                return Skipped("Дубликат стены: удалите лишнюю вручную.");
+                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
             }
 
-            bool joined = JoinGeometryUtils.AreElementsJoined(document, first, second);
-            bool firstCuts = ClashWallJoinRules.FirstCuts(
-                first.Width,
-                second.Width,
-                joined ? JoinGeometryUtils.IsCuttingElementInJoin(document, first, second) : null,
-                ElementIdHelper.GetRaw(first.Id),
-                ElementIdHelper.GetRaw(second.Id));
-            (Wall cutting, Wall cut) = firstCuts ? (first, second) : (second, first);
-
-            if (settings is not null)
+            bool joined = JoinGeometryUtils.AreElementsJoined(document, wall, other.Element);
+            (Element cutting, Element cut) = (other.Element, wall);
+            if (other.Element is Wall otherWall)
             {
-                ClashWallGroup cuttingGroup = Classify(settings, cutting);
-                ClashWallGroup cutGroup = Classify(settings, cut);
-                if (!ClashWallJoinRules.CanJoin(cuttingGroup, cutGroup))
+                if (ClashWallJoinRules.IsDuplicate(volumes.Common, volumes.First, volumes.Second, settings.DuplicatePercent))
                 {
-                    return Skipped("Группы стен не позволяют объединить пару: уступающая стена должна быть в «Авто».");
+                    return Skipped("Дубликат стены: удалите лишнюю вручную.");
                 }
+                bool firstCuts = ClashWallJoinRules.FirstCuts(
+                    wall.Width,
+                    otherWall.Width,
+                    joined ? JoinGeometryUtils.IsCuttingElementInJoin(document, wall, otherWall) : null,
+                    ElementIdHelper.GetRaw(wall.Id),
+                    ElementIdHelper.GetRaw(otherWall.Id));
+                (cutting, cut) = firstCuts ? (wall, otherWall) : (otherWall, (Element)wall);
             }
 
-            ElementId? id = ClashOpeningTransaction.RunTransaction(
-                document,
-                "Объединение стен",
-                "Revit не объединил стены.",
-                () =>
-                {
-                    if (!joined)
-                    {
-                        JoinGeometryUtils.JoinGeometry(document, cutting, cut);
-                    }
-                    if (!JoinGeometryUtils.IsCuttingElementInJoin(document, cutting, cut))
-                    {
-                        JoinGeometryUtils.SwitchJoinOrder(document, cutting, cut);
-                    }
-                    document.Regenerate();
-                    return Measure(first, second) is { } after && after.Common <= ClashOpeningGeometry.MinimumIntersectionVolume
-                        ? cut.Id
-                        : null;
-                },
-                // A door or window that stops cutting its wall is only a warning to Revit.
-                rollBackCutFailures: true);
-
-            if (id is null)
+            if (groups is not null && !ClashWallJoinRules.CanJoin(Classify(groups, cutting), Classify(groups, cut)))
             {
-                return Skipped("После объединения пересечение осталось или не проверяется, изменение отменено.");
+                return Skipped("Группы не позволяют объединить пару: уступающая стена должна быть в «Авто».");
             }
 
-            _logger.LogInformation("Clash {Clash}: walls joined: cutting={Cutting}, cut={Cut}",
-                clash, ElementIdHelper.GetRaw(cutting.Id), ElementIdHelper.GetRaw(cut.Id));
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Joined, "Геометрия объединена.", id);
+            string refusal;
+            try
+            {
+                if (Join(document, cutting, cut, joined))
+                {
+                    _logger.LogInformation("Clash {Clash}: joined: cutting={Cutting}, cut={Cut}",
+                        clash, ElementIdHelper.GetRaw(cutting.Id), ElementIdHelper.GetRaw(cut.Id));
+                    return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Joined, "Геометрия объединена.", cut.Id);
+                }
+                refusal = "После объединения пересечение осталось, изменение отменено.";
+            }
+            catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
+            {
+                _logger.LogWarning(ex, "Clash {Clash}: not joined: {Reason}; {Details}",
+                    clash, ex.Message, (ex as ClashOpeningException)?.Details);
+                refusal = "Revit не объединил геометрию.";
+            }
+
+            var yielding = (Wall)cut;
+            ClashAutoFixExecutionResult trim = ClashWallTrimTask.Execute(document, yielding,
+                new ClashOpeningElement(yielding.Id == wall.Id ? other.Element : wall), groups, settings, clash);
+            return trim.Outcome == ClashAutoFixOutcome.Skipped
+                ? trim with { Message = $"{refusal} {trim.Message}" }
+                : trim;
         }
         catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
         {
-            _logger.LogWarning(ex, "Clash {Clash}: walls not joined: {Reason}; {Details}",
-                clash, ex.Message, (ex as ClashOpeningException)?.Details);
-            return Skipped(ex is ClashOpeningException ? ex.Message : "Не удалось объединить стены.");
+            _logger.LogWarning(ex, "Clash {Clash}: not joined: {Reason}", clash, ex.Message);
+            return Skipped(ex is ClashOpeningException ? ex.Message : "Не удалось объединить геометрию.");
         }
 
         static ClashAutoFixExecutionResult Skipped(string reason) => new(ClashAutoFixOutcome.Skipped, reason);
     }
 
-    private static ClashWallGroup Classify(ClashWallGroupSettings settings, Wall wall) =>
-        settings.ClassifyPrefix(ClashHostKind.Wall,
-            ClashWallPrefix.Extract(ClashWallScanHandler.ReadMark(wall)));
+    // True when the join removed the common volume; it is rolled back otherwise.
+    private static bool Join(Document document, Element cutting, Element cut, bool joined) =>
+        ClashOpeningTransaction.RunTransaction(
+            document,
+            "Объединение геометрии",
+            "Revit не объединил геометрию.",
+            () =>
+            {
+                if (!joined)
+                {
+                    JoinGeometryUtils.JoinGeometry(document, cutting, cut);
+                }
+                if (!JoinGeometryUtils.IsCuttingElementInJoin(document, cutting, cut))
+                {
+                    JoinGeometryUtils.SwitchJoinOrder(document, cutting, cut);
+                }
+                document.Regenerate();
+                return Measure(cutting, cut) is { } after && after.Common <= ClashOpeningGeometry.MinimumIntersectionVolume
+                    ? cut.Id
+                    : null;
+            },
+            // A door or window that stops cutting its wall is only a warning to Revit.
+            rollBackCutFailures: true) is not null;
 
-    // Null when either wall has no solid-only geometry to compare.
-    private static (double Common, double First, double Second)? Measure(Wall first, Wall second)
+    private static ClashWallGroup Classify(ClashWallGroupSettings groups, Element host) =>
+        groups.ClassifyPrefix(host is Floor ? ClashHostKind.Floor : ClashHostKind.Wall,
+            ClashWallPrefix.Extract(ClashWallScanHandler.ReadMark(host)));
+
+    // Null when either element has no solid-only geometry to compare.
+    private static (double Common, double First, double Second)? Measure(Element first, Element second)
     {
         using ExtractedElementGeometry a = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(first);
         using ExtractedElementGeometry b = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(second);

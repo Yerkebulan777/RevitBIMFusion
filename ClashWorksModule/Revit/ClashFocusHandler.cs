@@ -946,10 +946,10 @@ internal sealed class ClashFocusHandler(
         bool canMarkResolved = request.OpeningSettings.AutoFixMarkResolved
             && request.Issue.HasStatusCell
             && execution.Outcome is ClashAutoFixOutcome.Created or ClashAutoFixOutcome.Updated or ClashAutoFixOutcome.Merged
-                or ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.AlreadyCurrent;
+                or ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.Trimmed or ClashAutoFixOutcome.AlreadyCurrent;
         if (canMarkResolved)
         {
-            if (request.OpeningSettings.LocalHostMode == ClashOpeningMode.Opening)
+            if (request.OpeningSettings.LocalHostMode == ClashOpeningMode.Opening || execution.RequiresClearCheck)
             {
                 try
                 {
@@ -993,7 +993,7 @@ internal sealed class ClashFocusHandler(
         return new ClashHandlerUpdate(null, null, false)
         {
             Severity = severity,
-            AutoFixStep = new ClashAutoFixStepResult(request.Issue, execution.Outcome, message, readyToResolve, resolutionCheckFailed, elementId),
+            AutoFixStep = new ClashAutoFixStepResult(request.Issue, execution.Outcome, message, readyToResolve, resolutionCheckFailed, elementId, execution.Abort),
         };
     }
 

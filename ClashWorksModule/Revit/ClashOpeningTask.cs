@@ -24,7 +24,13 @@ internal sealed record ClashOpeningPreview(
 
 internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null);
 
-internal sealed record ClashAutoFixExecutionResult(ClashAutoFixOutcome Outcome, string Message, ElementId? ElementId = null, bool NoIntersection = false);
+internal sealed record ClashAutoFixExecutionResult(
+    ClashAutoFixOutcome Outcome,
+    string Message,
+    ElementId? ElementId = null,
+    bool NoIntersection = false,
+    bool RequiresClearCheck = false,
+    bool Abort = false);
 
 /// <summary>One clash whose task or opening is previewed.</summary>
 internal sealed record OpeningPreviewRequest(
@@ -261,6 +267,9 @@ internal static class ClashOpeningTask
         return new ClashOpeningExecutionResult(true, message, updatedPreview, ElementId: id);
     }
 
+    private static bool IsLocalBasicWall(ClashOpeningElement item) =>
+        item is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } };
+
     public static ClashAutoFixExecutionResult ExecuteAutoFix(
         Document document,
         OpeningPlanRequest request,
@@ -272,10 +281,10 @@ internal static class ClashOpeningTask
         }
 
         (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
-        if (first is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } firstWall }
-            && second is { Link: null, Element: Wall { WallType.Kind: WallKind.Basic } secondWall })
+        if (first.Element is Wall or Floor && second.Element is Wall or Floor
+            && (IsLocalBasicWall(first) || IsLocalBasicWall(second)))
         {
-            return ClashWallJoinTask.Execute(document, firstWall, secondWall, wallGroupSettings, request.Settings.Sanitize(), request.Clash);
+            return ClashWallJoinTask.Execute(document, first, second, wallGroupSettings, request.Settings.Sanitize(), request.Clash);
         }
 
         if (!IsOpeningPair(first.Element, second.Element))
