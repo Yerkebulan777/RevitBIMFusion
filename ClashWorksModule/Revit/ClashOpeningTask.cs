@@ -491,6 +491,12 @@ internal static class ClashOpeningTask
             {
                 throw new ClashOpeningException("Выберите коллизии одной стены или плиты.");
             }
+            if (host.Element is Floor && kind is ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct
+                && source.Element is MEPCurve { Location: LocationCurve { Curve: Line axis } }
+                && ClashOpeningDecision.RunsAlongSlab((source.ToProject?.OfVector(axis.Direction) ?? axis.Direction).Z))
+            {
+                throw new ClashOpeningException("Труба или воздуховод вдоль перекрытия: отверстие запрещено.");
+            }
             if (seenPairs.Add(ClashOpeningSearch.PairKey(source, host)))
             {
                 resolved.Add(new ResolvedPair(host, source, kind));

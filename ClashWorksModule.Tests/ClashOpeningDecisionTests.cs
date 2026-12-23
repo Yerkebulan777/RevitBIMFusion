@@ -11,6 +11,14 @@ public sealed class ClashOpeningDecisionTests
     private static readonly Box3D Required = new(0, 0, -10, 45, 30, 10);
     private static readonly Box3D Sized = new(-2.5, -10, -10, 47.5, 40, 10);
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(-0.03, true)] // 3 % drainage fall
+    [InlineData(0.09, false)]
+    [InlineData(-1, false)]
+    public void ServiceRunningAlongASlabGetsNoOpening(double axisZ, bool expected) =>
+        Assert.Equal(expected, ClashOpeningDecision.RunsAlongSlab(axisZ));
+
     // Required spans X 0..45, Y 0..30; the host faces are at Z -10 and 10.
     [Theory]
     [InlineData(0, 45, -10, 10, nameof(ClashOpeningDecision.LinkedTaskFit.Fits))]

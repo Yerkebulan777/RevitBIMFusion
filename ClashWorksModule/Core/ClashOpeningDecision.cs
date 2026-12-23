@@ -11,6 +11,12 @@ internal static class ClashOpeningDecision
 
     public enum LinkedRole { None, SizesCut, Stands, Blocks }
 
+    // sin 5°: drainage is laid to fall, so a run a few degrees off level still lies along the slab.
+    private const double MaxAlongSlabAxisZ = 0.0872;
+
+    /// <summary>Whether a unit axis lies along a level slab instead of passing through it.</summary>
+    public static bool RunsAlongSlab(double axisZ) => Math.Abs(axisZ) <= MaxAlongSlabAxisZ;
+
     /// <summary>
     /// The link families picked for the clashes: the smallest fitting one of every body that has any, how many bodies
     /// that is, and a family too small for a body nothing fits.
