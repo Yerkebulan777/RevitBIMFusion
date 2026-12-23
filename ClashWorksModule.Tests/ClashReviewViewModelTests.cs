@@ -60,7 +60,15 @@ internal sealed class FakeHost : IClashReviewHost
         return TryRaiseWallScanResult;
     }
     public bool HasPendingClear { get; set; }
-    public bool TryResolve(ClashIssue issue, Func<bool> save) => save();
+    public bool TryResolve(ClashIssue issue, Func<bool> save)
+    {
+        if (issue.Status == ClashStatus.Resolved || !save())
+        {
+            return false;
+        }
+        issue.MarkedResolved = true;
+        return true;
+    }
     public void ForgetUnresolvedLinks() { }
     public bool ConfirmAutoFixResult { get; set; } = true;
     public Action? OnConfirmAutoFix { get; set; }
@@ -963,6 +971,34 @@ public sealed class ClashReviewViewModelTests
 
             Assert.Equal(ClashStatus.New, Assert.Single(Assert.Single(ClashReportReader.Read(report)).Issues).Status);
         }
+    }
+
+    [Theory]
+    [InlineData("Активн.")]
+    [InlineData("Исправлено")]
+    public async Task ResolveMarksTheWholeMergedClashAsResolved(string outer)
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = Path.Combine(temp.Create(), "merged.html");
+        var (vm, host) = await ImportMergedRowsAsync(report, outer, "Активн.");
+        host.IsReportDocumentActive = true;
+        host.CanResolveResult = true;
+        ClashIssue issue = Assert.Single(vm.ProjectIssues, row => !row.IsInner);
+        vm.SetSelection([issue], issue);
+
+        Assert.True(vm.ResolveCommand.CanExecute(null));
+        vm.ResolveCommand.Execute(null);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false, issue));
+        await vm.PendingResolution;
+
+        Assert.All(vm.ProjectIssues, row => Assert.Equal(ClashStatus.Resolved, row.Status));
+        Assert.All(Assert.Single(ClashReportReader.Read(report)).Issues, row => Assert.Equal(ClashStatus.Resolved, row.Status));
+        Assert.Contains("<td>Insulation</td><td>Исправлено</td>", File.ReadAllText(report));
+        Assert.Contains("<td>Duct</td><td>Исправлено</td>", File.ReadAllText(report));
+        Assert.Contains("статус «Исправлено»", vm.StatusText);
+        Assert.False(vm.IsListed(issue));
+        vm.ShowResolved = true;
+        Assert.True(vm.IsListed(issue));
     }
 
     // The insulation row is listed and hides the duct row. A row resolved on its own stays resolved;

@@ -1647,15 +1647,12 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
                 return;
             }
 
-            foreach (ClashIssue row in rows.Where(row => !ReferenceEquals(row, issue)))
+            // Let the review session schedule highlight removal before changing the merged clash's status.
+            // The report is already saved, so reflect its status even if the zoom was invalidated during the write.
+            _ = _host.TryResolve(issue, () => true);
+            foreach (ClashIssue row in rows)
             {
                 row.MarkedResolved = true;
-            }
-
-            if (!_host.TryResolve(issue, () => true))
-            {
-                UpdateActions();
-                return;
             }
 
             string names = string.Join(", ", new[] { issue }.Concat(issue.Inner).Select(row => row.Name));
