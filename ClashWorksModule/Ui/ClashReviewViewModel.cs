@@ -118,6 +118,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     private string _openingToolTip = DefaultOpeningToolTip;
     private bool _isSettingsOpen;
     private int _localHostModeIndex;
+    private bool _localHostModeEnabled = true;
     private string _pipeClearanceText = "";
     private string _ductClearanceText = "";
     private string _trayClearanceText = "";
@@ -334,6 +335,9 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             SaveAndRefreshOpeningPreview();
         }
     }
+
+    /// <summary>False for a wall pair: the list shows «Подрезка», and the saved mode stays for openings.</summary>
+    public bool LocalHostModeEnabled { get => _localHostModeEnabled; private set => Set(ref _localHostModeEnabled, value); }
 
     public string PipeClearanceText { get => _pipeClearanceText; set => Set(ref _pipeClearanceText, value); }
     public string DuctClearanceText { get => _ductClearanceText; set => Set(ref _ductClearanceText, value); }
@@ -1221,6 +1225,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         ClashIssue[] selected = _selected;
         _selectionPreviews.RemoveAll(state => !selected.Any(issue => ReferenceEquals(issue, state.Issue)));
         _openingPreview = _selectionPreviews.FirstOrDefault(state => ReferenceEquals(state.Issue, singleIssue));
+        RefreshLocalHostMode();
         bool zoneShown = IsAnyZoneZoomed(selected);
         OpeningToolTip = zoneShown ? DefaultOpeningToolTip : ZoneZoomToolTip;
         OpeningSummarySeverity = ClashMessageSeverity.Info;
@@ -1487,7 +1492,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _updatingSettingsUi = true;
         try
         {
-            LocalHostModeIndex = _openingSettings.LocalHostMode == ClashOpeningMode.Task ? 1 : 0;
             PipeClearanceText = FormatMm(_openingSettings.PipeClearanceMm);
             DuctClearanceText = FormatMm(_openingSettings.DuctClearanceMm);
             TrayClearanceText = FormatMm(_openingSettings.TrayClearanceMm);
@@ -1506,6 +1510,16 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             _updatingSettingsUi = false;
         }
+        RefreshLocalHostMode();
+    }
+
+    private void RefreshLocalHostMode()
+    {
+        bool wallFix = _openingPreview?.Kind == ClashPreviewKind.WallFix;
+        int modeIndex = _openingSettings.LocalHostMode == ClashOpeningMode.Task ? 1 : 0;
+        // Written past the setter, which saves the user's choice.
+        Set(ref _localHostModeIndex, wallFix ? 2 : modeIndex, nameof(LocalHostModeIndex));
+        LocalHostModeEnabled = !wallFix;
     }
 
     private bool TryCommitSettings()

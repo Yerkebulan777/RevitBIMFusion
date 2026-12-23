@@ -313,9 +313,13 @@
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
                                Text="Локальная конструкция" />
-                    <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}">
+                    <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}"
+                              IsEnabled="{Binding LocalHostModeEnabled}" ToolTipService.ShowOnDisabled="True"
+                              ToolTip="Для трубы, воздуховода или лотка — отверстие или задание. Для стены со стеной или перекрытием — подрезка: сначала объединение геометрии, затем подрезка стены">
                         <ComboBoxItem Content="Отверстие" />
                         <ComboBoxItem Content="Задание" />
+                        <!-- Shown by the view model for a wall pair; never offered in the open list. -->
+                        <ComboBoxItem Content="Подрезка" IsEnabled="False" Visibility="Collapsed" />
                     </ComboBox>
                     <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
                                Text="Тип семейства" />

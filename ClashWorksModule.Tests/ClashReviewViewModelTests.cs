@@ -355,6 +355,8 @@ public sealed class ClashReviewViewModelTests
         vm.SetSelection([first], first);
         vm.ApplyUpdate(new ClashPaneUpdate(null, state, true));
         Assert.Equal("Исправить стену", vm.OpeningButtonText);
+        Assert.Equal(2, vm.LocalHostModeIndex);
+        Assert.False(vm.LocalHostModeEnabled);
         Assert.True(vm.OpeningCommand.CanExecute(null));
         vm.OpeningCommand.Execute(null);
         Assert.Same(first, Assert.Single(Assert.IsType<ClashPaneExecute>(host.RaisedRequests.Last().Request).Issues));
@@ -363,6 +365,8 @@ public sealed class ClashReviewViewModelTests
         vm.ApplyUpdate(new ClashPaneUpdate(null, state with { Issue = second, Kind = ClashPreviewKind.Placement }, true));
         Assert.False(vm.OpeningCommand.CanExecute(null));
         Assert.Contains("по одной", vm.OpeningSummaryText);
+        Assert.Equal(0, vm.LocalHostModeIndex);
+        Assert.True(vm.LocalHostModeEnabled);
     }
 
     [Fact]
