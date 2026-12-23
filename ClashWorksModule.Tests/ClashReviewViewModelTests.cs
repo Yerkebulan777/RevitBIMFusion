@@ -1516,7 +1516,7 @@ public sealed class ClashReviewViewModelTests
                     <tr class="headerRow"><td>Clash Name</td><td>Status</td><td>Item ID</td></tr>
                     <tr><td>WallCut</td><td>New</td><td>Element ID: 10</td></tr>
                     <tr><td>WallSkip</td><td>New</td><td>Element ID: 11</td></tr>
-                    <tr><td>WallManual</td><td>New</td><td>Element ID: 12</td></tr>
+                    <tr><td>WallManual</td><td>Active</td><td>Element ID: 12</td></tr>
                     <tr><td>NotWall</td><td>New</td><td>Element ID: 99</td></tr>
                 </table>
                 """);
@@ -1537,6 +1537,20 @@ public sealed class ClashReviewViewModelTests
             Assert.True(vm.IsListed(vm.ProjectIssues[3]));
             Assert.Equal("Нерешённых: 4 из 4 · в списке: 3", vm.IssueCountText);
 
+            vm.ShowNew = false;
+            Assert.False(vm.IsListed(vm.ProjectIssues[0]));
+            Assert.False(vm.IsListed(vm.ProjectIssues[1]));
+            Assert.True(vm.IsListed(vm.ProjectIssues[2]));
+            Assert.False(vm.IsListed(vm.ProjectIssues[3]));
+            Assert.Equal("Нерешённых: 4 из 4 · в списке: 1", vm.IssueCountText);
+
+            vm.ShowWallSkip = true;
+            Assert.False(vm.IsListed(vm.ProjectIssues[1]));
+            vm.ShowNew = true;
+            Assert.True(vm.IsListed(vm.ProjectIssues[1]));
+            Assert.Equal("Нерешённых: 4 из 4 · в списке: 4", vm.IssueCountText);
+
+            vm.ShowWallSkip = false;
             vm.ShowWallCut = false;
             vm.ShowWallManual = false;
             Assert.False(vm.IsListed(vm.ProjectIssues[0]));

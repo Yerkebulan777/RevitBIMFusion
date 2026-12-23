@@ -121,20 +121,25 @@
         </UniformGrid>
 
         <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
+            <StackPanel.Resources>
+                <Style TargetType="CheckBox">
+                    <Setter Property="Margin" Value="0,0,8,4" />
+                </Style>
+            </StackPanel.Resources>
             <WrapPanel Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=StatusFilter, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,4" Text="Статусы:" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowNew}" Content="Новый" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowActive}" Content="Активн." />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowReviewed}" Content="Проанализировано" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowApproved}" Content="Подтверждено" />
-                <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowResolved}" Content="Исправлено" />
+                <CheckBox IsChecked="{Binding ShowNew}" Content="Новый" />
+                <CheckBox IsChecked="{Binding ShowActive}" Content="Активн." />
+                <CheckBox IsChecked="{Binding ShowReviewed}" Content="Проанализировано" />
+                <CheckBox IsChecked="{Binding ShowApproved}" Content="Подтверждено" />
+                <CheckBox IsChecked="{Binding ShowResolved}" Content="Исправлено" />
             </WrapPanel>
             <StackPanel Visibility="{Binding HasWallClashes, Converter={StaticResource BoolToVisibility}}">
                 <WrapPanel Margin="0,0,0,4" Visibility="{Binding IsChecked, ElementName=GroupFilter, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,4" Text="Группы:" />
-                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallCut}" Content="Вырезать" />
-                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallSkip}" Content="Пропустить" />
-                    <CheckBox Margin="0,0,8,4" IsChecked="{Binding ShowWallManual}" Content="Вручную" />
+                    <CheckBox IsChecked="{Binding ShowWallCut}" Content="Вырезать" />
+                    <CheckBox IsChecked="{Binding ShowWallSkip}" Content="Пропустить" />
+                    <CheckBox IsChecked="{Binding ShowWallManual}" Content="Вручную" />
                 </WrapPanel>
             </StackPanel>
         </StackPanel>

@@ -177,7 +177,7 @@ public sealed partial class ClashReviewWindow : Window
         _viewModel.CommitSettingsCommand.Execute(null);
     }
 
-    // The grid's source is the report's issues; its filter keeps the rows that the status checkboxes allow.
+    // The grid's source is the report's issues; the view model decides which rows pass the filters.
     private void ShowProjectIssues()
     {
         _columnSorts.Clear();

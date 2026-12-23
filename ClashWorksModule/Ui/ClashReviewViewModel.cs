@@ -2217,7 +2217,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         StatusSeverity = severity;
     }
 
-    // A status checkbox changed: the list is filtered again. The caller's property name goes to the change notice.
+    // Changing a filter refreshes the list once. The caller's property name goes to the change notice.
     private void SetFilter(ref bool field, bool value, [CallerMemberName] string? name = null)
     {
         if (Set(ref field, value, name))
