@@ -27,6 +27,18 @@ public sealed class ClashOpeningDecisionTests
     public void OnlyPlumbingHvacAndEquipmentTakeOpenings(string kind, bool expected) =>
         Assert.Equal(expected, ClashOpeningDecision.TakesOpening(Enum.Parse<ClashOpeningServiceKind>(kind)));
 
+    // The host faces are at Z -10 and 10.
+    [Theory]
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), -10, 10, false)] // flush through
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), -200, 200, false)]
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), 9, 500, true)] // touches a face
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), -500, 5, true)] // sunk into the other face
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), -5, 5, true)] // buried
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), 9, 500, false)]
+    public void EquipmentStopsShortUnlessItGoesThrough(string kind, double minZ, double maxZ, bool expected) =>
+        Assert.Equal(expected, ClashOpeningDecision.StopsShort(Enum.Parse<ClashOpeningServiceKind>(kind),
+            new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10), 0.001));
+
     [Fact]
     public void FittingLiesAlongASlabOnlyWithEveryEndLevel()
     {

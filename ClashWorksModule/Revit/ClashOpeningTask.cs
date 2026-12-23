@@ -424,6 +424,10 @@ internal static class ClashOpeningTask
             {
                 throw new ClashOpeningException(WrongCategoryMessage) { Forbidden = true };
             }
+            if (placesNew && pairs.Where((pair, index) => StopsShort(pair, measured.Bodies[index], measured.Host)).Any())
+            {
+                throw new ClashOpeningException("Оборудование не проходит конструкцию насквозь: отверстие запрещено.") { Forbidden = true };
+            }
             if (placesNew && ClashOpeningSizing.ExceedsDiagonal(resolution.Sized, settings.MaxOpeningDiagonalMm, UnitManager.MmToFoot(1)))
             {
                 string noun = mode == ClashOpeningMode.Opening ? "отверстия" : "задания";
@@ -580,8 +584,8 @@ internal static class ClashOpeningTask
             {
                 throw new ClashOpeningException("Труба или воздуховод вдоль перекрытия: отверстие запрещено.") { Forbidden = true };
             }
-            // A tray takes no opening at all, so its size must not hide that refusal.
-            if (ClashOpeningDecision.TakesOpening(pair.Kind) && ClashOpeningSizing.ExceedsDiagonal(body, settings.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
+            // A service that takes no opening at all must not have that refusal hidden by its size.
+            if (ClashOpeningDecision.TakesOpening(pair.Kind) && !StopsShort(pair, body, host) && ClashOpeningSizing.ExceedsDiagonal(body, settings.MaxClashDiagonalMm, UnitManager.MmToFoot(1)))
             {
                 throw new ClashOpeningException($"Диагональ коллизии превышает {settings.MaxClashDiagonalMm} мм.");
             }
@@ -592,6 +596,9 @@ internal static class ClashOpeningTask
         }
         return (combined!.Value, [.. bodies], maxClearanceMm);
     }
+
+    private static bool StopsShort(ResolvedPair pair, Box3D body, HostContext host) =>
+        ClashOpeningDecision.StopsShort(pair.Kind, body, host.Depth, UnitManager.MmToFoot(1));
 
     // A pipe or duct lying along a slab would need a slot the length of its run: it takes no opening and widens none.
     private static bool LiesAlongSlab(ResolvedPair pair)
@@ -758,7 +765,7 @@ internal static class ClashOpeningTask
         // Whether it also meets the host does not matter here, so that costly test is skipped.
         SourceMeasurementContext context = SourceContext(pair, host) with { PreComputedIntersection = true };
         Box3D? body = ClashOpeningGeometry.MeasureBody(pair.Source, context, out _);
-        if (body is not { } measured || !ClashOpeningSizing.Overlaps(measured, opened))
+        if (body is not { } measured || StopsShort(pair, measured, host) || !ClashOpeningSizing.Overlaps(measured, opened))
         {
             return null;
         }

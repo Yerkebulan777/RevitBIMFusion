@@ -14,6 +14,10 @@ internal static class ClashOpeningDecision
     /// <summary>Openings and tasks are only for plumbing, HVAC and equipment, not for cable trays and conduits.</summary>
     public static bool TakesOpening(ClashOpeningServiceKind kind) => kind != ClashOpeningServiceKind.Tray;
 
+    /// <summary>Equipment takes an opening only when it goes through the host, not when it touches or sinks into a face.</summary>
+    public static bool StopsShort(ClashOpeningServiceKind kind, Box3D body, (double Min, double Max) depth, double tolerance) =>
+        kind == ClashOpeningServiceKind.Equipment && (body.MinZ > depth.Min + tolerance || body.MaxZ < depth.Max - tolerance);
+
     // sin 5°: drainage is laid to fall, so a run a few degrees off level still lies along the slab.
     private const double MaxAlongSlabAxisZ = 0.0872;
 
