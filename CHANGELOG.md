@@ -99,6 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ClashWorks** finds a substitute when the opening is already cut and nothing clashes at the point: the nearest matching pipe, duct, cable tray, conduit or equipment with connectors that does not touch your element stands in for the removed one, or a task of the link when there is none. With a substitute, the button that only records «Исправлено» for an opening already in place checks the intersection first. The message that the link has no elements of the reported type remains when there is no such element within 300 mm or two are equally near. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** no longer fails on a pipe or duct when part of it, such as its insulation, lies wholly outside the wall or slab: the opening is measured from what is inside. If nothing is inside, the preview says why there is no opening. If the opening cannot be calculated for an unexpected reason, the clash is still shown and zoomed, and the log names it. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** suggests opening a report again when it cannot be read, as Navisworks may still be writing it.
 - **ClashWorks** shows the new snapshot after a Navisworks re-export that keeps the file name; WPF could show the cached old one.

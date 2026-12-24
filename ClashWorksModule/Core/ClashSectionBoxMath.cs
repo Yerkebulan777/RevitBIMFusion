@@ -137,6 +137,19 @@ internal sealed class NearestClashInstance<T>(double tolerance) where T : class
 
     public T? Match => _second - _nearest >= TieToleranceFeet ? _candidate : null;
 
+    // The stand-in for a reported element: one clashing at the point, an alike one first. With nothing clashing, as once
+    // the opening is cut, one that stands clear, a task only when no service does. Two as near as each other leave none.
+    public static T? Substitute(IReadOnlyList<(T Candidate, bool Alike, double Distance)> near, Func<T, bool> clashes,
+        Func<T, bool> standsClear, Func<T, bool> standsClearAsTask)
+    {
+        T? clashing = Nearest(near.Where(item => item.Alike), clashes) ?? Nearest(near, clashes);
+        return clashing ?? (near.Any(item => clashes(item.Candidate)) ? null
+            : Nearest(near, near.Any(item => standsClear(item.Candidate)) ? standsClear : standsClearAsTask));
+
+        static T? Nearest(IEnumerable<(T Candidate, bool Alike, double Distance)> items, Func<T, bool> passes) =>
+            NearestPassing(items.Select(item => (item.Candidate, item.Distance)), passes);
+    }
+
     // For a test too costly to run on everything: the nearest candidate that passes it, none when another passes as near.
     public static T? NearestPassing(IEnumerable<(T Candidate, double Distance)> candidates, Func<T, bool> passes)
     {

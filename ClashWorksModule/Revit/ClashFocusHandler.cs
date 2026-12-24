@@ -878,6 +878,13 @@ internal sealed class ClashFocusHandler(
         {
             if (CanResolve(document, singleIssue))
             {
+                // A substitute says nothing about the reported element, so the point is checked before the status is
+                // written. Not for a task: it leaves the elements crossing.
+                bool hostIsLocal = collected.LocalElements.Any(element => element is Wall or Floor);
+                if (collected.Substituted && request.OpeningSettings.ResolveMode(hostIsLocal) == ClashOpeningMode.Opening)
+                {
+                    CheckLayersClear(document, singleIssue);
+                }
                 resolve = singleIssue;
             }
             else
@@ -1041,9 +1048,8 @@ internal sealed class ClashFocusHandler(
         using var collected = new CollectedClashElements { AllowSubstitute = false };
         CollectElements(document, issue, project, collected);
         // The report's element is gone from a loaded link: what matters is that nothing of that link clashes there now.
-        if (collected.MissingLinks.Count == 0 && collected.MissingInLoadedLinkCount == 1 && collected.LocalElements.Count == 1
-            && ClashGeometryExtractor.TryGetHostBox(collected.LocalElements[0]) is { } anchor
-            && ToInternalPoint(document, issue.PointMeters, anchor) is { } point)
+        if (collected.MissingLinks.Count == 0 && collected.MissingInLoadedLinkCount == 1
+            && TryGetClashPoint(document, issue, collected.LocalElements) is { } point)
         {
             CheckNothingAtPoint(issue, collected, point);
             return;
@@ -1415,9 +1421,7 @@ internal sealed class ClashFocusHandler(
     private static LinkedClashElement? ResolveLinkedSymbol(Document document, ClashIssue issue, IReadOnlyList<Element> locals, List<(LoadedLink Link, FamilySymbol Symbol)> symbols, int reachMm, List<string> misses, out string? problem)
     {
         problem = null;
-        if (issue.PointMeters is null || locals.Count != 1
-            || ClashGeometryExtractor.TryGetHostBox(locals[0]) is not { } anchor
-            || ToInternalPoint(document, issue.PointMeters, anchor) is not { } point)
+        if (TryGetClashPoint(document, issue, locals) is not { } point)
         {
             misses.Add("нет пригодной точки коллизии");
             problem = "в отчёте указан тип, а не элемент, и найти элемент по точке коллизии нельзя.";
@@ -1457,9 +1461,7 @@ internal sealed class ClashFocusHandler(
     private static LinkedClashElement? FindLinkedAtPoint(Document document, ClashIssue issue, IReadOnlyList<Element> locals, List<LoadedLink> links,
         string name, List<(LoadedLink Link, FamilySymbol Symbol)>? symbols)
     {
-        if (issue.PointMeters is null || locals.Count != 1
-            || ClashGeometryExtractor.TryGetHostBox(locals[0]) is not { } anchor
-            || ToInternalPoint(document, issue.PointMeters, anchor) is not { } point)
+        if (TryGetClashPoint(document, issue, locals) is not { } point)
         {
             _logger.LogInformation("Clash {Clash}: clash point not searched: no usable point or not exactly one local element (local={Local})",
                 issue.Name, locals.Count);
@@ -1477,10 +1479,10 @@ internal sealed class ClashFocusHandler(
                 .Select(item => SymbolBox(item.Symbol)).OfType<Box3D>().ToArray() ?? [];
             foreach ((Element element, Box3D box) in ModelElementsNear(link, point))
             {
-                // Insulation can clash, but no opening is made for it.
                 bool alike = (name.Length > 0 && string.Equals(element.Name, name, StringComparison.OrdinalIgnoreCase))
                     || sizes.Any(size => ClashSectionBoxMath.SameSize(size, box, SizeToleranceFeet));
                 double feet = Math.Sqrt(linkPoint.SquaredDistanceTo(box));
+                // Insulation can clash, but no opening is made for it.
                 if ((alike || typeUnused) && element is not InsulationLiningBase)
                 {
                     near.Add((new LinkedClashElement(link.Instance, element, link.Transform), alike, feet));
@@ -1493,7 +1495,7 @@ internal sealed class ClashFocusHandler(
             }
         }
 
-        // Both searches below ask about alike elements: the solids of each are compared once.
+        // The substitute searches ask about the same elements again: the solids of each are compared once.
         // The value is why the element was rejected, null when it clashes at the point.
         var met = new Dictionary<LinkedClashElement, string?>();
         bool Clashes(LinkedClashElement candidate)
@@ -1505,9 +1507,8 @@ internal sealed class ClashFocusHandler(
             return rejection is null;
         }
 
-        // An alike element wins: another one clashing at the same point must not tie it out.
-        LinkedClashElement? taken = NearestClashInstance<LinkedClashElement>.NearestPassing(near.Where(item => item.Alike).Select(item => (item.Candidate, item.Feet)), Clashes)
-            ?? NearestClashInstance<LinkedClashElement>.NearestPassing(near.Select(item => (item.Candidate, item.Feet)), Clashes);
+        LinkedClashElement? taken = NearestClashInstance<LinkedClashElement>.Substitute(near, Clashes,
+            candidate => IsClear(candidate, asTask: false), candidate => IsClear(candidate, asTask: true));
         if (taken is null)
         {
             string reported = symbols is null ? "none"
@@ -1518,6 +1519,14 @@ internal sealed class ClashFocusHandler(
         }
         return taken;
 
+        // What the opening plan works with, a link's task too (equipment without connectors reads as one), not touching
+        // the local element: one meeting it away from the point would get an opening there.
+        // shortcut: insulation is not compared and a failed boolean reads as no overlap; compare both here if the opening
+        // plan ever cuts for such a substitute.
+        bool IsClear(LinkedClashElement candidate, bool asTask) => !Clashes(candidate) && met[candidate] == NoOverlap
+            && ClashOpeningGeometry.TryGetServiceKind(candidate.Element, out ClashOpeningServiceKind kind)
+            && kind == ClashOpeningServiceKind.Task == asTask;
+
         string Verdict(LinkedClashElement candidate) => met.TryGetValue(candidate, out string? rejection)
             ? rejection ?? "clashes, but another one is as near"
             : "not compared";
@@ -1525,6 +1534,8 @@ internal sealed class ClashFocusHandler(
 
     private static string DescribeAtPoint(Element element, double feet, string reason) =>
         $"{ElementIdHelper.GetRaw(element.Id)} ({element.Category?.Name}, {element.Name}, type {ElementIdHelper.GetRaw(element.GetTypeId())}, {UnitManager.FootToMm(feet):F0} mm): {reason}";
+
+    private const string NoOverlap = "no intersection found with the local element";
 
     // A box around a sloped run holds points metres away from it, so the solids have to meet at the clash point.
     // Null when they do, otherwise why the element is rejected.
@@ -1545,7 +1556,7 @@ internal sealed class ClashFocusHandler(
             return local.Solids.Count == 0 ? "the local element has no solids" : "no solids";
         }
         // A failed boolean leaves no overlap either; its error is in the debug log only.
-        return overlaps.Count == 0 ? "no intersection found with the local element" : "intersects away from the point";
+        return overlaps.Count == 0 ? NoOverlap : "intersects away from the point";
     }
 
     private static Box3D? SymbolBox(FamilySymbol symbol)
@@ -1646,6 +1657,12 @@ internal sealed class ClashFocusHandler(
         int bestIndex = ClashSectionBoxMath.PickClosestBoxIndex(localBox, boxes);
         return bestIndex >= 0 ? withBoxes[bestIndex].Candidate : candidates[0];
     }
+
+    // The report's point, placed by the one local element; null when either is missing.
+    private static Box3D? TryGetClashPoint(Document document, ClashIssue issue, IReadOnlyList<Element> locals) =>
+        locals.Count == 1 && ClashGeometryExtractor.TryGetHostBox(locals[0]) is { } anchor
+            ? ToInternalPoint(document, issue.PointMeters, anchor)
+            : null;
 
     // The NWC may be exported in shared or internal coordinates, so the candidate nearest the local element wins.
     // Shared comes first: it is Navisworks' default and wins the tie when a large element (a slab) contains several candidates.

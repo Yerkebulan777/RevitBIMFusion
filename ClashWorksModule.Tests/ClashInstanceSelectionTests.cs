@@ -60,6 +60,22 @@ public sealed class ClashInstanceSelectionTests
         Assert.Equal(!passing.Contains("near") && !passing.Contains("twin"), asked.Contains("far"));
     }
 
+    [Theory]
+    [InlineData("valve pipe", "", "", "valve")] // an alike one that clashes wins over a nearer one
+    [InlineData("duct", "pipe", "", "duct")] // a clashing one wins over a nearer clear one
+    [InlineData("", "pipe", "", "pipe")] // nothing clashes: the clear one
+    [InlineData("twin duct", "pipe", "", null)] // two clashing as near leave none to take
+    [InlineData("", "", "", null)]
+    [InlineData("", "duct", "pipe", "duct")] // a clear service wins over a nearer clear task
+    [InlineData("", "", "valve", "valve")] // a clear task when no service stands clear
+    [InlineData("", "twin duct", "pipe", null)] // two services as near: a task does not take their place
+    public void SubstitutesAClearElementOnlyWhenNothingClashes(string clashing, string clear, string tasks, string? expected)
+    {
+        (string, bool, double)[] near = [("pipe", false, 1), ("valve", true, 3), ("twin", false, 2), ("duct", false, 2)];
+        Assert.Equal(expected, NearestClashInstance<string>.Substitute(near,
+            clashing.Split(' ').Contains, clear.Split(' ').Contains, tasks.Split(' ').Contains));
+    }
+
     [Fact]
     public void ComparesEachPlacementInItsOwnAxesAndAcceptsTheBoundary()
     {
