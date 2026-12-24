@@ -23,6 +23,11 @@ public sealed class NwcViewService(ILogger Logger)
         BuiltInCategory.OST_FlexPipeCurves,
         BuiltInCategory.OST_DuctCurves,
         BuiltInCategory.OST_Conduit,
+        BuiltInCategory.OST_PipeFitting,
+        BuiltInCategory.OST_PipeAccessory,
+        BuiltInCategory.OST_DuctFitting,
+        BuiltInCategory.OST_DuctAccessory,
+        BuiltInCategory.OST_ConduitFitting,
         // Insulation is a separate element and would stay visible as an empty shell.
         BuiltInCategory.OST_PipeInsulations,
         BuiltInCategory.OST_DuctInsulations,
@@ -142,16 +147,34 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    // The larger side decides; a run without a readable size stays visible, and so does the insulation of a fitting.
+    // The larger side decides, for a fitting or accessory its largest connector; without a readable size the element stays visible.
     private static bool IsSmallRun(Element? element)
     {
-        if (element is not MEPCurve run)
+        double size = element switch
         {
-            return false;
+            MEPCurve run => RunSizeParameters.Max(parameter => run.FindParameter(parameter)?.AsDouble() ?? 0),
+            FamilyInstance { MEPModel.ConnectorManager: { } manager } =>
+                manager.Connectors.Cast<Connector>().Select(ConnectorSize).DefaultIfEmpty().Max(),
+            _ => 0
+        };
+        return size > 0 && UnitManager.FootToMm(size) <= SmallRunMaxMm;
+    }
+
+    // Electrical connectors (a valve actuator) and logical ones have no size, and reading it throws.
+    private static double ConnectorSize(Connector connector)
+    {
+        if (connector.Domain is not (Domain.DomainPiping or Domain.DomainHvac or Domain.DomainCableTrayConduit)
+            || (connector.ConnectorType & ConnectorType.Physical) == 0)
+        {
+            return 0;
         }
 
-        double size = RunSizeParameters.Max(parameter => run.FindParameter(parameter)?.AsDouble() ?? 0);
-        return size > 0 && UnitManager.FootToMm(size) <= SmallRunMaxMm;
+        return connector.Shape switch
+        {
+            ConnectorProfileType.Round => connector.Radius * 2,
+            ConnectorProfileType.Rectangular or ConnectorProfileType.Oval => Math.Max(connector.Width, connector.Height),
+            _ => 0
+        };
     }
 
     // Like RestoreSectionBox: a failure here must not turn a finished export into a failed one.
