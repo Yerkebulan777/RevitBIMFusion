@@ -160,7 +160,7 @@ public sealed class ClashReviewActivityTests
     };
 
     private static ClashAutoFixSession Session() =>
-        new([C1, new ClashIssue("C2", "G", ClashStatus.New, "", null, null, null)], @"C:\report.html", [], Settings, new ClashWallGroupSettings());
+        new([C1, new ClashIssue("C2", "G", ClashStatus.New, "", null, null, null)], @"C:\report.html", Settings, new ClashWallGroupSettings());
 
     private static ClashReviewActivity In(string state, Action changed)
     {

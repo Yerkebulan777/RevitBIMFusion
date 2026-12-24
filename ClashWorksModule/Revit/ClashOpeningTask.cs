@@ -198,9 +198,12 @@ internal static class ClashOpeningTask
         (first is Wall or Floor && ClashOpeningGeometry.TryGetServiceKind(second, out _))
         || (second is Wall or Floor && ClashOpeningGeometry.TryGetServiceKind(first, out _));
 
+    private static (ClashOpeningElement Host, ClashOpeningElement Service) HostFirst(ClashOpeningElement first, ClashOpeningElement second) =>
+        first.Element is Wall or Floor ? (first, second) : (second, first);
+
     private static ClashOpeningPreview UnavailablePreview(OpeningPreviewRequest request, ClashOpeningException refusal)
     {
-        ClashOpeningElement host = request.First.Element is Wall or Floor ? request.First : request.Second;
+        (ClashOpeningElement host, _) = HostFirst(request.First, request.Second);
         bool isWall = host.Element is Wall;
         ClashOpeningMode mode = request.Settings.ResolveMode(host.Link is null);
         string[] symbolNames = mode == ClashOpeningMode.Task ? LoadSymbols(request.Document)?.TypeNames ?? [] : [];
@@ -289,7 +292,7 @@ internal static class ClashOpeningTask
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Нужна коллизия стены или плиты с трубой, воздуховодом или оборудованием.");
         }
 
-        ClashOpeningElement host = first.Element is Wall or Floor ? first : second;
+        (ClashOpeningElement host, ClashOpeningElement service) = HostFirst(first, second);
         ClashHostKind hostKind = host.Link is not null
             ? ClashHostKind.None
             : host.Element switch
@@ -302,7 +305,6 @@ internal static class ClashOpeningTask
         {
             return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Нужна базовая стена или перекрытие этой модели.");
         }
-        ClashOpeningElement service = ReferenceEquals(host, first) ? second : first;
         if (wallGroupSettings is not null && !ClashWallScanHandler.IsCut(wallGroupSettings, hostKind, host.Element, service, issue.ElementTypeName,
                 // With a row of the service itself, the reported type is the service's and must still match.
                 reportNamedLayer: service.FromLayer && issue.ServiceRow is null))
@@ -473,8 +475,7 @@ internal static class ClashOpeningTask
         var seenPairs = new HashSet<string>(StringComparer.Ordinal);
         foreach ((ClashOpeningElement first, ClashOpeningElement second) in pairs)
         {
-            ClashOpeningElement host = first.Element is Wall or Floor ? first : second;
-            ClashOpeningElement source = ReferenceEquals(host, first) ? second : first;
+            (ClashOpeningElement host, ClashOpeningElement source) = HostFirst(first, second);
             if (host.Element is not (Wall or Floor) || !ClashOpeningGeometry.TryGetServiceKind(source.Element, out ClashOpeningServiceKind kind))
             {
                 throw new ClashOpeningException("Нужна коллизия стены или плиты с трубой, воздуховодом или оборудованием.");
@@ -554,11 +555,7 @@ internal static class ClashOpeningTask
         {
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
             // After the measurement, so a clash that is gone still reports no intersection.
-            bool onFloor = pair.Host.Element is Floor;
-            double[]? serviceAxesZ = onFloor && pair.Kind is (ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct)
-                ? [.. pair.Source.ServiceDirections().Select(direction => direction.Z)]
-                : null;
-            var clash = new ClashOpeningFacts(pair.Kind, body, host.Depth, onFloor, serviceAxesZ);
+            var clash = new ClashOpeningFacts(pair.Kind, body, host.Depth, pair.Host.Element is Floor, ServiceAxesZ(pair));
             ClashOpeningRefusal? clashRefusal = ClashOpeningRules.RefuseClash(clash, settings, UnitManager.MmToFoot(1));
             if (clashRefusal is not null)
             {
@@ -575,16 +572,11 @@ internal static class ClashOpeningTask
     private static bool StopsShort(ResolvedPair pair, Box3D body, HostContext host) =>
         ClashOpeningDecision.StopsShort(pair.Kind, body, host.Depth, UnitManager.MmToFoot(1));
 
-    // A pipe or duct lying along a slab would need a slot the length of its run: it takes no opening and widens none.
-    private static bool LiesAlongSlab(ResolvedPair pair)
-    {
-        if (pair.Host.Element is not Floor || pair.Kind is not (ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct))
-        {
-            return false;
-        }
-        double[] axesZ = [.. pair.Source.ServiceDirections().Select(direction => direction.Z)];
-        return ClashOpeningDecision.RunsAlongSlab(axesZ);
-    }
+    // Read on a floor only, where a run along the slab matters.
+    private static double[]? ServiceAxesZ(ResolvedPair pair) =>
+        pair.Host.Element is Floor && pair.Kind is (ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct)
+            ? [.. pair.Source.ServiceDirections().Select(direction => direction.Z)]
+            : null;
 
     private static Box3D WithClearance(Box3D body, ClashOpeningServiceKind kind, ClashOpeningSettings settings, HostContext host) =>
         ClashOpeningSizing.ExpandWithClearance(body, UnitManager.MmToFoot(settings.GetClearanceMm(kind)),
@@ -700,7 +692,8 @@ internal static class ClashOpeningTask
             foreach ((ClashOpeningElement source, ClashOpeningServiceKind kind) in services)
             {
                 var pair = new ResolvedPair(scope.Primary.Host, source, kind);
-                if (!measured.PairKeys.Contains(pair.Key) && !LiesAlongSlab(pair) && MeasureStanding(pair, measured.Host, searched) is { } body)
+                // A run along the slab takes no opening and widens none.
+                if (!measured.PairKeys.Contains(pair.Key) && !ClashOpeningRules.LiesAlongSlab(kind, pair.Host.Element is Floor, ServiceAxesZ(pair)) && MeasureStanding(pair, measured.Host, searched) is { } body)
                 {
                     bodies.Add(body);
                     needed = needed.Union(WithClearance(body, kind, settings, measured.Host));

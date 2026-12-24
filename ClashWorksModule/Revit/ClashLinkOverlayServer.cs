@@ -157,35 +157,16 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
                     && _triangleFormat is { IsValidObject: true } triFormat && triFormat.IsValid()
                     && triangleEffect is { IsValidObject: true } && triangleEffect.IsValid())
                 {
-                    foreach (GpuChunk chunk in _triangleChunks)
+                    if (!DrawChunks(_triangleChunks, triFormat, triangleEffect, PrimitiveType.TriangleList))
                     {
-                        if (DrawContext.IsInterrupted())
-                        {
-                            return;
-                        }
-                        DrawContext.FlushBuffer(
-                            chunk.VertexBuffer, chunk.VertexCount,
-                            chunk.IndexBuffer, chunk.IndexCount,
-                            triFormat, triangleEffect,
-                            PrimitiveType.TriangleList, 0, chunk.PrimitiveCount);
+                        return;
                     }
                 }
 
                 if (_lineFormat is { IsValidObject: true } lineFormat && lineFormat.IsValid()
                     && _lineEffect is { IsValidObject: true } lineEffect && lineEffect.IsValid())
                 {
-                    foreach (GpuChunk chunk in _lineChunks)
-                    {
-                        if (DrawContext.IsInterrupted())
-                        {
-                            return;
-                        }
-                        DrawContext.FlushBuffer(
-                            chunk.VertexBuffer, chunk.VertexCount,
-                            chunk.IndexBuffer, chunk.IndexCount,
-                            lineFormat, lineEffect,
-                            PrimitiveType.LineList, 0, chunk.PrimitiveCount);
-                    }
+                    _ = DrawChunks(_lineChunks, lineFormat, lineEffect, PrimitiveType.LineList);
                 }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
@@ -265,6 +246,24 @@ internal sealed class ClashLinkOverlayServer : IDirectContext3DServer, IDisposab
         }
 
         return _triangleShadedEffect;
+    }
+
+    // False when Revit interrupted the drawing.
+    private static bool DrawChunks(List<GpuChunk> chunks, VertexFormat format, EffectInstance effect, PrimitiveType primitive)
+    {
+        foreach (GpuChunk chunk in chunks)
+        {
+            if (DrawContext.IsInterrupted())
+            {
+                return false;
+            }
+            DrawContext.FlushBuffer(
+                chunk.VertexBuffer, chunk.VertexCount,
+                chunk.IndexBuffer, chunk.IndexCount,
+                format, effect,
+                primitive, 0, chunk.PrimitiveCount);
+        }
+        return true;
     }
 
     private void EnsureRegistered()

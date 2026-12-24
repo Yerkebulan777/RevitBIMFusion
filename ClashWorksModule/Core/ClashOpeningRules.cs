@@ -49,7 +49,7 @@ internal static class ClashOpeningRules
     /// </summary>
     public static ClashOpeningRefusal? RefuseClash(ClashOpeningFacts clash, ClashOpeningSettings settings, double feetPerMm)
     {
-        if (LiesAlongSlab(clash))
+        if (LiesAlongSlab(clash.Kind, clash.HostIsFloor, clash.ServiceAxesZ))
         {
             return new ClashOpeningRefusal("Труба или воздуховод вдоль перекрытия: отверстие запрещено.", ClashOpeningRefusalKind.Forbidden);
         }
@@ -89,8 +89,8 @@ internal static class ClashOpeningRules
         return new ClashOpeningRefusal($"Диагональ {noun} превышает {settings.MaxOpeningDiagonalMm} мм. Сделайте вручную.");
     }
 
-    // Rule 9: a pipe or duct lying along a level slab would need a slot the length of its run. Every direction is level.
-    private static bool LiesAlongSlab(ClashOpeningFacts clash) =>
-        clash.HostIsFloor && clash.Kind is (ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct)
-        && clash.ServiceAxesZ is { Length: > 0 } && ClashOpeningDecision.RunsAlongSlab(clash.ServiceAxesZ);
+    /// <summary>Rule 9: a pipe or duct lying along a level slab would need a slot the length of its run. Every direction is level.</summary>
+    public static bool LiesAlongSlab(ClashOpeningServiceKind kind, bool hostIsFloor, double[]? serviceAxesZ) =>
+        hostIsFloor && kind is (ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct)
+        && serviceAxesZ is not null && ClashOpeningDecision.RunsAlongSlab(serviceAxesZ);
 }

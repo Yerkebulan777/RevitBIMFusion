@@ -2,7 +2,6 @@ using ClashWorksModule.Core;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -20,7 +19,7 @@ internal sealed record ClashLinkRow(string Name, string StateText, ClashMessageS
 /// Rules and state of the clash review window. It holds no WPF control and no Revit object: Revit work goes through
 /// <see cref="IClashReviewHost"/>, so the rules run in unit tests. The view binds to the properties and commands.
 /// </summary>
-internal sealed class ClashReviewViewModel : INotifyPropertyChanged
+internal sealed class ClashReviewViewModel : ObservableObject
 {
     private const string AutoSymbolLabel = "Авто";
     private const string DefaultOpeningToolTip = "Для пересечения со стеной или плитой";
@@ -166,8 +165,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         host.ActiveDocumentChanged += OnActiveDocumentChanged;
         UpdateActions();
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>The issue list must be rebuilt because a filter or the grouping changed.</summary>
     public event Action? IssuesRefreshRequested;
@@ -1400,18 +1397,14 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
 
         ClashStatus status = AllActive(selected) ? ClashStatus.New : ClashStatus.Active;
-        (ClashTest Test, ClashIssue Row)[] rows = selected
+        (ClashTest Test, ClashIssue Row)[] rows = WithTests(selected
             // Unmarking touches only active rows. Marking leaves resolved rows resolved, unless the whole clash is reopened.
             // The outer row follows the same rule by its own status: its Status is borrowed from the layers under it.
             .SelectMany(issue => issue.Inner
                 .Concat(new[] { issue })
                 .Where(row => status == ClashStatus.New
                     ? row.OwnStatus == ClashStatus.Active
-                    : issue.Status == ClashStatus.Resolved || row.OwnStatus != ClashStatus.Resolved))
-            .Select(row => (Test: FindTest(row), Row: row))
-            .Where(pair => pair.Test is not null)
-            .Select(pair => (pair.Test!, pair.Row))
-            .ToArray();
+                    : issue.Status == ClashStatus.Resolved || row.OwnStatus != ClashStatus.Resolved)));
         _host.OpenLog(ClashDocumentRole.Report);
         _activity.BeginStatusWrite(ClashStatusWriteKind.Button);
         UpdateActions();
@@ -1444,14 +1437,21 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
     }
 
     // Review decisions and resolved rows stay as they are.
-    private (ClashTest Test, ClashIssue Row)[] ForbiddenRows(IEnumerable<ClashIssue> issues) => issues
+    private (ClashTest Test, ClashIssue Row)[] ForbiddenRows(IEnumerable<ClashIssue> issues) => WithTests(issues
         .Where(issue => !issue.BlocksPlacement && issue.Status != ClashStatus.Resolved)
         .SelectMany(issue => issue.Inner.Concat(new[] { issue }))
-        .Where(row => row.HasStatusCell && row.OwnStatus != ClashStatus.Resolved && !KeepsUserChoice(row))
+        .Where(row => row.HasStatusCell && row.OwnStatus != ClashStatus.Resolved && !KeepsUserChoice(row)));
+
+    // Rows with the test each is written under; a row of no test is left out.
+    private (ClashTest Test, ClashIssue Row)[] WithTests(IEnumerable<ClashIssue> rows) => rows
         .Select(row => (Test: FindTest(row), Row: row))
         .Where(pair => pair.Test is not null)
         .Select(pair => (pair.Test!, pair.Row))
         .ToArray();
+
+    // The report, or a later mark over it, does not say «Исправлено» yet.
+    private static bool NeedsResolvedWrite(ClashIssue row) =>
+        !row.MarkedResolved && (row.MarkedStatus is not null || row.ReportStatus != ClashStatus.Resolved);
 
     // TODO(human): decide whether a manual «Снять активность» holds against the automatic mark.
     private static bool KeepsUserChoice(ClashIssue row) => false;
@@ -1738,7 +1738,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _activity.BeginStatusWrite(ClashStatusWriteKind.Button);
         // Hidden rows of a merged clash are written together with it: all of them or none.
         ClashIssue[] rows = issue.Inner
-            .Where(row => !row.MarkedResolved && (row.MarkedStatus is not null || row.ReportStatus != ClashStatus.Resolved))
+            .Where(NeedsResolvedWrite)
             .Concat(new[] { issue })
             .ToArray();
         var write = new ClashStatusWrite(ClashStatus.Resolved, rows.Select(row => (test, row)).ToArray());
@@ -1824,19 +1824,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             return;
         }
-        if (!_host.IsReportDocumentEditable)
+        if (!IsReadyForAutoFix() || !TryCommitSettings())
         {
-            SetStatus("Откройте модель отчёта с правом редактирования.", ClashMessageSeverity.Warning);
-            return;
-        }
-        if (ReportBusy(ClashWaitTolerance.SupersedePreview) || !TryCommitSettings())
-        {
-            return;
-        }
-
-        if (_activity.WaitingLinksSummary is not null)
-        {
-            SetStatus("Дождитесь обновления связей отчёта.", ClashMessageSeverity.Warning);
             return;
         }
         if (_host.IsGroupingPending || _host.IsWallScanPending)
@@ -1874,18 +1863,8 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         {
             return;
         }
-        if (!_host.IsReportDocumentEditable)
+        if (!IsReadyForAutoFix())
         {
-            SetStatus("Откройте модель отчёта с правом редактирования.", ClashMessageSeverity.Warning);
-            return;
-        }
-        if (ReportBusy(ClashWaitTolerance.SupersedePreview))
-        {
-            return;
-        }
-        if (_activity.WaitingLinksSummary is not null)
-        {
-            SetStatus("Дождитесь обновления связей отчёта.", ClashMessageSeverity.Warning);
             return;
         }
         if (_openingSettings != openingSettings)
@@ -1911,13 +1890,33 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         _activity.ForgetSelectionPreview();
         NeedsPreviewRetry = false;
         _resolvedNotice = null;
-        _activity.BeginAutoFix(new ClashAutoFixSession(plan.Candidates, reportPath, _reportTests, openingSettings, rules));
+        _activity.BeginAutoFix(new ClashAutoFixSession(plan.Candidates, reportPath, openingSettings, rules));
         ProgressMaximum = plan.Candidates.Count;
         ProgressValue = 0;
         IsAutoFixCancelling = false;
         IsAutoFixRunning = true;
         UpdateActions();
         RaiseNextAutoFixStep();
+    }
+
+    // Checked before the confirmation and again after it; the status line says what is in the way.
+    private bool IsReadyForAutoFix()
+    {
+        if (!_host.IsReportDocumentEditable)
+        {
+            SetStatus("Откройте модель отчёта с правом редактирования.", ClashMessageSeverity.Warning);
+            return false;
+        }
+        if (ReportBusy(ClashWaitTolerance.SupersedePreview))
+        {
+            return false;
+        }
+        if (_activity.WaitingLinksSummary is not null)
+        {
+            SetStatus("Дождитесь обновления связей отчёта.", ClashMessageSeverity.Warning);
+            return false;
+        }
+        return true;
     }
 
     private void RaiseNextAutoFixStep()
@@ -1928,11 +1927,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
         if (session.CancelRequested || session.StoppedByDocumentChange || !_host.IsReportDocumentEditable)
         {
-            session.Summary.Cancelled = true;
-            string? note = session.StoppedByDocumentChange || !_host.IsReportDocumentEditable
-                ? "Автоисправление остановлено: модель недоступна для редактирования."
-                : null;
-            FinishAutoFix(session, note);
+            StopAutoFix(session);
             return;
         }
 
@@ -2012,11 +2007,7 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         if (step.Aborted || session.CancelRequested || session.StoppedByDocumentChange || !_host.IsReportDocumentEditable)
         {
-            session.Summary.Cancelled = true;
-            string? note = session.StoppedByDocumentChange || !_host.IsReportDocumentEditable
-                ? "Автоисправление остановлено: модель недоступна для редактирования."
-                : null;
-            FinishAutoFix(session, note);
+            StopAutoFix(session);
         }
         else if (session.CurrentIndex >= session.Candidates.Count)
         {
@@ -2029,6 +2020,15 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
 
         UpdateProgress();
+    }
+
+    private void StopAutoFix(ClashAutoFixSession session)
+    {
+        session.Summary.Cancelled = true;
+        string? note = session.StoppedByDocumentChange || !_host.IsReportDocumentEditable
+            ? "Автоисправление остановлено: модель недоступна для редактирования."
+            : null;
+        FinishAutoFix(session, note);
     }
 
     private void FinishAutoFix(ClashAutoFixSession session, string? extraNote)
@@ -2051,7 +2051,10 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
 
         if (session.ToResolve.Count + session.ToActivate.Count > 0 && !_closed)
         {
-            (ClashTest Test, ClashIssue Row)[] writes = CollectBatchResolutionWrites(session);
+            (ClashTest Test, ClashIssue Row)[] writes = WithTests(session.ToResolve
+                .SelectMany(issue => issue.Inner.Concat(new[] { issue }))
+                .Where(row => row.HasStatusCell && NeedsResolvedWrite(row))
+                .Distinct(new SameRow()));
             (ClashTest Test, ClashIssue Row)[] activations = ForbiddenRows(session.ToActivate);
             if (writes.Length + activations.Length > 0)
             {
@@ -2066,36 +2069,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
         }
 
         CompleteAutoFixUi(session, extraNote);
-    }
-
-    private static (ClashTest Test, ClashIssue Row)[] CollectBatchResolutionWrites(ClashAutoFixSession session)
-    {
-        var testByIssue = new Dictionary<ClashIssue, ClashTest>(new SameRow());
-        foreach (ClashTest test in session.ReportTests)
-        {
-            foreach (ClashIssue row in test.Issues)
-            {
-                testByIssue[row] = test;
-            }
-        }
-
-        var seen = new HashSet<ClashIssue>(new SameRow());
-        var writes = new List<(ClashTest Test, ClashIssue Row)>();
-        foreach (ClashIssue issue in session.ToResolve)
-        {
-            foreach (ClashIssue row in issue.Inner.Concat(new[] { issue }))
-            {
-                if (!row.HasStatusCell || row.MarkedResolved || (row.MarkedStatus is null && row.ReportStatus == ClashStatus.Resolved))
-                {
-                    continue;
-                }
-                if (seen.Add(row) && testByIssue.TryGetValue(row, out ClashTest? test))
-                {
-                    writes.Add((test, row));
-                }
-            }
-        }
-        return writes.ToArray();
     }
 
     // The outcomes come in the order the statuses were written: the resolved rows, then the forbidden ones.
@@ -2285,20 +2258,6 @@ internal sealed class ClashReviewViewModel : INotifyPropertyChanged
             RefreshIssues();
         }
     }
-
-    private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        return true;
-    }
-
-    private void RaiseChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     // One report file of a multi-file import: its tests, its clashes of the open model, and what already ran for it.
     private sealed class LoadedReport

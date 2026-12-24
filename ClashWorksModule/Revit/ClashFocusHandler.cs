@@ -937,10 +937,7 @@ internal sealed class ClashFocusHandler(
         {
             try
             {
-                foreach (ClashIssue row in new[] { request.Issue }.Concat(request.Issue.Inner))
-                {
-                    CheckNoIntersection(document, row);
-                }
+                CheckLayersClear(document, request.Issue);
                 execution = new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
             }
             catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
@@ -962,10 +959,7 @@ internal sealed class ClashFocusHandler(
             {
                 try
                 {
-                    foreach (ClashIssue row in new[] { request.Issue }.Concat(request.Issue.Inner))
-                    {
-                        CheckNoIntersection(document, row);
-                    }
+                    CheckLayersClear(document, request.Issue);
                     readyToResolve = true;
                 }
                 catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
@@ -1015,12 +1009,18 @@ internal sealed class ClashFocusHandler(
             throw new ClashOpeningException("Статус «Исправлено» не записан. Приблизьте зону коллизии и повторите.");
         }
 
-        foreach (ClashIssue row in new[] { request.Issue }.Concat(request.Issue.Inner))
-        {
-            CheckNoIntersection(request.Document, row);
-        }
+        CheckLayersClear(request.Document, request.Issue);
 
         return new ClashHandlerUpdate(null, null, false, request.Issue);
+    }
+
+    // Throws unless the clash and every layer merged under it are clear.
+    private static void CheckLayersClear(Document document, ClashIssue issue)
+    {
+        foreach (ClashIssue row in new[] { issue }.Concat(issue.Inner))
+        {
+            CheckNoIntersection(document, row);
+        }
     }
 
     private static void CheckNoIntersection(Document document, ClashIssue issue)

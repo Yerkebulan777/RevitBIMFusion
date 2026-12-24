@@ -1,4 +1,3 @@
-using CommonUtils.FileSystem;
 using System.IO;
 using System.Xml;
 using System.Xml.Linq;
@@ -100,11 +99,7 @@ internal static class ClashWallPrefix
 
 internal sealed class ClashWallGroupSettings
 {
-    internal static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-        "RevitBIMFusion",
-        "Settings",
-        "ClashWallGroups.xml");
+    internal static readonly string FilePath = ClashSettingsFile.PathOf("ClashWallGroups.xml");
 
     private const string RootName = "ClashWallGroupSettings";
     private const string FloorsElementName = "Floors";
@@ -324,13 +319,6 @@ internal sealed class ClashWallGroupSettings
 
     public void Save(string? path = null)
     {
-        string targetPath = path ?? FilePath;
-        string? directory = Path.GetDirectoryName(targetPath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            _ = Directory.CreateDirectory(directory);
-        }
-
         var root = new XElement(
             RootName,
             new XElement(nameof(AllWalls), AllWalls),
@@ -339,18 +327,7 @@ internal sealed class ClashWallGroupSettings
             new XElement(FloorsElementName, WriteRules(_floors)),
             new XElement(ElementTypesElementName, WriteElementTypes()));
 
-        var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
-        // Write a temp file and swap it in: a crash mid-save must not leave a cut-off settings file.
-        string tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            document.Save(tempPath);
-            FileCleaner.MoveOver(tempPath, targetPath);
-        }
-        finally
-        {
-            FileCleaner.DeleteExistsFile(tempPath);
-        }
+        ClashSettingsFile.Save(root, path ?? FilePath);
     }
 
     private static string[] NormalizeList(IEnumerable<string>? prefixes, string[]? excluded = null) =>

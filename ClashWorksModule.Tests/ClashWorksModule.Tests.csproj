@@ -46,6 +46,7 @@
         <Compile Include="..\ClashWorksModule\Core\ClashReportStatusWriter.cs" Link="ClashWorksModule\Core\ClashReportStatusWriter.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashReviewSession.cs" Link="ClashWorksModule\Core\ClashReviewSession.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashSectionBoxMath.cs" Link="ClashWorksModule\Core\ClashSectionBoxMath.cs" />
+        <Compile Include="..\ClashWorksModule\Core\ClashSettingsFile.cs" Link="ClashWorksModule\Core\ClashSettingsFile.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashWallJoinRules.cs" Link="ClashWorksModule\Core\ClashWallJoinRules.cs" />
         <Compile Include="..\ClashWorksModule\Core\ClashWallGroups.cs" Link="ClashWorksModule\Core\ClashWallGroups.cs" />
         <Compile Include="..\CommonUtils\FileSystem\FileCleaner.cs" Link="CommonUtils\FileSystem\FileCleaner.cs" />
@@ -67,6 +68,7 @@
         <Compile Include="..\ClashWorksModule\Ui\ClashWallGroupsViewModel.cs" Link="ClashWorksModule\Ui\ClashWallGroupsViewModel.cs" />
         <Compile Include="..\ClashWorksModule\Ui\IClashReviewHost.cs" Link="ClashWorksModule\Ui\IClashReviewHost.cs" />
         <Compile Include="..\ClashWorksModule\Ui\RelayCommand.cs" Link="ClashWorksModule\Ui\RelayCommand.cs" />
+        <Compile Include="..\ClashWorksModule\Ui\ObservableObject.cs" Link="ClashWorksModule\Ui\ObservableObject.cs" />
     </ItemGroup>
 
 </Project>

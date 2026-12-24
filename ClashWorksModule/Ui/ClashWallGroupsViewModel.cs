@@ -1,6 +1,4 @@
 using ClashWorksModule.Core;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Windows.Input;
 
 namespace ClashWorksModule.Ui;
@@ -10,11 +8,9 @@ internal sealed class ClashWallGroupRow(
     ClashWallGroup group,
     int? clashCount,
     string[]? sampleComments,
-    Action<ClashWallGroupRow, ClashWallGroup> onGroupChanged) : INotifyPropertyChanged
+    Action<ClashWallGroupRow, ClashWallGroup> onGroupChanged) : ObservableObject
 {
     private ClashWallGroup _group = group;
-
-    public event PropertyChangedEventHandler? PropertyChanged;
 
     public ClashGroupKey Key { get; } = key;
     public ClashHostKind HostKind => Key.Kind;
@@ -57,12 +53,9 @@ internal sealed class ClashWallGroupRow(
     public ICommand SetCutCommand => field ??= new RelayCommand(() => onGroupChanged(this, ClashWallGroup.Cut));
     public ICommand SetSkipCommand => field ??= new RelayCommand(() => onGroupChanged(this, ClashWallGroup.Skip));
     public ICommand SetManualCommand => field ??= new RelayCommand(() => onGroupChanged(this, ClashWallGroup.Manual));
-
-    private void RaiseChanged([CallerMemberName] string? name = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
+internal sealed class ClashWallGroupsViewModel : ObservableObject
 {
     private readonly Action _onRefreshFromModel;
     private readonly ClashWallGroupSettings _initialSettings;
@@ -95,8 +88,6 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
         RebuildRows();
         UpdateSummary();
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
 
     public IReadOnlyList<ClashWallGroupRow> Rows { get; private set; } = [];
 
@@ -246,19 +237,4 @@ internal sealed class ClashWallGroupsViewModel : INotifyPropertyChanged
         var (cut, skip, manual) = _settings.CountGroups(_clashCounts);
         SummaryText = $"{model} · Коллизии: Авто — {cut} · Пропустить — {skip} · Вручную — {manual}";
     }
-
-    private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        return true;
-    }
-
-    private void RaiseChanged([CallerMemberName] string? name = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

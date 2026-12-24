@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.IO;
 using System.Xml.Linq;
-using CommonUtils.FileSystem;
 
 namespace ClashWorksModule.Core;
 
@@ -45,11 +44,7 @@ internal sealed record ClashOpeningSettings(
     double MinHostThicknessMm = 100,
     double DuplicatePercent = 95)
 {
-    internal static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-        "RevitBIMFusion",
-        "Settings",
-        "ClashOpening.xml");
+    internal static readonly string FilePath = ClashSettingsFile.PathOf("ClashOpening.xml");
 
     private const string RootName = "ClashOpeningSettings";
 
@@ -133,13 +128,6 @@ internal sealed record ClashOpeningSettings(
     public void Save(string? path = null)
     {
         ClashOpeningSettings clean = Sanitize();
-        string targetPath = path ?? FilePath;
-        string? directory = Path.GetDirectoryName(targetPath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            _ = Directory.CreateDirectory(directory);
-        }
-
         var root = new XElement(
             RootName,
             new XElement(nameof(PipeClearanceMm), clean.PipeClearanceMm.ToString(CultureInfo.InvariantCulture)),
@@ -159,18 +147,7 @@ internal sealed record ClashOpeningSettings(
             new XElement(nameof(MinHostThicknessMm), clean.MinHostThicknessMm.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(DuplicatePercent), clean.DuplicatePercent.ToString(CultureInfo.InvariantCulture)));
 
-        var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
-        // Write a temp file and swap it in: a crash mid-save must not leave a cut-off settings file.
-        string tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            document.Save(tempPath);
-            FileCleaner.MoveOver(tempPath, targetPath);
-        }
-        finally
-        {
-            FileCleaner.DeleteExistsFile(tempPath);
-        }
+        ClashSettingsFile.Save(root, path ?? FilePath);
     }
 
     private static double Clamp(double value, double min, double max) =>
