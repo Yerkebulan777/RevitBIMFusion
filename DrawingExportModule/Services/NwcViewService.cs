@@ -17,8 +17,8 @@ public sealed class NwcViewService(ILogger Logger)
 
     private const double SmallRunMaxMm = 50;
 
-    private static readonly BuiltInCategory[] RunCategories =
-    [
+    private static readonly HashSet<ElementId> RunCategories = [.. new[]
+    {
         BuiltInCategory.OST_PipeCurves,
         BuiltInCategory.OST_FlexPipeCurves,
         BuiltInCategory.OST_DuctCurves,
@@ -33,7 +33,7 @@ public sealed class NwcViewService(ILogger Logger)
         BuiltInCategory.OST_PipeInsulations,
         BuiltInCategory.OST_DuctInsulations,
         BuiltInCategory.OST_DuctLinings
-    ];
+    }.Select(category => new ElementId(category))];
 
     private static readonly BuiltInParameter[] RunSizeParameters =
     [
@@ -57,11 +57,15 @@ public sealed class NwcViewService(ILogger Logger)
         }
 
         ExportResult result = ExportCleaned(doc, view, request, fileFormat, exportView);
-        CleanupFailedExport(doc, view, wasCreated && !result.IsSuccess);
+        if (wasCreated && !result.IsSuccess)
+        {
+            DeleteView(doc, view);
+        }
+
         return result;
     }
 
-    private ExportResult ExportCleaned(Document doc, View3D view, ExportRequest request, string fileFormat, Action<View3D, string?, string> exportView)
+    private ExportResult ExportCleaned(Document doc, View3D serviceView, ExportRequest request, string fileFormat, Action<View3D, string?, string> exportView)
     {
         ImportCleanupHelper.DeleteImports(doc, Logger);
         if (ImportCleanupHelper.HasImportedDwgInstances(doc))
@@ -69,60 +73,67 @@ public sealed class NwcViewService(ILogger Logger)
             return ExportResult.Failure($"Imported DWG files could not be removed; {fileFormat} export cancelled.");
         }
 
-        // ClashWorks leaves its section box on the shared view. It goes off before elements are collected:
-        // a view collector skips what the box cuts off, and no 3D export may be cut by it.
-        bool restoreSectionBox = view.IsSectionBoxActive;
-        if (restoreSectionBox)
+        if (CreateExportCopy(doc, serviceView) is not { } exportCopy)
         {
-            SetServiceViewSectionBox(doc, view, false);
+            return ExportResult.Failure($"The 3D service view could not be copied; {fileFormat} export cancelled.");
         }
 
-        List<ElementId> smallRuns = [];
         try
         {
-            if (!HideServiceElements(doc, view))
+            // ClashWorks keeps them hidden too. Not required for the export: a colleague may own the shared view.
+            _ = HideElements(doc, exportCopy, serviceView, IsServiceElement);
+
+            if (!HideElements(doc, exportCopy, exportCopy, element => IsServiceElement(element) || IsSmallRun(element)))
             {
-                return ExportResult.Failure($"Service elements could not be hidden; {fileFormat} export cancelled.");
+                return ExportResult.Failure($"Service elements and small pipes could not be hidden; {fileFormat} export cancelled.");
             }
 
-            if (HasVisibleLinkedImport(doc, view))
+            if (HasVisibleLinkedImport(doc, exportCopy))
             {
                 return ExportResult.Failure($"Linked CAD files could not be hidden; {fileFormat} export cancelled.");
             }
 
-            if (!HideSmallRuns(doc, view, smallRuns))
-            {
-                return ExportResult.Failure($"Small pipes and ducts could not be hidden; {fileFormat} export cancelled.");
-            }
-
             string outputPath = request.OutputFilePath!;
-            bool succeeded = StagedExport.Run(outputPath, Logger, (folder, fileName) => exportView(view, folder, fileName));
+            bool succeeded = StagedExport.Run(outputPath, Logger, (folder, fileName) => exportView(exportCopy, folder, fileName));
             return succeeded
                 ? ExportResult.Success(outputPath)
                 : ExportResult.Failure($"{fileFormat} file was not created at {outputPath}.");
         }
         finally
         {
-            RestoreSmallRuns(doc, view, smallRuns);
-            if (restoreSectionBox)
-            {
-                RestoreSectionBox(doc, view);
-            }
+            DeleteView(doc, exportCopy);
         }
     }
 
-    // Hidden for the export only: a run enlarged later must not stay hidden, and ClashWorks shares the view.
-    // Fills hiddenIds only once they are hidden, so the caller restores nothing else.
-    private bool HideSmallRuns(Document doc, View3D view, List<ElementId> hiddenIds)
+    // Editing the shared view would lock it for colleagues until this user synchronizes.
+    // The section box ClashWorks leaves goes off: a view collector skips what it cuts off, and no export may be cut by it.
+    private View3D? CreateExportCopy(Document doc, View3D serviceView)
     {
         try
         {
-            using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
+            return TransactionHelper.CreateTransaction(doc, "Copy 3D view for export", () =>
+            {
+                View3D copy = serviceView.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(doc);
+                copy.IsSectionBoxActive = false;
+                return copy;
+            }, Logger);
+        }
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+        {
+            Logger.LogWarning(ex, "Failed to copy 3D service view {ViewId}", serviceView.Id);
+            return null;
+        }
+    }
+
+    // Elements come from the export copy, which has no section box, and are hidden in the target view.
+    private bool HideElements(Document doc, View3D exportCopy, View3D targetView, Func<Element, bool> shouldHide)
+    {
+        try
+        {
+            using FilteredElementCollector viewCollector = doc.CollectElements(exportCopy.Id);
             var elementsToHide = viewCollector
-                .WherePasses(new ElementMulticategoryFilter(RunCategories))
                 .WhereElementIsNotElementType()
-                .Where(e => IsSmallRun(e is InsulationLiningBase layer ? doc.GetElement(layer.HostElementId) : e)
-                    && e.CanBeHidden(view) && !e.IsHidden(view))
+                .Where(e => shouldHide(e) && e.CanBeHidden(targetView) && !e.IsHidden(targetView))
                 .Select(e => e.Id)
                 .ToList();
 
@@ -131,25 +142,30 @@ public sealed class NwcViewService(ILogger Logger)
                 return true;
             }
 
-            if (!TransactionHelper.CreateTransaction(doc, "Hide small pipes and ducts for 3D export",
-                () => view.HideElements(elementsToHide), Logger))
+            // Rolls back on an error: otherwise a view owned by a colleague could stop the export with a Revit dialog.
+            if (!TransactionHelper.CreateTransaction(doc, "Hide elements for 3D export",
+                () => targetView.HideElements(elementsToHide), Logger, rollbackOnError: true))
             {
                 return false;
             }
 
-            hiddenIds.AddRange(elementsToHide);
-            Logger.LogDebug("Small pipes and ducts hidden in 3D export view {ViewId}: {Count}", view.Id, hiddenIds.Count);
+            Logger.LogDebug("Hidden in 3D view {ViewId}: {Count}", targetView.Id, elementsToHide.Count);
             return true;
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
-            Logger.LogWarning(ex, "Failed to hide small pipes and ducts in 3D export view {ViewId}", view.Id);
+            Logger.LogWarning(ex, "Failed to hide elements in 3D view {ViewId}", targetView.Id);
             return false;
         }
     }
 
+    private static bool IsSmallRun(Element element) =>
+        element.Category is { } category
+        && RunCategories.Contains(category.Id)
+        && HasSmallSize(element is InsulationLiningBase layer ? layer.HostElementId.ToElementOrDefault(element.Document) : element);
+
     // The larger side decides, for a fitting or accessory its largest connector; without a readable size the element stays visible.
-    private static bool IsSmallRun(Element? element)
+    private static bool HasSmallSize(Element? element)
     {
         double size = element switch
         {
@@ -187,38 +203,6 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    // Like RestoreSectionBox: a failure here must not turn a finished export into a failed one.
-    private void RestoreSmallRuns(Document doc, View3D view, List<ElementId> hiddenIds)
-    {
-        if (hiddenIds.Count == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            _ = TransactionHelper.CreateTransaction(doc, "Show small pipes and ducts after 3D export",
-                () => view.UnhideElements(hiddenIds), Logger);
-        }
-        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
-        {
-            Logger.LogWarning(ex, "Failed to show small pipes and ducts in 3D export view {ViewId}", view.Id);
-        }
-    }
-
-    // Runs after the file is in place: a failure here must not turn a finished export into a failed one.
-    private void RestoreSectionBox(Document doc, View3D view)
-    {
-        try
-        {
-            SetServiceViewSectionBox(doc, view, true);
-        }
-        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
-        {
-            Logger.LogWarning(ex, "Failed to restore the section box of 3D export view {ViewId}", view.Id);
-        }
-    }
-
     public (View3D? View, bool WasCreated) PrepareForExport(Document doc)
     {
         (View3D? view, bool wasCreated) = FindOrCreateView(doc);
@@ -231,9 +215,9 @@ public sealed class NwcViewService(ILogger Logger)
         return (view, wasCreated);
     }
 
-    public void CleanupFailedExport(Document doc, View3D view, bool wasCreated)
+    private void DeleteView(Document doc, View3D view)
     {
-        if (!wasCreated || !view.IsValidObject)
+        if (!view.IsValidObject)
         {
             return;
         }
@@ -321,17 +305,6 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    private void SetServiceViewSectionBox(Document doc, View3D view, bool active)
-    {
-        if (!TransactionHelper.CreateTransaction(doc, "Set section box on the 3D service view", () =>
-            {
-                view.IsSectionBoxActive = active;
-            }, Logger))
-        {
-            throw new InvalidOperationException($"Cannot set section box on the 3D service view to {active}.");
-        }
-    }
-
     private static bool IsLinkedImport(Element element) => element is ImportInstance { IsLinked: true };
 
     private static bool HasServiceName(Element element) =>
@@ -350,36 +323,7 @@ public sealed class NwcViewService(ILogger Logger)
         return viewCollector.OfClass(typeof(ImportInstance)).Cast<ImportInstance>().Any(instance => instance.IsLinked);
     }
 
-    // Hidden on the service view for good. Linked DWG are hidden, not deleted, because the file link must survive.
-    private bool HideServiceElements(Document doc, View3D view)
-    {
-        try
-        {
-            using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
-            var elementsToHide = viewCollector
-                .WhereElementIsNotElementType()
-                .Where(e => (IsLinkedImport(e) || HasServiceName(e) || IsSupplyValve(e)) && e.CanBeHidden(view) && !e.IsHidden(view))
-                .Select(e => e.Id)
-                .ToList();
-
-            if (elementsToHide.Count == 0)
-            {
-                return true;
-            }
-
-            if (!TransactionHelper.CreateTransaction(doc, "Hide service elements for 3D export",
-                () => view.HideElements(elementsToHide), Logger))
-            {
-                return false;
-            }
-
-            Logger.LogDebug("Hidden in 3D export view {ViewId}: {Count}", view.Id, elementsToHide.Count);
-            return true;
-        }
-        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
-        {
-            Logger.LogWarning(ex, "Failed to hide elements in 3D export view {ViewId}", view.Id);
-            return false;
-        }
-    }
+    // Linked DWG are hidden, not deleted, because the file link must survive.
+    private static bool IsServiceElement(Element element) =>
+        IsLinkedImport(element) || HasServiceName(element) || IsSupplyValve(element);
 }
