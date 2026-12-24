@@ -586,6 +586,11 @@ internal static class ClashOpeningTask
             ClashOpeningRefusal? clashRefusal = ClashOpeningRules.RefuseClash(clash, settings, UnitManager.MmToFoot(1));
             if (clashRefusal is not null)
             {
+                // Written here: the preview, the press and the auto-fix report the message without the measurements.
+                _logger.LogInformation("Refused {Kind} {Source} in host {Host}: body={Body}, host depth={Min}..{Max} (mm): {Reason}",
+                    pair.Kind, ElementIdHelper.GetRaw(pair.Source.Element.Id), ElementIdHelper.GetRaw(pair.Host.Element.Id),
+                    ClashGeometryBounds.DescribeMm(body), UnitManager.FootToWholeMm(host.Depth.Min),
+                    UnitManager.FootToWholeMm(host.Depth.Max), clashRefusal.Message);
                 throw new ClashOpeningException(clashRefusal);
             }
             clashes.Add(Take(pair, body, settings, host));
