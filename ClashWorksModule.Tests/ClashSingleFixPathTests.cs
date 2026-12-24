@@ -10,6 +10,19 @@ public sealed class ClashSingleFixPathTests
 
     // shortcut: reads the source text only; a second implementation written without calling these methods is not seen.
     [Theory]
+    [InlineData("ClashFocusGeometry.cs")]
+    [InlineData("ClashOpeningGeometry.cs")]
+    [InlineData("ClashFocusHandler.cs")]
+    [InlineData("ClashWallJoinTask.cs")]
+    [InlineData("ClashNeighbourSearch.cs")]
+    public void ClashChecksUseOneSolidIntersection(string file)
+    {
+        string source = File.ReadAllText(Path.Combine(SolutionFolder.Find().FullName, "ClashWorksModule", "Revit", file));
+        Assert.Contains("ClashGeometryExtractor.TryComputeSolidIntersections(", source);
+        Assert.DoesNotContain("BooleanOperationsUtils.ExecuteBooleanOperation(", source);
+    }
+
+    [Theory]
     [InlineData("ClashOpeningTask.cs", @"ClashFocusHandler\.ResolutionBlocker", "TryBuildPreview")]
     [InlineData("ClashFocusHandler.cs", "CheckLayersClear", "HandleOpeningExecute, CheckResolution, ResolutionBlocker")]
     [InlineData("ClashFocusHandler.cs", "TryResolveIssuePair", "HandleOpeningPreview, HandleOpeningExecute, HandleAutoFixStep")]

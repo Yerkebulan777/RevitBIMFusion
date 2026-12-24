@@ -283,15 +283,9 @@ internal static class ClashNeighbourSearch
     // Null when Revit cannot compute the intersection, which is not the same as no intersection.
     private static bool? Penetrates(Solid solid, Solid obstacle)
     {
-        try
-        {
-            using Solid overlap = BooleanOperationsUtils.ExecuteBooleanOperation(solid, obstacle, BooleanOperationsType.Intersect);
-            return overlap.Faces.Size > 0 && Math.Abs(overlap.Volume) > 0;
-        }
-        catch (Autodesk.Revit.Exceptions.InvalidOperationException)
-        {
-            return null;
-        }
+        var result = ClashGeometryExtractor.TryComputeSolidIntersections([solid], [obstacle]);
+        result.Solids.ForEach(piece => piece.Dispose());
+        return result.Intersects;
     }
 
     // Solids whose boxes are farther apart than the tolerance can neither overlap nor touch: skip the costly exact tests.

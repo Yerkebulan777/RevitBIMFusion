@@ -94,6 +94,7 @@ internal sealed class ClashFocusHandler(
         public bool AllowSubstitute { get; init; } = true;
         public List<ClashElement> MissingLinks { get; } = [];
         public int MissingInLoadedLinkCount { get; set; }
+        public bool ResolvedFromType { get; set; }
         public bool HasDeletedLinkedElement { get; set; }
         public int MissingLinkItemCount { get; set; }
         public List<LoadedLink>? LoadedLinks { get; set; }
@@ -107,6 +108,7 @@ internal sealed class ClashFocusHandler(
             Problems.Clear();
             MissingLinks.Clear();
             MissingInLoadedLinkCount = 0;
+            ResolvedFromType = false;
             HasDeletedLinkedElement = false;
             MissingLinkItemCount = 0;
         }
@@ -133,7 +135,7 @@ internal sealed class ClashFocusHandler(
     private readonly HashSet<string> _unresolvedLinks = new(StringComparer.OrdinalIgnoreCase);
     private Document? _lastFocusedDocument;
     private ElementId? _lastFocusedViewId;
-    private ClashIssue? _lastFocusedIssue;
+    private ClashFocusRequest? _lastFocus;
     private ClashOverlayGeometry? _lastBaseOverlay;
 
     public ClashViewRequest? Request { get; set; }
@@ -242,7 +244,7 @@ internal sealed class ClashFocusHandler(
                 }
                 else if (request is ClashResolveRequest resolveRequest)
                 {
-                    pendingUpdate = CheckResolution(resolveRequest);
+                    pendingUpdate = CheckResolution(uiDocument, resolveRequest);
                 }
                 else if (request is ClashClearHighlightRequest)
                 {
@@ -470,7 +472,7 @@ internal sealed class ClashFocusHandler(
 
     private static bool IsEditable(Document document) => !document.IsReadOnly && !document.IsFamilyDocument;
 
-    private ClashHandlerUpdate Focus(UIDocument uiDocument, ClashFocusRequest focusRequest)
+    private ClashHandlerUpdate Focus(UIDocument uiDocument, ClashFocusRequest focusRequest, BlockingPair? rejected = null)
     {
         ClashIssue issue = focusRequest.Issue;
         Document document = uiDocument.Document;
@@ -552,6 +554,28 @@ internal sealed class ClashFocusHandler(
             };
         }
 
+        BlockingPair? blocker = rejected ?? FindBlocker(document, issue, collected);
+        bool diagnostic = blocker is not null && !MatchesSelection(collected, blocker);
+        if (blocker is not null && blocker.First.Document.Equals(document))
+        {
+            collected.ClearIssueResults();
+            if (diagnostic)
+            {
+                collected.Replacements.Clear();
+            }
+            collected.LocalElements.Add(blocker.First);
+            if (blocker.Link is { } instance)
+            {
+                collected.LoadedLinks ??= GetLoadedLinks(document);
+                LoadedLink link = collected.LoadedLinks.Single(item => item.Instance.Id == instance.Id);
+                collected.LinkedGroups.Add([new LinkedClashElement(instance, blocker.Second, link.Transform)]);
+            }
+            else
+            {
+                collected.LocalElements.Add(blocker.Second);
+            }
+        }
+
         Box3D? localBox = CombineHostBoxes(collected.LocalElements, collected.Skipped);
         if (collected.Skipped.Count > 0)
         {
@@ -590,7 +614,7 @@ internal sealed class ClashFocusHandler(
         ClashOpeningPreview? latestPreview = null;
         ClashMessageSeverity focusSeverity = ClashMessageSeverity.Info;
         string statusMessage = _review.Show<PreparedPreview>(document, uiDocument.ActiveGraphicalView.Id, issue,
-            Prepare, Show);
+            Prepare, Show, forceZone: rejected is not null);
         // A link this zoom brought in was not there when the list was merged.
         return new ClashHandlerUpdate(statusMessage, latestPreview, true) { RegroupList = autoLoaded > 0 || addedLinkPath is not null || recheckedLoaded, Severity = focusSeverity };
 
@@ -613,7 +637,7 @@ internal sealed class ClashFocusHandler(
                     target.SetOrientation(orientation);
                 }
                 // The opening preview is computed before the review view is activated.
-                var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings);
+                var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, diagnostic);
                 var geometryInput = new FocusGeometryInput(
                     issue.Name, collected.LocalElements, linkedElements, localBounds, clashPoint, mode, openingContext);
                 FocusGeometryResult geometry = ClashFocusGeometry.ComputeFocusGeometry(geometryInput, focusRequest.ResolvedNeighbourIds);
@@ -664,7 +688,7 @@ internal sealed class ClashFocusHandler(
             latestPreview = preview.OpeningPreview;
             _lastFocusedDocument = document;
             _lastFocusedViewId = preview.View.Id;
-            _lastFocusedIssue = issue;
+            _lastFocus = focusRequest;
             _lastBaseOverlay = preview.Overlay;
 
             ClashOverlayGeometry? sceneOverlay = ClashGeometryExtractor.WithPreviewSegments(preview.Overlay, preview.OpeningPreview?.PreviewSegments);
@@ -757,6 +781,21 @@ internal sealed class ClashFocusHandler(
                 summary += " · не все элементы в модели";
                 focusSeverity = ClashMessageSeverity.Warning;
             }
+            if (blocker is not null)
+            {
+                _logger.LogInformation("Clash {Clash}: showing blocking pair {First}, {Second}, link instance {Link}",
+                    issue.Name, ElementIdHelper.GetRaw(blocker.First.Id), ElementIdHelper.GetRaw(blocker.Second.Id),
+                    blocker.Link is null ? 0 : ElementIdHelper.GetRaw(blocker.Link.Id));
+                if (rejected is null)
+                {
+                    summary += $" · {blocker.Reason}: ID {ElementIdHelper.GetRaw(blocker.First.Id)} и {ElementIdHelper.GetRaw(blocker.Second.Id)}";
+                }
+                if (diagnostic)
+                {
+                    summary += " · показана другая пара, только для проверки";
+                    focusSeverity = ClashMessageSeverity.Warning;
+                }
+            }
             if (collected.Substituted)
             {
                 summary += $" · {string.Join(" ", collected.Replacements)}";
@@ -792,7 +831,7 @@ internal sealed class ClashFocusHandler(
             _logger.LogWarning("Коллизия {Clash}: предпросмотр отверстия не построен: {Reason}", request.Issue.Name, pairError);
         }
         if (_lastFocusedDocument is not null && _lastFocusedDocument.Equals(document)
-            && _lastFocusedViewId is { } viewId && ReferenceEquals(_lastFocusedIssue, request.Issue))
+            && _lastFocusedViewId is { } viewId && ReferenceEquals(_lastFocus?.Issue, request.Issue))
         {
             ClashOverlayGeometry? sceneOverlay = ClashGeometryExtractor.WithPreviewSegments(_lastBaseOverlay, preview?.PreviewSegments);
             if (sceneOverlay is not null)
@@ -993,7 +1032,7 @@ internal sealed class ClashFocusHandler(
         };
     }
 
-    private ClashHandlerUpdate CheckResolution(ClashResolveRequest request)
+    private ClashHandlerUpdate CheckResolution(UIDocument uiDocument, ClashResolveRequest request)
     {
         if (!CanResolve(request.Document, request.Issue))
         {
@@ -1002,12 +1041,22 @@ internal sealed class ClashFocusHandler(
             throw new ClashOpeningException("Статус «Исправлено» не записан. Приблизьте зону коллизии и повторите.");
         }
 
-        CheckLayersClear(request.Document, request.Issue);
+        try
+        {
+            CheckLayersClear(request.Document, request.Issue);
+        }
+        catch (ClashOpeningException ex) when (ex.Pair is not null && _lastFocus is { } focus
+            && ReferenceEquals(focus.Issue, request.Issue) && focus.Document.Equals(request.Document))
+        {
+            _logger.LogWarning(ex, "Resolution blocked: {Reason}", ex.Message);
+            var shown = Focus(uiDocument, focus, ex.Pair);
+            return shown with { StatusMessage = $"{ex.Message} {shown.StatusMessage}", Severity = ClashMessageSeverity.Warning };
+        }
 
         return new ClashHandlerUpdate(null, null, false, request.Issue);
     }
 
-    internal static string? ResolutionBlocker(Document document, ClashIssue issue)
+    internal static string? ResolutionBlocker(Document document, ClashIssue issue, Action<BlockingPair>? onBlocked = null)
     {
         try
         {
@@ -1016,6 +1065,10 @@ internal sealed class ClashFocusHandler(
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
+            if (ex is ClashOpeningException { Pair: { } pair })
+            {
+                onBlocked?.Invoke(pair);
+            }
             _logger.LogWarning(ex, "Clash {Clash}: resolution check failed: {Reason}", issue.Name, ex.Message);
             return ex is ClashOpeningException ? ex.Message : "Не удалось проверить пересечение элементов.";
         }
@@ -1075,9 +1128,10 @@ internal sealed class ClashFocusHandler(
             foreach (ClashOpeningElement element in groups[0])
             {
                 using var first = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element.Element, element.ToProject);
-                foreach (ExtractedElementGeometry second in seconds)
+                for (int i = 0; i < seconds.Count; i++)
                 {
-                    CheckGeometryPair(issue, first, second);
+                    var other = groups[1][i];
+                    CheckGeometryPair(issue, first, seconds[i], new BlockingPair(element.Element, other.Element, other.Link));
                 }
             }
         }
@@ -1095,13 +1149,9 @@ internal sealed class ClashFocusHandler(
     private static void CheckNothingAtPoint(ClashIssue issue, CollectedClashElements collected, Box3D point)
     {
         using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(collected.LocalElements[0]);
-        // Checked before the search: with nothing near the point no pair would be checked, and an unmeasurable element must not pass.
-        if (local.Solids.Count == 0 || local.Meshes.Count != 0)
-        {
-            throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение элементов.");
-        }
-
-        Box3D[] localBoxes = SolidBounds(issue, local);
+        // Even with no neighbour to check, an unmeasurable local element must not pass.
+        bool incomplete = local.Solids.Count == 0 || local.Meshes.Count != 0;
+        var localBoxes = local.Solids.Select(solid => ClashGeometryBounds.FromSolid(solid)).ToArray();
         foreach (LoadedLink link in collected.LoadedLinks!.Where(link => collected.MatchedLinkInstances.Contains(link.Instance)))
         {
             foreach ((Element element, _) in ModelElementsNear(link, point))
@@ -1110,9 +1160,13 @@ internal sealed class ClashFocusHandler(
                 if (other.Solids.Count != 0 || other.Meshes.Count != 0)
                 {
                     CheckGeometryPair(issue, local, other,
-                        $"«{element.Name}» (ID {ElementIdHelper.GetRaw(element.Id)}) из связи {Path.GetFileName(link.ModelPath)}", localBoxes);
+                        new BlockingPair(collected.LocalElements[0], element, link.Instance), localBoxes);
                 }
             }
+        }
+        if (incomplete)
+        {
+            throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение элементов.");
         }
         _logger.LogInformation("Clash {Clash}: resolution checked, the report element is gone and nothing clashes at its point", issue.Name);
     }
@@ -1148,49 +1202,49 @@ internal sealed class ClashFocusHandler(
         }
     }
 
-    private static Box3D[] SolidBounds(ClashIssue issue, ExtractedElementGeometry geometry) =>
-        geometry.Solids.Select(solid => ClashGeometryBounds.FromSolid(solid)
-            ?? throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось измерить элементы.")).ToArray();
-
     private static void CheckGeometryPair(ClashIssue issue, ExtractedElementGeometry first, ExtractedElementGeometry second,
-        string? blocker = null, Box3D[]? firstBoxes = null)
+        BlockingPair pair, Box3D?[]? firstBoxes = null)
     {
-        string checkedPair = blocker is null ? "элементов" : $"с {blocker}";
         if (first.Solids.Count == 0 || second.Solids.Count == 0 || first.Meshes.Count != 0 || second.Meshes.Count != 0)
         {
-            throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение {checkedPair}.");
+            throw Failure("не удалось проверить пересечение");
         }
 
-        firstBoxes ??= SolidBounds(issue, first);
-        Box3D[] secondBoxes = SolidBounds(issue, second);
-        for (int i = 0; i < first.Solids.Count; i++)
+        var result = ClashGeometryExtractor.TryComputeSolidIntersections(first.Solids, second.Solids, firstBoxes);
+        result.Solids.ForEach(piece => piece.Dispose());
+        if (result.Intersects != false)
         {
-            for (int j = 0; j < second.Solids.Count; j++)
-            {
-                if (!firstBoxes[i].Intersects(secondBoxes[j], 0))
-                {
-                    continue;
-                }
-                try
-                {
-                    using Solid intersection = BooleanOperationsUtils.ExecuteBooleanOperation(first.Solids[i], second.Solids[j], BooleanOperationsType.Intersect);
-                    if (Math.Abs(intersection.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume)
-                    {
-                        throw new ClashOpeningException(blocker is null
-                            ? $"Коллизия {issue.Name}: элементы всё ещё пересекаются."
-                            : $"Коллизия {issue.Name}: ваш элемент всё ещё пересекается с {blocker}.");
-                    }
-                }
-                catch (Autodesk.Revit.Exceptions.ApplicationException ex)
-                {
-                    throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение {checkedPair}.", ex)
-                    {
-                        Details = ex.Message,
-                    };
-                }
-            }
+            throw Failure(result.Intersects == true ? "пересечение осталось" : "не удалось проверить пересечение", result.Error);
+        }
+
+        ClashOpeningException Failure(string reason, Exception? error = null)
+        {
+            string link = pair.Link is null ? "" : $" в связи {pair.Second.Document.Title} (экземпляр {ElementIdHelper.GetRaw(pair.Link.Id)})";
+            string message = $"Коллизия {issue.Name}: {reason}. ID {ElementIdHelper.GetRaw(pair.First.Id)} и «{pair.Second.Name}» (ID {ElementIdHelper.GetRaw(pair.Second.Id)}){link}.";
+            var blocked = pair with { Reason = reason };
+            return error is null ? new ClashOpeningException(message) { Pair = blocked }
+                : new ClashOpeningException(message, error) { Pair = blocked, Details = error.Message };
         }
     }
+
+    private static BlockingPair? FindBlocker(Document document, ClashIssue issue, CollectedClashElements collected)
+    {
+        if (!collected.ResolvedFromType && !collected.Substituted && collected.MissingInLoadedLinkCount == 0 && issue.Inner.Count == 0
+            && collected.LinkedGroups.All(group => group.Count == 1))
+        {
+            return null;
+        }
+        BlockingPair? blocker = null;
+        ResolutionBlocker(document, issue, pair => blocker = pair);
+        return blocker;
+    }
+
+    private static bool MatchesSelection(CollectedClashElements collected, BlockingPair pair) =>
+        collected.LocalElements.Any(item => item.Id == pair.First.Id)
+        && (pair.Link is null
+            ? collected.LocalElements.Any(item => item.Id == pair.Second.Id)
+            : collected.LinkedGroups.SelectMany(group => group).Any(item =>
+                item.Instance.Id == pair.Link.Id && item.Element.Id == pair.Second.Id));
 
     private static (ClashOpeningElement First, ClashOpeningElement Second)? TryResolveIssuePair(Document document, ClashIssue issue, CollectedClashElements collected, out string error)
     {
@@ -1213,6 +1267,22 @@ internal sealed class ClashFocusHandler(
             string missingNames = string.Join(", ", collected.MissingLinks.Select(LinkFileName));
             error = $"Связь не найдена: {missingNames}.";
             return null;
+        }
+
+        if (FindBlocker(document, issue, collected) is { } blocker)
+        {
+            if (!MatchesSelection(collected, blocker))
+            {
+                error = $"Проверку статуса блокирует другая пара (ID {ElementIdHelper.GetRaw(blocker.First.Id)} и {ElementIdHelper.GetRaw(blocker.Second.Id)}). Исправление не выполнено.";
+                return null;
+            }
+            if (blocker.Link is { } instance)
+            {
+                foreach (var group in collected.LinkedGroups)
+                {
+                    group.RemoveAll(item => item.Instance.Id != instance.Id);
+                }
+            }
         }
 
         var elements = new List<ClashOpeningElement>(2);
@@ -1260,7 +1330,7 @@ internal sealed class ClashFocusHandler(
     {
         _lastFocusedDocument = null;
         _lastFocusedViewId = null;
-        _lastFocusedIssue = null;
+        _lastFocus = null;
         _lastBaseOverlay = null;
     }
 
@@ -1366,6 +1436,7 @@ internal sealed class ClashFocusHandler(
                 LinkedClashElement? match = ResolveLinkedSymbol(document, issue, state.LocalElements, symbols, reachMm, misses, out symbolProblem);
                 if (match is not null)
                 {
+                    state.ResolvedFromType = true;
                     candidates.Add(match);
                     _logger.LogInformation("Clash {Clash}: linked type {TypeId} resolved to instance {InstanceId} in link {LinkId}",
                         issue.Name, item.Id, ElementIdHelper.GetRaw(match.Element.Id), ElementIdHelper.GetRaw(match.Instance.Id));
@@ -1521,8 +1592,7 @@ internal sealed class ClashFocusHandler(
 
         // What the opening plan works with, a link's task too (equipment without connectors reads as one), not touching
         // the local element: one meeting it away from the point would get an opening there.
-        // shortcut: insulation is not compared and a failed boolean reads as no overlap; compare both here if the opening
-        // plan ever cuts for such a substitute.
+        // A failed comparison cannot qualify a candidate as clear.
         bool IsClear(LinkedClashElement candidate, bool asTask) => !Clashes(candidate) && met[candidate] == NoOverlap
             && ClashOpeningGeometry.TryGetServiceKind(candidate.Element, out ClashOpeningServiceKind kind)
             && kind == ClashOpeningServiceKind.Task == asTask;
@@ -1542,21 +1612,32 @@ internal sealed class ClashFocusHandler(
     private static string? RejectionAtPoint(ExtractedElementGeometry local, Element candidate, Transform toHost, Box3D point)
     {
         using ExtractedElementGeometry other = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate, toHost);
-        List<Solid> overlaps = ClashGeometryExtractor.TryComputeSolidIntersections(local.Solids, other.Solids).Solids;
+        var result = ClashGeometryExtractor.TryComputeSolidIntersections(local.Solids, other.Solids);
+        List<Solid> overlaps = result.Solids;
         // Each overlap on its own: one box around two crossings would hold the empty space between them.
-        bool met = overlaps.Any(overlap => ClashGeometryBounds.FromSolid(overlap) is { } bounds
-            && point.SquaredDistanceTo(bounds) <= InstanceToleranceFeet * InstanceToleranceFeet);
-        overlaps.ForEach(overlap => overlap.Dispose());
-        if (met)
+        bool met;
+        try
         {
-            return null;
+            met = overlaps.Any(overlap => ClashGeometryBounds.FromSolid(overlap) is { } bounds
+                && point.SquaredDistanceTo(bounds) <= InstanceToleranceFeet * InstanceToleranceFeet);
+        }
+        finally
+        {
+            overlaps.ForEach(overlap => overlap.Dispose());
         }
         if (local.Solids.Count == 0 || other.Solids.Count == 0)
         {
             return local.Solids.Count == 0 ? "the local element has no solids" : "no solids";
         }
-        // A failed boolean leaves no overlap either; its error is in the debug log only.
-        return overlaps.Count == 0 ? NoOverlap : "intersects away from the point";
+        if (result.Error is not null || local.Meshes.Count != 0 || other.Meshes.Count != 0)
+        {
+            return "incomplete geometry check";
+        }
+        if (met)
+        {
+            return null;
+        }
+        return result.Intersects == false ? NoOverlap : "intersects away from the point";
     }
 
     private static Box3D? SymbolBox(FamilySymbol symbol)
@@ -1742,7 +1823,7 @@ internal sealed class ClashFocusHandler(
 
         _ = _overlayServer.ClearForDocument(document);
         // Kept: the focused document and view, so the next zoom does not reset the user's rotation.
-        _lastFocusedIssue = null;
+        _lastFocus = null;
         _lastBaseOverlay = null;
         try
         {

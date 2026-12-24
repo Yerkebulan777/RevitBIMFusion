@@ -56,7 +56,7 @@ internal sealed record PreExtractedClashSolids(
     Element SecondElement,
     IReadOnlyList<Solid> SecondSolids,
     bool SecondHasMeshes,
-    bool HasSolidIntersection)
+    bool? HasSolidIntersection)
 {
     public bool TryGet(Element element, out IReadOnlyList<Solid> solids, out bool hasMeshes)
     {
@@ -91,8 +91,13 @@ internal sealed record SourceMeasurementContext(
     bool? PreComputedIntersection = null,
     IReadOnlyList<Box3D>? OwnOpenings = null);
 
+// Keep the placement identity, never a transform owned by the completed check.
+internal sealed record BlockingPair(Element First, Element Second, RevitLinkInstance? Link, string? Reason = null);
+
 internal sealed class ClashOpeningException : InvalidOperationException
 {
+    public BlockingPair? Pair { get; init; }
+
     public ClashOpeningException()
     {
     }
@@ -387,18 +392,12 @@ internal static class ClashOpeningGeometry
 
     private static bool HasSolidIntersection(IReadOnlyList<Solid> sourceSolids, IReadOnlyList<Solid> hostSolids)
     {
-        (List<Solid> intersections, _) = ClashGeometryExtractor.TryComputeSolidIntersections(sourceSolids, hostSolids);
-        try
+        var result = ClashGeometryExtractor.TryComputeSolidIntersections(sourceSolids, hostSolids);
+        result.Solids.ForEach(piece => piece.Dispose());
+        return result.Intersects ?? throw new ClashOpeningException("Не удалось проверить пересечение элементов.", result.Error!)
         {
-            return intersections.Any(solid => Math.Abs(solid.Volume) > MinimumIntersectionVolume);
-        }
-        finally
-        {
-            foreach (Solid intersection in intersections)
-            {
-                intersection.Dispose();
-            }
-        }
+            Details = result.Error!.Message,
+        };
     }
 
     private static void CollectInsulationSolids(ClashOpeningElement source, List<Solid> targetSolids, List<ExtractedElementGeometry> tracked)

@@ -89,69 +89,71 @@ internal static class ClashGeometryExtractor
         }
     }
 
-    public static (List<Solid> Solids, Box3D? CombinedBox) TryComputeSolidIntersections(IReadOnlyList<Solid> firstSolids, IReadOnlyList<Solid> secondSolids)
+    // The caller owns the pieces. An incomplete comparison must never authorize a status change.
+    internal sealed record IntersectionResult(List<Solid> Solids, Box3D? CombinedBox, Exception? Error)
     {
-        var intersections = new List<Solid>();
-        Box3D? combinedBox = null;
+        public bool? Intersects => Error is null ? Solids.Count != 0 : null;
+    }
 
+    public static IntersectionResult TryComputeSolidIntersections(IReadOnlyList<Solid> firstSolids,
+        IReadOnlyList<Solid> secondSolids, Box3D?[]? firstBoxes = null)
+    {
         if (firstSolids.Count == 0 || secondSolids.Count == 0)
         {
-            return (intersections, combinedBox);
+            return new IntersectionResult([], null, new ClashOpeningException("У элементов нет объёма."));
         }
-
-        var firstBoxes = new Box3D?[firstSolids.Count];
-        for (int i = 0; i < firstSolids.Count; i++)
+        var pieces = new List<Solid>();
+        Box3D? box = null;
+        double volume = 0;
+        try
         {
-            firstBoxes[i] = ClashGeometryBounds.FromSolid(firstSolids[i]);
-        }
-
-        var secondBoxes = new Box3D?[secondSolids.Count];
-        for (int j = 0; j < secondSolids.Count; j++)
-        {
-            secondBoxes[j] = ClashGeometryBounds.FromSolid(secondSolids[j]);
-        }
-
-        for (int i = 0; i < firstSolids.Count; i++)
-        {
-            Box3D? boxA = firstBoxes[i];
-            if (boxA is null)
+            firstBoxes ??= firstSolids.Select(solid => ClashGeometryBounds.FromSolid(solid)).ToArray();
+            var secondBoxes = secondSolids.Select(solid => ClashGeometryBounds.FromSolid(solid)).ToArray();
+            for (int i = 0; i < firstSolids.Count; i++)
             {
-                continue;
-            }
-
-            for (int j = 0; j < secondSolids.Count; j++)
-            {
-                Box3D? boxB = secondBoxes[j];
-                if (boxB is null || !boxA.Value.Intersects(boxB.Value, BoxIntersectionTolerance))
+                for (int j = 0; j < secondSolids.Count; j++)
                 {
-                    continue;
-                }
+                    // Missing bounds only disable the shortcut.
+                    if (firstBoxes[i] is { } a && secondBoxes[j] is { } b && !a.Intersects(b))
+                    {
+                        continue;
+                    }
 
-                try
-                {
-                    Solid intersect = BooleanOperationsUtils.ExecuteBooleanOperation(
+                    Solid piece = BooleanOperationsUtils.ExecuteBooleanOperation(
                         firstSolids[i], secondSolids[j], BooleanOperationsType.Intersect);
-                    if (intersect.Faces.Size > 0)
+                    pieces.Add(piece);
+                    double size = Math.Abs(piece.Volume);
+                    if (size == 0)
                     {
-                        intersections.Add(intersect);
-                        if (ClashGeometryBounds.FromSolid(intersect) is { } intersectBox)
-                        {
-                            combinedBox = combinedBox is { } current ? current.Union(intersectBox) : intersectBox;
-                        }
+                        pieces.RemoveAt(pieces.Count - 1);
+                        piece.Dispose();
+                        continue;
                     }
-                    else
+                    volume += size;
+                    if (ClashGeometryBounds.FromSolid(piece) is { } bounds)
                     {
-                        intersect.Dispose();
+                        box = box is { } current ? current.Union(bounds) : bounds;
                     }
-                }
-                catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
-                {
-                    _logger.LogDebug(ex, "Solid boolean intersection failed for solid pair ({FirstIndex}, {SecondIndex})", i, j);
                 }
             }
+            if (volume <= ClashOpeningGeometry.MinimumIntersectionVolume)
+            {
+                pieces.ForEach(piece => piece.Dispose());
+                return new IntersectionResult([], null, null);
+            }
+            return new IntersectionResult(pieces, box, null);
         }
-
-        return (intersections, combinedBox);
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        {
+            pieces.ForEach(piece => piece.Dispose());
+            _logger.LogWarning(ex, "Solid intersection failed");
+            return new IntersectionResult([], null, ex);
+        }
+        catch
+        {
+            pieces.ForEach(piece => piece.Dispose());
+            throw;
+        }
     }
 
     public static ClashOverlayGeometry? BuildOverlayGeometry(IReadOnlyList<Solid> linkedSolids, IReadOnlyList<(Mesh Mesh, Transform? Transform)> linkedMeshes, Box3D? fallbackLinkedBox, IReadOnlyList<Solid> intersectionSolids, Box3D sectionBox)

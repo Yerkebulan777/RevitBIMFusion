@@ -17,12 +17,13 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         TViewId activeView,
         ClashIssue issue,
         Func<ClashFocusMode, (TViewId ViewId, TPrepared Preview)> prepare,
-        Func<TPrepared, (bool Zoomed, string Message)> show)
+        Func<TPrepared, (bool Zoomed, string Message)> show,
+        bool forceZone = false)
     {
         _previews.TryGetValue(project, out Preview? previous);
         Preview? continuing = previous is not null && IsActive(previous, activeView) ? previous : null;
         ClashFocusMode lastMode = continuing?.LastMode ?? ClashFocusMode.LocalElement;
-        ClashFocusMode mode = ClashFocusModes.Next(ReferenceEquals(continuing?.LastIssue, issue), lastMode);
+        ClashFocusMode mode = forceZone ? ClashFocusMode.ClashZone : ClashFocusModes.Next(ReferenceEquals(continuing?.LastIssue, issue), lastMode);
         (TViewId viewId, TPrepared prepared) = prepare(mode);
 
         // The prepared view already shows new geometry. An earlier zoom can no longer authorize a write.

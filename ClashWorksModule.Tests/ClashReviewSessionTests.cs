@@ -11,6 +11,25 @@ public sealed class ClashReviewSessionTests
 
     private readonly ClashReviewSession<string, string> _session = new();
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BlockedResolutionShowsZoneAgainAndRequiresFreshZoom(bool zoomed)
+    {
+        ClashIssue issue = CreateIssue("Clash 155");
+        Focus(issue, Original);
+        Focus(issue, Preview);
+        Assert.True(_session.CanResolve(Project, issue));
+
+        string shown = _session.Show<ClashFocusMode>(Project, Preview, issue,
+            mode => (Preview, mode), mode => (zoomed, mode.ToString()), forceZone: true);
+
+        Assert.Equal(nameof(ClashFocusMode.ClashZone), shown);
+        Assert.Equal(zoomed, _session.WasZoneZoomed(Project, issue));
+        Assert.Equal(zoomed, _session.CanResolve(Project, issue));
+        Assert.Equal(ClashStatus.Active, issue.Status);
+    }
+
     [Fact]
     public void SuccessfulFocusAlternatesModesWhileReviewingTheSameRow()
     {

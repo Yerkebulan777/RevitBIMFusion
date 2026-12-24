@@ -324,23 +324,7 @@ internal static class ClashWallJoinTask
 
     private static List<Solid>? Intersect(IReadOnlyList<Solid> first, IReadOnlyList<Solid> second)
     {
-        var pieces = new List<Solid>();
-        try
-        {
-            foreach (Solid left in first)
-            {
-                foreach (Solid right in second)
-                {
-                    pieces.Add(BooleanOperationsUtils.ExecuteBooleanOperation(left, right, BooleanOperationsType.Intersect));
-                }
-            }
-        }
-        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
-        {
-            _logger.LogWarning(ex, "Solids cannot be compared");
-            pieces.ForEach(piece => piece.Dispose());
-            return null;
-        }
-        return pieces;
+        var result = ClashGeometryExtractor.TryComputeSolidIntersections(first, second);
+        return result.Error is null ? result.Solids : null;
     }
 }
