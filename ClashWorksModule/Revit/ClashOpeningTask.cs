@@ -594,12 +594,12 @@ internal static class ClashOpeningTask
         return (combined!.Value, [.. bodies], maxClearanceMm);
     }
 
-    // The same tests that find the tasks of links around a service.
+    // The same shape test that finds the tasks of links around a service; any design option will do for the reported element.
     private static bool IsTaskBox(ClashOpeningElement source, Transform frame)
     {
         using Transform toOpening = frame.Inverse;
-        return source is { Element: FamilyInstance { DesignOption: not { IsPrimary: false } } family, ToProject: { } toProject }
-            && ClashOpeningSearch.MeasureCuboid(family, toProject, toOpening) is not null;
+        return source.ToProject is { } toProject
+            && ClashOpeningSearch.MeasureCuboid(source.Element, toProject, toOpening) is not null;
     }
 
     private static bool StopsShort(ResolvedPair pair, Box3D body, HostContext host) =>

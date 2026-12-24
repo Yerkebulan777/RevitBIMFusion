@@ -130,11 +130,11 @@ internal static class ClashOpeningSearch
         return found;
     }
 
-    // The box of a family whose body is one cuboid along the opening axes: six faces that fill their own box.
+    // The box of an element whose body is one cuboid along the opening axes: six faces that fill their own box.
     // Solids are taken in project coordinates: a mirrored link then yields meshes only and is skipped.
-    public static Box3D? MeasureCuboid(FamilyInstance instance, Transform toProject, Transform toOpening)
+    public static Box3D? MeasureCuboid(Element element, Transform toProject, Transform toOpening)
     {
-        using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(instance, toProject);
+        using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element, toProject);
         Solid[] solids = [.. geometry.Solids.Where(solid => solid.Volume > ClashOpeningGeometry.MinimumIntersectionVolume)];
         if (solids is not [{ Faces.Size: 6 } body] || ClashGeometryBounds.MeasureSolids(solids, toOpening) is not { } box)
         {
@@ -537,7 +537,9 @@ internal static class ClashOpeningSearch
         using var collector = new FilteredElementCollector(document);
         foreach (Element element in collector.WhereElementIsNotElementType().WherePasses(bboxFilter))
         {
-            if ((element.DesignOption is { IsPrimary: true } || IsInCurrentContext(element)) && ClashOpeningGeometry.TryGetServiceKind(element, out ClashOpeningServiceKind kind))
+            // A link's task counts in any design option: an opening may have been made for it.
+            if (ClashOpeningGeometry.TryGetServiceKind(element, out ClashOpeningServiceKind kind)
+                && (kind == ClashOpeningServiceKind.Task || element.DesignOption is { IsPrimary: true } || IsInCurrentContext(element)))
             {
                 yield return (element, kind);
             }

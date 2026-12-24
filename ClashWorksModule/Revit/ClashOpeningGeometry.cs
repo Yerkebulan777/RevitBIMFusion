@@ -164,7 +164,7 @@ internal static class ClashOpeningGeometry
                 return true;
             // Without connectors it is a task of the link. Those of this model are our own tasks and openings.
             case (long)BuiltInCategory.OST_MechanicalEquipment or (long)BuiltInCategory.OST_GenericModel
-                when element.Document.IsLinked:
+                when element.Document.IsLinked && element is not FamilyInstance { MEPModel.ConnectorManager.Connectors.Size: > 0 }:
                 kind = ClashOpeningServiceKind.Task;
                 return true;
             default:
