@@ -78,18 +78,22 @@ public sealed class ClashOpeningDecisionTests
 
     // The host faces are at Z -10 and 10.
     [Theory]
-    [InlineData(nameof(ClashOpeningServiceKind.Equipment), -10, 10, false)] // flush through
-    [InlineData(nameof(ClashOpeningServiceKind.Equipment), -200, 200, false)]
-    [InlineData(nameof(ClashOpeningServiceKind.Equipment), 9, 500, true)] // touches a face
-    [InlineData(nameof(ClashOpeningServiceKind.Equipment), -500, 5, true)] // sunk into the other face
-    [InlineData(nameof(ClashOpeningServiceKind.Equipment), -5, 5, true)] // buried
-    [InlineData(nameof(ClashOpeningServiceKind.Task), -10, 10, false)]
-    [InlineData(nameof(ClashOpeningServiceKind.Task), -5, 5, false)] // shallower than the host
-    [InlineData(nameof(ClashOpeningServiceKind.Task), 9, 500, false)] // sunk into a face
-    [InlineData(nameof(ClashOpeningServiceKind.Task), 10, 500, true)] // only touches a face
-    [InlineData(nameof(ClashOpeningServiceKind.Pipe), 9, 500, false)]
-    public void EquipmentHasToGoThroughAndATaskOnlyToReachIn(string kind, double minZ, double maxZ, bool expected) =>
-        Assert.Equal(expected, ClashOpeningDecision.StopsShort(Enum.Parse<ClashOpeningServiceKind>(kind),
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), false, -10, 10, false)] // flush through
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), false, -200, 200, false)]
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), false, 9, 500, true)] // touches a face
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), false, -500, 5, true)] // sunk into the other face
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), false, -5, 5, true)] // buried
+    [InlineData(nameof(ClashOpeningServiceKind.Task), false, -10, 10, false)]
+    [InlineData(nameof(ClashOpeningServiceKind.Task), false, -5, 5, false)] // shallower than the host
+    [InlineData(nameof(ClashOpeningServiceKind.Task), false, 9, 500, false)] // sunk into a face
+    [InlineData(nameof(ClashOpeningServiceKind.Task), false, 10, 500, true)] // only touches a face
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), false, 9, 500, false)]
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), true, -10, 10, false)] // a run through
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), true, -10, 5, true)] // a run ending inside
+    [InlineData(nameof(ClashOpeningServiceKind.Duct), true, 9, 500, true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Tray), true, -5, 5, false)] // refused by its category instead
+    public void EquipmentAndRunsHaveToGoThroughAndATaskOnlyToReachIn(string kind, bool isRun, double minZ, double maxZ, bool expected) =>
+        Assert.Equal(expected, ClashOpeningDecision.StopsShort(Enum.Parse<ClashOpeningServiceKind>(kind), isRun,
             new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10), 0.001));
 
     [Theory]

@@ -15,15 +15,20 @@ internal static class ClashOpeningDecision
     public static bool TakesOpening(ClashOpeningServiceKind kind) => kind != ClashOpeningServiceKind.Tray;
 
     /// <summary>
-    /// Equipment takes an opening only when it goes through the host, not when it touches or sinks into a face. A link's
-    /// task only has to reach into it, whatever its own depth: the opening is cut through anyway.
+    /// Equipment and a straight pipe or duct take an opening only when they go through the host, not when they touch a
+    /// face or end inside. Their fittings are shorter than the host and are not asked to. A link's task only has to reach
+    /// into it, whatever its own depth: the opening is cut through anyway.
     /// </summary>
-    public static bool StopsShort(ClashOpeningServiceKind kind, Box3D body, (double Min, double Max) depth, double tolerance) => kind switch
+    public static bool StopsShort(ClashOpeningServiceKind kind, bool isRun, Box3D body, (double Min, double Max) depth, double tolerance) => kind switch
     {
-        ClashOpeningServiceKind.Equipment => body.MinZ > depth.Min + tolerance || body.MaxZ < depth.Max - tolerance,
         ClashOpeningServiceKind.Task => LiesOutside(body, depth, tolerance),
+        ClashOpeningServiceKind.Equipment => !GoesThrough(body, depth, tolerance),
+        ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct => isRun && !GoesThrough(body, depth, tolerance),
         _ => false,
     };
+
+    private static bool GoesThrough(Box3D body, (double Min, double Max) depth, double tolerance) =>
+        body.MinZ <= depth.Min + tolerance && body.MaxZ >= depth.Max - tolerance;
 
     /// <summary>Whether a body has nothing between the host faces; one that only touches a face is outside.</summary>
     public static bool LiesOutside(Box3D body, (double Min, double Max) depth, double tolerance) =>

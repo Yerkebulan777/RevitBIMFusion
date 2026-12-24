@@ -9,7 +9,7 @@ public sealed class ClashOpeningRulesTests
     private const double FeetPerMm = 1 / 304.8;
     private const string AlongSlab = "Труба или воздуховод вдоль перекрытия: отверстие запрещено.";
     private const string WrongCategory = "Отверстия только для ВК, ОВ, оборудования и заданий из связи.";
-    private const string StopsShortText = "Оборудование не проходит конструкцию насквозь: отверстие запрещено.";
+    private const string StopsShortText = "Элемент не проходит конструкцию насквозь: отверстие запрещено.";
 
     private static readonly ClashOpeningSettings Settings = new();
 
@@ -89,6 +89,20 @@ public sealed class ClashOpeningRulesTests
         Assert.Equal(WrongCategory, RefuseNewPlan(pipe, tray, sunk)?.Message);
     }
 
+    [Theory]
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), true, true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Duct), true, true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), false, false)] // a fitting is shorter than the host
+    public void RunEndingInsideTheHostIsForbidden(string kind, bool isRun, bool refused)
+    {
+        ClashOpeningFacts stub = Clash(Enum.Parse<ClashOpeningServiceKind>(kind), 200, 200, minZMm: 0, maxZMm: 100, isRun: isRun);
+
+        ClashOpeningRefusal? refusal = RefuseNewPlan(stub);
+
+        Assert.Equal(refused ? StopsShortText : null, refusal?.Message);
+        Assert.Equal(refused, refusal?.Forbidden == true);
+    }
+
     [Fact]
     public void LinkedTaskShallowerThanTheHostIsTaken()
     {
@@ -148,8 +162,8 @@ public sealed class ClashOpeningRulesTests
         ClashOpeningRules.RefusePlan(new ClashOpeningPlanFacts(ClashOpeningMode.Opening, clashes, Sized(500, 500), PlacesNew: true), Settings, FeetPerMm);
 
     // The host faces are at Z 0 and 200 mm; a service through it runs from -10 to 210.
-    private static ClashOpeningFacts Clash(ClashOpeningServiceKind kind, double widthMm, double heightMm, double minZMm = -10, double maxZMm = 210, bool onFloor = false, double[]? axesZ = null) =>
-        new(kind, new Box3D(0, 0, minZMm * FeetPerMm, widthMm * FeetPerMm, heightMm * FeetPerMm, maxZMm * FeetPerMm), (0, 200 * FeetPerMm), onFloor, axesZ);
+    private static ClashOpeningFacts Clash(ClashOpeningServiceKind kind, double widthMm, double heightMm, double minZMm = -10, double maxZMm = 210, bool onFloor = false, double[]? axesZ = null, bool isRun = false) =>
+        new(kind, new Box3D(0, 0, minZMm * FeetPerMm, widthMm * FeetPerMm, heightMm * FeetPerMm, maxZMm * FeetPerMm), (0, 200 * FeetPerMm), isRun, onFloor, axesZ);
 
     private static Box3D Sized(double widthMm, double heightMm) =>
         new(0, 0, -10 * FeetPerMm, widthMm * FeetPerMm, heightMm * FeetPerMm, 210 * FeetPerMm);

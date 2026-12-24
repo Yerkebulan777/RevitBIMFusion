@@ -69,6 +69,7 @@ internal static class ClashOpeningTask
     {
         public string Key => ClashOpeningSearch.PairKey(Source, Host);
         public bool HostIsFloor => Host.Element is Floor;
+        public bool IsRun => Source.Element is MEPCurve;
     }
 
     // What every step of one plan works with. The frame belongs to the plan once it is built.
@@ -461,7 +462,7 @@ internal static class ClashOpeningTask
             }
             // What is already in place cuts nothing new: neither its category nor its size is judged.
             bool placesNew = resolution.Action != ClashOpeningActionKind.AlreadyCurrent && decision.Linked is not { ReplacesOurs: true };
-            ClashOpeningFacts[] clashes = [.. pairs.Select((pair, index) => new ClashOpeningFacts(pair.Kind, measured.Bodies[index], measured.Host.Depth))];
+            ClashOpeningFacts[] clashes = [.. pairs.Select((pair, index) => new ClashOpeningFacts(pair.Kind, measured.Bodies[index], measured.Host.Depth, pair.IsRun))];
             var planFacts = new ClashOpeningPlanFacts(mode, clashes, resolution.Sized, placesNew);
             ClashOpeningRefusal? planRefusal = ClashOpeningRules.RefusePlan(planFacts, settings, UnitManager.MmToFoot(1));
             if (planRefusal is not null)
@@ -626,7 +627,7 @@ internal static class ClashOpeningTask
             // After the measurement, so a clash that is gone still reports no intersection.
             double[]? serviceAxesZ = ServiceAxesZ(pair);
             bool isBox = pair.Kind != ClashOpeningServiceKind.Task || ClashOpeningSearch.TryMeasureLinkedTask(pair.Source, host.Frame, primaryOptionOnly: false) is not null;
-            var clash = new ClashOpeningFacts(pair.Kind, body, host.Depth, pair.HostIsFloor, serviceAxesZ, isBox);
+            var clash = new ClashOpeningFacts(pair.Kind, body, host.Depth, pair.IsRun, pair.HostIsFloor, serviceAxesZ, isBox);
             ClashOpeningRefusal? clashRefusal = ClashOpeningRules.RefuseClash(clash, settings, UnitManager.MmToFoot(1));
             if (clashRefusal is not null)
             {
@@ -645,7 +646,7 @@ internal static class ClashOpeningTask
     }
 
     private static bool StopsShort(ResolvedPair pair, Box3D body, HostContext host) =>
-        ClashOpeningDecision.StopsShort(pair.Kind, body, host.Depth, UnitManager.MmToFoot(1));
+        ClashOpeningDecision.StopsShort(pair.Kind, pair.IsRun, body, host.Depth, UnitManager.MmToFoot(1));
 
     // Read on a floor only, where a run along the slab matters.
     private static double[]? ServiceAxesZ(ResolvedPair pair) =>
@@ -807,7 +808,7 @@ internal static class ClashOpeningTask
             int addedTasks = 0;
             foreach (FoundLinkedTask found in ClashOpeningSearch.FindLinkedTasks(query, taskSearch, measured.Host.Solids))
             {
-                if (ClashOpeningDecision.StopsShort(ClashOpeningServiceKind.Task, found.Box, measured.Host.Depth, UnitManager.MmToFoot(1))
+                if (ClashOpeningDecision.StopsShort(ClashOpeningServiceKind.Task, isRun: false, found.Box, measured.Host.Depth, UnitManager.MmToFoot(1))
                     || seedKeys.Contains(found.Task.Key))
                 {
                     continue;
