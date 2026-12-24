@@ -49,6 +49,7 @@ internal static class ClashFocusGeometry
         {
             if (input.LinkedElements.Count > 0)
             {
+                ClashPointGeometry? cached = input.OpeningContext.PipeExpansion?.PointGeometry;
                 Box3D? linkedBox = null;
                 var linkedSolids = new List<Solid>();
                 var linkedMeshes = new List<(Mesh Mesh, Transform? Transform)>();
@@ -60,8 +61,7 @@ internal static class ClashFocusGeometry
                         linkedBox = linkedBox is { } current ? current.Union(box) : box;
                     }
 
-                    ExtractedElementGeometry geom = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(linked.Element, linked.Transform);
-                    extracted.Add(geom);
+                    ExtractedElementGeometry geom = cached?.Linked(linked) ?? Extract(linked.Element, linked.Transform);
                     linkedSolids.AddRange(geom.Solids);
                     linkedMeshes.AddRange(geom.Meshes);
                 }
@@ -70,8 +70,7 @@ internal static class ClashFocusGeometry
                 bool localHasMeshes = false;
                 foreach (Element localElement in input.LocalElements)
                 {
-                    ExtractedElementGeometry geom = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(localElement);
-                    extracted.Add(geom);
+                    ExtractedElementGeometry geom = cached?.Host ?? Extract(localElement);
                     localSolids.AddRange(geom.Solids);
                     if (geom.Meshes.Count > 0)
                     {
@@ -79,7 +78,8 @@ internal static class ClashFocusGeometry
                     }
                 }
 
-                using var result = ClashGeometryExtractor.TryComputeSolidIntersections(localSolids, linkedSolids);
+                using var fresh = cached is null ? ClashGeometryExtractor.TryComputeSolidIntersections(localSolids, linkedSolids) : null;
+                var result = fresh ?? cached!.Intersection(input.LinkedElements[0]);
                 Box3D? intersectionBox = IntersectionBox(result, localHasMeshes || linkedMeshes.Count != 0);
                 Box3D focusBox = input.Mode == ClashFocusMode.ClashZone
                     ? ClashSectionBoxMath.ComputeFocusBox(input.LocalBox, linkedBox, intersectionBox, clashZoneMarginFeet, maxClearanceGapFeet)
@@ -108,10 +108,8 @@ internal static class ClashFocusGeometry
                 Box3D? secondBox = ClashGeometryExtractor.TryGetHostBox(input.LocalElements[1]);
                 if (firstBox is { } first && secondBox is { } second)
                 {
-                    ExtractedElementGeometry firstGeom = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(input.LocalElements[0]);
-                    extracted.Add(firstGeom);
-                    ExtractedElementGeometry secondGeom = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(input.LocalElements[1]);
-                    extracted.Add(secondGeom);
+                    ExtractedElementGeometry firstGeom = Extract(input.LocalElements[0]);
+                    ExtractedElementGeometry secondGeom = Extract(input.LocalElements[1]);
 
                     using var result = ClashGeometryExtractor.TryComputeSolidIntersections(firstGeom.Solids, secondGeom.Solids);
                     Box3D? intersectionBox = IntersectionBox(result, firstGeom.Meshes.Count != 0 || secondGeom.Meshes.Count != 0);
@@ -151,6 +149,13 @@ internal static class ClashFocusGeometry
             {
                 item.Dispose();
             }
+        }
+
+        ExtractedElementGeometry Extract(Element element, Transform? transform = null)
+        {
+            var geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element, transform);
+            extracted.Add(geometry);
+            return geometry;
         }
 
         ClashOpeningPreview? BuildOpeningPreview(

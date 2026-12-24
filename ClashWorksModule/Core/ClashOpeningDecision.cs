@@ -60,40 +60,24 @@ internal static class ClashOpeningDecision
         return ClashOpeningSizing.IsCentredOn(body, family) ? LinkedTaskFit.TooSmall : LinkedTaskFit.NotATask;
     }
 
-    public static LinkedMatch<T> MatchLinked<T>(
-        IReadOnlyList<Box3D> bodies, IReadOnlyList<(T Element, Box3D Box)> families, (double Min, double Max) depth)
+    private static (T Element, Box3D Box)? FindCover<T>(Box3D body,
+        IReadOnlyList<(T Element, Box3D Box)> families, (double Min, double Max) depth,
+        ref (T Element, Box3D Box)? small)
     {
-        var tasks = new List<(T Element, Box3D Box)>();
-        (T Element, Box3D Box)? tooSmall = null;
-        int covered = 0;
-        foreach (Box3D body in bodies)
+        (T Element, Box3D Box)? best = null;
+        foreach (var family in families)
         {
-            (T Element, Box3D Box)? best = null;
-            (T Element, Box3D Box)? small = null;
-            foreach ((T Element, Box3D Box) family in families)
+            LinkedTaskFit fit = ClassifyLinkedTask(family.Box, body, depth);
+            if (fit == LinkedTaskFit.TooSmall)
             {
-                LinkedTaskFit fit = ClassifyLinkedTask(family.Box, body, depth);
-                if (fit == LinkedTaskFit.TooSmall)
-                {
-                    small ??= family;
-                }
-                else if (fit == LinkedTaskFit.Fits && (best is not { } current || PlaneArea(family.Box) < PlaneArea(current.Box)))
-                {
-                    best = family;
-                }
+                small ??= family;
             }
-            if (best is not { } picked)
+            else if (fit == LinkedTaskFit.Fits && (best is not { } current || PlaneArea(family.Box) < PlaneArea(current.Box)))
             {
-                tooSmall ??= small;
-                continue;
-            }
-            covered++;
-            if (!tasks.Contains(picked))
-            {
-                tasks.Add(picked);
+                best = family;
             }
         }
-        return new LinkedMatch<T>(tasks, covered, tooSmall);
+        return best;
 
         static double PlaneArea(Box3D box) => (box.MaxX - box.MinX) * (box.MaxY - box.MinY);
     }
@@ -112,7 +96,8 @@ internal static class ClashOpeningDecision
     /// With <paramref name="sizedByTasks"/> a task's size is final: a service it covers asks for no clearance.
     /// </summary>
     public static (LinkedMatch<T> Tasks, Box3D Needed) Fit<T>(IReadOnlyList<Taken<T>> bodies,
-        Func<IReadOnlyList<(T Element, Box3D Box)>> neighbours, (double Min, double Max) depth, bool sizedByTasks) where T : class
+        Func<IReadOnlyList<(T Element, Box3D Box)>> neighbours, (double Min, double Max) depth, bool sizedByTasks,
+        Box3D? clearedBounds = null) where T : class
     {
         var own = new List<(T Element, Box3D Box)>();
         var services = new List<Taken<T>>();
@@ -128,25 +113,42 @@ internal static class ClashOpeningDecision
             }
         }
 
-        Box3D[] left = [.. services.Where(service => !IsCovered(own, service.Body, depth)).Select(service => service.Body)];
-        LinkedMatch<T> found = left.Length == 0 ? new([], 0, null) : MatchLinked(left, [.. own, .. neighbours()], depth);
-        List<(T Element, Box3D Box)> tasks = [.. own, .. found.Tasks];
-        int covered = own.Count + services.Count - left.Length + found.Covered;
-        var match = new LinkedMatch<T>(tasks, covered, found.TooSmall);
-        if (!sizedByTasks)
+        var tasks = new List<(T Element, Box3D Box)>(own);
+        IReadOnlyList<(T Element, Box3D Box)>? nearby = null;
+        (T Element, Box3D Box)? tooSmall = null;
+        var uncovered = new List<Box3D>();
+        foreach (Taken<T> service in services)
         {
-            return (match, Union(bodies.Select(taken => taken.Cleared)));
+            (T Element, Box3D Box)? small = null;
+            if (FindCover(service.Body, own, depth, ref small) is not null)
+            {
+                continue;
+            }
+            nearby ??= neighbours();
+            if (FindCover(service.Body, nearby, depth, ref small) is { } picked)
+            {
+                if (!tasks.Contains(picked))
+                {
+                    tasks.Add(picked);
+                }
+            }
+            else
+            {
+                tooSmall ??= small;
+                uncovered.Add(service.Cleared);
+            }
+        }
+        var match = new LinkedMatch<T>(tasks, bodies.Count - uncovered.Count, tooSmall);
+        if (!sizedByTasks || tasks.Count == 0)
+        {
+            return (match, clearedBounds ?? Union(bodies.Select(taken => taken.Cleared)));
         }
 
         // Every cleared box spans the cut depth; a task keeps only its size in the opening plane.
         Box3D cut = bodies[0].Cleared;
-        IEnumerable<Box3D> uncovered = services.Where(service => !IsCovered(tasks, service.Body, depth)).Select(service => service.Cleared);
         IEnumerable<Box3D> asked = tasks.Select(task => task.Box with { MinZ = cut.MinZ, MaxZ = cut.MaxZ });
         return (match, Union(uncovered.Concat(asked)));
     }
-
-    private static bool IsCovered<T>(IEnumerable<(T Element, Box3D Box)> tasks, Box3D body, (double Min, double Max) depth) =>
-        tasks.Any(task => ClassifyLinkedTask(task.Box, body, depth) == LinkedTaskFit.Fits);
 
     /// <summary>
     /// What a link's tasks do to the plan. <paramref name="hasOwn"/>: our model already holds a task or opening that

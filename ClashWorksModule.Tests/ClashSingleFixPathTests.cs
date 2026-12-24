@@ -10,6 +10,7 @@ public sealed class ClashSingleFixPathTests
 
     // shortcut: reads the source text only; a second implementation written without calling these methods is not seen.
     [Theory]
+    [InlineData("ClashPointGeometry.cs")]
     [InlineData("ClashFocusGeometry.cs")]
     [InlineData("ClashOpeningGeometry.cs")]
     [InlineData("ClashFocusHandler.cs")]

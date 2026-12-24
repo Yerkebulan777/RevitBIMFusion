@@ -12,6 +12,7 @@ internal sealed record ClashOpeningElement(Element Element, RevitLinkInstance? L
 
     // Only for a blocking pipe at the reported point. Never create a new opening for this substitute.
     public Element[]? BlockingPipes { get; init; }
+    public ClashPointGeometry? PointGeometry { get; init; }
 
     /// <summary>True when the report named the insulation or lining and this is the service under it.</summary>
     public bool FromLayer { get; init; }
@@ -417,8 +418,16 @@ internal static class ClashOpeningGeometry
             {
                 continue;
             }
-            ExtractedElementGeometry extracted = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(insulation, source.ToProject);
-            tracked.Add(extracted);
+            ExtractedElementGeometry extracted;
+            if (source.PointGeometry is { } point && source.Link is { } link)
+            {
+                extracted = point.Linked(new LinkedClashElement(link, insulation, source.ToProject!));
+            }
+            else
+            {
+                extracted = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(insulation, source.ToProject);
+                tracked.Add(extracted);
+            }
             foreach (Solid solid in extracted.Solids)
             {
                 if (Math.Abs(solid.Volume) > MinimumIntersectionVolume)

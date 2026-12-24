@@ -96,6 +96,7 @@ internal sealed class ClashFocusHandler(
         public List<ClashElement> MissingLinks { get; } = [];
         public int MissingInLoadedLinkCount { get; set; }
         public PointSearch? SearchAtPoint { get; set; }
+        public ClashPointGeometry? PointGeometry { get; set; }
         public bool ResolvedFromType { get; set; }
         public bool HasDeletedLinkedElement { get; set; }
         public int MissingLinkItemCount { get; set; }
@@ -120,12 +121,15 @@ internal sealed class ClashFocusHandler(
         public void Reset()
         {
             ClearIssueResults();
-            DisposeLoadedLinks(LoadedLinks);
-            LoadedLinks = null;
+            ReleaseGeometry();
         }
 
-        public void Dispose()
+        public void Dispose() => ReleaseGeometry();
+
+        private void ReleaseGeometry()
         {
+            PointGeometry?.Dispose();
+            PointGeometry = null;
             DisposeLoadedLinks(LoadedLinks);
             LoadedLinks = null;
         }
@@ -1229,7 +1233,11 @@ internal sealed class ClashFocusHandler(
         {
             return null;
         }
-        return new ClashOpeningElement(pipes[0], selected.Instance, selected.Transform) { BlockingPipes = pipes };
+        return new ClashOpeningElement(pipes[0], selected.Instance, selected.Transform)
+        {
+            BlockingPipes = pipes,
+            PointGeometry = collected.PointGeometry,
+        };
     }
 
     private static bool MatchesSelection(CollectedClashElements collected, BlockingPair pair) =>
@@ -1441,7 +1449,7 @@ internal sealed class ClashFocusHandler(
                 }
             }
             state.SearchAtPoint = candidates.Count == 0 && linkLoaded
-                ? FindLinkedAtPoint(document, issue, state.LocalElements,
+                ? FindLinkedAtPoint(document, issue, state,
                     new PointCandidateSource(matchedLinks, itemNumber == 1 ? issue.FirstElementName : issue.SecondElementName, symbols))
                 : null;
             if (state.AllowSubstitute && state.SearchAtPoint?.Selected is { } atPoint)
@@ -1531,8 +1539,9 @@ internal sealed class ClashFocusHandler(
     private sealed record PointCandidateSource(List<LoadedLink> Links, string Name, List<(LoadedLink Link, FamilySymbol Symbol)>? Symbols);
 
     // Name and size rank candidates. A crossing at the point can belong to a different type.
-    private static PointSearch? FindLinkedAtPoint(Document document, ClashIssue issue, IReadOnlyList<Element> locals, PointCandidateSource source)
+    private static PointSearch? FindLinkedAtPoint(Document document, ClashIssue issue, CollectedClashElements state, PointCandidateSource source)
     {
+        var locals = state.LocalElements;
         var (links, name, symbols) = source;
         if (TryGetClashPoint(document, issue, locals) is not { } point)
         {
@@ -1544,7 +1553,10 @@ internal sealed class ClashFocusHandler(
         bool unusedType = symbols is not null && IsTypeUnused(symbols);
         var near = new List<(LinkedClashElement Candidate, bool Alike, double Feet)>();
         var neighbours = new List<LinkedClashElement>();
-        using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(locals[0]);
+        state.PointGeometry?.Dispose();
+        var geometry = new ClashPointGeometry(locals[0]);
+        state.PointGeometry = geometry;
+        ExtractedElementGeometry local = geometry.Host;
         foreach (LoadedLink link in links)
         {
             Box3D linkPoint = ToLinkPoint(link, point);
@@ -1571,7 +1583,12 @@ internal sealed class ClashFocusHandler(
         {
             if (!checks.TryGetValue(candidate, out var check))
             {
-                checks[candidate] = check = CompareAtPoint(local, boxes, candidate, point);
+                checks[candidate] = check = CompareAtPoint(geometry, boxes, candidate, point);
+                // The verdict is enough for status checks. Only a slab expansion can borrow the solids.
+                if (!state.AllowSubstitute || locals[0] is not Floor || candidate.Element is not (Pipe or InsulationLiningBase))
+                {
+                    geometry.Release(candidate);
+                }
             }
             return check;
         }
@@ -1600,12 +1617,25 @@ internal sealed class ClashFocusHandler(
             if (check.Location is PointIntersection.AtPoint or PointIntersection.Unknown)
             {
                 Element[]? pipes = null;
-                if (locals[0] is Floor && taken?.Instance.Id == neighbour.Instance.Id && AsPipe(neighbour) is not null)
+                if (state.AllowSubstitute && locals[0] is Floor && taken?.Instance.Id == neighbour.Instance.Id
+                    && AsPipe(neighbour) is { } first)
                 {
-                    pipes = [.. neighbours.Where(item => item.Instance.Id == neighbour.Instance.Id
-                        && AsPipe(item) is not null
-                        && Check(item).Location is PointIntersection.AtPoint or PointIntersection.Unknown)
-                        .Select(AsPipe).OfType<Pipe>().GroupBy(pipe => pipe.Id).Select(group => group.First())];
+                    var seen = new HashSet<ElementId> { first.Id };
+                    var blocking = new List<Element> { first };
+                    foreach (var item in neighbours)
+                    {
+                        if (item.Instance.Id != neighbour.Instance.Id || ReferenceEquals(item, neighbour)
+                            || AsPipe(item) is not { } pipe || seen.Contains(pipe.Id))
+                        {
+                            continue;
+                        }
+                        if (Check(item).Location is PointIntersection.AtPoint or PointIntersection.Unknown)
+                        {
+                            seen.Add(pipe.Id);
+                            blocking.Add(pipe);
+                        }
+                    }
+                    pipes = [.. blocking];
                 }
                 return new PointSearch(taken, Blocked(neighbour, check), pipes);
             }
@@ -1637,9 +1667,10 @@ internal sealed class ClashFocusHandler(
     // A geometry-free neighbour is ignored. A mesh or failed operation is inconclusive.
     private sealed record PointCheck(PointIntersection? Location, Exception? Error = null);
 
-    private static PointCheck CompareAtPoint(ExtractedElementGeometry local, Box3D?[] boxes, LinkedClashElement candidate, Box3D point)
+    private static PointCheck CompareAtPoint(ClashPointGeometry geometry, Box3D?[] boxes, LinkedClashElement candidate, Box3D point)
     {
-        using var other = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate.Element, candidate.Transform);
+        ExtractedElementGeometry local = geometry.Host;
+        ExtractedElementGeometry other = geometry.Linked(candidate);
         if (other.Solids.Count == 0 && other.Meshes.Count == 0)
         {
             return new PointCheck(null);
@@ -1648,7 +1679,7 @@ internal sealed class ClashFocusHandler(
         {
             return new PointCheck(PointIntersection.Unknown);
         }
-        using var result = ClashGeometryExtractor.TryComputeSolidIntersections(local.Solids, other.Solids, boxes);
+        var result = geometry.Intersection(candidate, boxes);
         if (result.Error is not null)
         {
             return new PointCheck(PointIntersection.Unknown, result.Error);

@@ -52,6 +52,30 @@ public sealed class ClashOpeningDecisionTests
     public void TraysAloneTakeNoOpening(string kind, bool expected) =>
         Assert.Equal(expected, ClashOpeningDecision.TakesOpening(Enum.Parse<ClashOpeningServiceKind>(kind)));
 
+    [Fact]
+    public void CoveredPipesDoNotTriggerAnotherTaskSearch()
+    {
+        var (match, needed) = ClashOpeningDecision.Fit<string>(
+            [new(Required, Required, "task"), new(Required, Sized, null), new(Required, Sized, null)],
+            () => throw new InvalidOperationException("Unexpected neighbour search"), (-10, 10), sizedByTasks: true);
+
+        Assert.Equal(3, match.Covered);
+        Assert.Equal(Required, needed);
+        Assert.Single(match.Tasks);
+    }
+
+    [Fact]
+    public void ATooSmallTaskOnlyCountsWhenNoNeighbourFits()
+    {
+        var (match, needed) = ClashOpeningDecision.Fit<string>(
+            [new(Required, Required, "small"), new(Sized, Sized, null)],
+            () => [("larger", Sized)], (-10, 10), sizedByTasks: true);
+
+        Assert.Equal(2, match.Covered);
+        Assert.Null(match.TooSmall);
+        Assert.Equal(Sized, needed);
+    }
+
     // The host faces are at Z -10 and 10.
     [Theory]
     [InlineData(nameof(ClashOpeningServiceKind.Equipment), -10, 10, false)] // flush through
@@ -110,9 +134,18 @@ public sealed class ClashOpeningDecisionTests
         (string, Box3D) casing = ("casing", new Box3D(-50, -50, -10, 50, 50, 10));
         (string, Box3D) task = ("task", first);
 
-        ClashOpeningDecision.LinkedMatch<string> match =
-            ClashOpeningDecision.MatchLinked([first, second], [casing, task], (-10, 10));
+        int searches = 0;
+        var cleared = second with { MaxX = 120 };
+        var (match, needed) = ClashOpeningDecision.Fit<string>(
+            [new(first, first with { MinX = -10 }, null), new(second, cleared, null)],
+            () =>
+            {
+                searches++;
+                return [casing, task];
+            }, (-10, 10), sizedByTasks: true);
 
+        Assert.Equal(1, searches);
+        Assert.Equal(first.Union(cleared), needed);
         Assert.Equal(1, match.Covered);
         Assert.Equal("task", Assert.Single(match.Tasks).Element);
         Assert.Null(match.TooSmall);
