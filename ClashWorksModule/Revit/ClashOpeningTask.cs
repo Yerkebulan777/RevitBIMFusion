@@ -463,7 +463,8 @@ internal static class ClashOpeningTask
             }
             // What is already in place cuts nothing new: neither its category nor its size is judged.
             bool placesNew = resolution.Action != ClashOpeningActionKind.AlreadyCurrent && decision.Linked is not { ReplacesOurs: true };
-            ClashOpeningFacts[] clashes = [.. pairs.Select((pair, index) => new ClashOpeningFacts(pair.Kind, measured.Bodies[index], measured.Host.Depth, pair.IsRun))];
+            ClashOpeningFacts[] clashes =
+                [.. pairs.Select((pair, index) => new ClashOpeningFacts(pair.Kind, measured.Bodies[index], measured.Host.Depth, pair.IsRun))];
             var planFacts = new ClashOpeningPlanFacts(mode, clashes, resolution.Sized, placesNew);
             ClashOpeningRefusal? planRefusal = ClashOpeningRules.RefusePlan(planFacts, settings, UnitManager.MmToFoot(1));
             if (planRefusal is not null)
@@ -658,6 +659,25 @@ internal static class ClashOpeningTask
             ? [.. pair.Source.ServiceDirections().Select(direction => direction.Z)]
             : null;
 
+    private static bool LiesAlongSlab(ResolvedPair pair) =>
+        ClashOpeningRules.LiesAlongSlab(pair.Kind, pair.HostIsFloor, ServiceAxesZ(pair));
+
+    // The tasks the centre line of a straight run cuts in the opening plane; none for a fitting.
+    // shortcut: a run that only grazes a task with its side is not named; widen the task by its radius if that matters.
+    private static Box3D[] CrossedByRun(ResolvedPair pair, Box3D[] tasks, Transform frame)
+    {
+        if (pair.Source.Element is not MEPCurve { Location: LocationCurve { Curve: Line line } })
+        {
+            return [];
+        }
+        using Transform toOpening = frame.Inverse;
+        XYZ from = Place(line.GetEndPoint(0));
+        XYZ to = Place(line.GetEndPoint(1));
+        return [.. tasks.Where(task => ClashOpeningDecision.LineCrosses(task, (from.X, from.Y), (to.X, to.Y)))];
+
+        XYZ Place(XYZ point) => toOpening.OfPoint(pair.Source.ToProject?.OfPoint(point) ?? point);
+    }
+
     // The zoom's solids of a source are used only when it extracted the host as well; then their intersection is known too.
     private static SourceMeasurementContext SourceContext(ResolvedPair pair, HostContext host)
     {
@@ -783,12 +803,10 @@ internal static class ClashOpeningTask
             foreach ((ClashOpeningElement source, ClashOpeningServiceKind kind) in services)
             {
                 var pair = new ResolvedPair(host, source, kind);
-                if (skipKeys.Contains(pair.Key)
-                    || ClashOpeningRules.LiesAlongSlab(kind, pair.HostIsFloor, ServiceAxesZ(pair)))
+                if (!skipKeys.Contains(pair.Key))
                 {
-                    continue;
+                    yield return pair;
                 }
-                yield return pair;
             }
         }
         finally
@@ -799,8 +817,8 @@ internal static class ClashOpeningTask
 
     // Builds the same opening zone whether the clash started from a link task or from an MEP service:
     // Phase A pulls in nearby link tasks within reach of the seed services; Phase B pulls in co-clashing services within
-    // reach of any link task in the zone. Returns what stands in a task but does not go through the host: the task's
-    // opening is cut all the same, so the preview names it.
+    // reach of any link task in the zone. Returns what stands in a task but does not go through the host, runs along a
+    // slab included: the task's opening is cut all the same, so the preview names it.
     private static string[] CollectOpeningZone(ExistingTargetQuery query, PlanMeasurements measured, ClashOpeningSettings settings, List<Taken> seedBodies, HashSet<string> seedKeys)
     {
         double depthMin = measured.Host.Depth.Min - measured.Host.OverhangFeet;
@@ -867,9 +885,12 @@ internal static class ClashOpeningTask
             {
                 bool inZone = false;
                 bool inOwn = false;
+                // Never part of the zone, but one crossing a task is still named.
+                bool alongSlab = LiesAlongSlab(pair);
                 Box3D? body = ClashOpeningGeometry.MeasureBody(pair.Source, SourceContext(pair, measured.Host), out bool meetsHost, Filter);
-                if (body is { } ending && StopsShort(pair, ending, measured.Host)
-                    && ClashOpeningDecision.StandsInTask(ending, taskBodies, measured.Host.Depth, UnitManager.MmToFoot(1)))
+                if (body is { } ending && (alongSlab || StopsShort(pair, ending, measured.Host))
+                    && ClashOpeningDecision.StandsInTask(ending, alongSlab ? CrossedByRun(pair, taskBodies, query.Frame) : taskBodies,
+                        measured.Host.Depth, UnitManager.MmToFoot(1)))
                 {
                     string link = pair.Source.Link is null ? "" : $" («{pair.Source.Element.Document.Title}»)";
                     endingInside.Add($"{ElementIdHelper.GetRaw(pair.Source.Element.Id)}{link}");
@@ -884,7 +905,7 @@ internal static class ClashOpeningTask
 
                 bool Filter(Box3D candidate)
                 {
-                    inZone = !StopsShort(pair, candidate, measured.Host) && InAnyTaskReach(pair.Kind, candidate, clearanceFeet);
+                    inZone = !alongSlab && !StopsShort(pair, candidate, measured.Host) && InAnyTaskReach(pair.Kind, candidate, clearanceFeet);
                     inOwn = inZone && ClashOpeningDecision.StandsIn(candidate, measured.Host.OwnOpenings);
                     return inZone && !inOwn;
                 }
@@ -948,7 +969,7 @@ internal static class ClashOpeningTask
             foreach (ResolvedPair pair in EnumerateNearbyServices(query.Document, query.Host, query.Frame, searched, seed.Keys))
             {
                 bool tagged = keys.Contains(pair.Key);
-                if (MeasureStanding(pair, measured.Host, searched, tagged) is not { } body)
+                if (LiesAlongSlab(pair) || MeasureStanding(pair, measured.Host, searched, tagged) is not { } body)
                 {
                     continue;
                 }

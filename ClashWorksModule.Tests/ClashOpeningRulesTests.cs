@@ -22,7 +22,7 @@ public sealed class ClashOpeningRulesTests
     [InlineData(nameof(ClashOpeningServiceKind.Tray), true, 0, 0, false)]
     public void OnlyALevelPipeOrDuctOnASlabRunsAlongIt(string kind, bool onFloor, double firstAxisZ, double secondAxisZ, bool along)
     {
-        var clash = Clash(Enum.Parse<ClashOpeningServiceKind>(kind), 200, 200, onFloor: onFloor, axesZ: [firstAxisZ, secondAxisZ]);
+        var clash = Clash(Enum.Parse<ClashOpeningServiceKind>(kind), 200, 200) with { HostIsFloor = onFloor, ServiceAxesZ = [firstAxisZ, secondAxisZ] };
 
         ClashOpeningRefusal? refusal = ClashOpeningRules.RefuseClash(clash, Settings, FeetPerMm);
 
@@ -33,7 +33,7 @@ public sealed class ClashOpeningRulesTests
     [Fact]
     public void RunWithoutADirectionIsNotJudgedToLieAlongTheSlab()
     {
-        var clash = Clash(ClashOpeningServiceKind.Duct, 200, 200, onFloor: true);
+        var clash = Clash(ClashOpeningServiceKind.Duct, 200, 200) with { HostIsFloor = true };
 
         Assert.Null(ClashOpeningRules.RefuseClash(clash, Settings, FeetPerMm));
     }
@@ -41,7 +41,7 @@ public sealed class ClashOpeningRulesTests
     [Fact]
     public void AlongSlabIsRefusedBeforeTheSizeOfTheRun()
     {
-        var run = Clash(ClashOpeningServiceKind.Duct, 4000, 200, onFloor: true, axesZ: [0, 0]);
+        var run = Clash(ClashOpeningServiceKind.Duct, 4000, 200) with { HostIsFloor = true, ServiceAxesZ = [0, 0] };
 
         ClashOpeningRefusal? refusal = ClashOpeningRules.RefuseClash(run, Settings, FeetPerMm);
 
@@ -95,7 +95,7 @@ public sealed class ClashOpeningRulesTests
     [InlineData(nameof(ClashOpeningServiceKind.Pipe), false, false)] // a fitting is shorter than the host
     public void RunEndingInsideTheHostIsForbidden(string kind, bool isRun, bool refused)
     {
-        ClashOpeningFacts stub = Clash(Enum.Parse<ClashOpeningServiceKind>(kind), 200, 200, minZMm: 0, maxZMm: 100, isRun: isRun);
+        ClashOpeningFacts stub = Clash(Enum.Parse<ClashOpeningServiceKind>(kind), 200, 200, minZMm: 0, maxZMm: 100) with { IsRun = isRun };
 
         ClashOpeningRefusal? refusal = RefuseNewPlan(stub);
 
@@ -174,8 +174,11 @@ public sealed class ClashOpeningRulesTests
         ClashOpeningRules.RefusePlan(new ClashOpeningPlanFacts(ClashOpeningMode.Opening, clashes, Sized(500, 500), PlacesNew: true), Settings, FeetPerMm);
 
     // The host faces are at Z 0 and 200 mm; a service through it runs from -10 to 210.
-    private static ClashOpeningFacts Clash(ClashOpeningServiceKind kind, double widthMm, double heightMm, double minZMm = -10, double maxZMm = 210, bool onFloor = false, double[]? axesZ = null, bool isRun = false) =>
-        new(kind, new Box3D(0, 0, minZMm * FeetPerMm, widthMm * FeetPerMm, heightMm * FeetPerMm, maxZMm * FeetPerMm), (0, 200 * FeetPerMm), isRun, onFloor, axesZ);
+    private static ClashOpeningFacts Clash(ClashOpeningServiceKind kind, double widthMm, double heightMm, double minZMm = -10, double maxZMm = 210)
+    {
+        var body = new Box3D(0, 0, minZMm * FeetPerMm, widthMm * FeetPerMm, heightMm * FeetPerMm, maxZMm * FeetPerMm);
+        return new(kind, body, (0, 200 * FeetPerMm), IsRun: false);
+    }
 
     private static Box3D Sized(double widthMm, double heightMm) =>
         new(0, 0, -10 * FeetPerMm, widthMm * FeetPerMm, heightMm * FeetPerMm, 210 * FeetPerMm);

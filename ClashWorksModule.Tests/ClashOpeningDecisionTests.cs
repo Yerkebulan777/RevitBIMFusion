@@ -152,6 +152,14 @@ public sealed class ClashOpeningDecisionTests
         Assert.Equal(stands, ClashOpeningDecision.StandsInTask(new Box3D(minX, 10, minZ, minX + 5, 15, maxZ),
             [new Box3D(0, 0, -5, 100, 100, 5)], (-10, 10), 0.001));
 
+    // The task spans X and Y 0..100.
+    [Theory]
+    [InlineData(-50, 200, 200, -50, true)] // slants across it
+    [InlineData(-50, 260, 260, -50, false)] // passes its corner, though the boxes overlap
+    [InlineData(50, -10, 50, 200, true)] // along an axis
+    public void SlantedRunCrossesATaskOnlyWithItsLine(double fromX, double fromY, double toX, double toY, bool crosses) =>
+        Assert.Equal(crosses, ClashOpeningDecision.LineCrosses(new Box3D(0, 0, -5, 100, 100, 5), (fromX, fromY), (toX, toY)));
+
     [Fact]
     public void EveryServiceTakesTheSmallestLinkedTaskThatCoversIt()
     {
