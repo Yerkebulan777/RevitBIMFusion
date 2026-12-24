@@ -120,7 +120,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private string _elevationStepText = "";
     private string _mergeGapText = "";
     private string _maxTrimText = "";
-    private string _maxClashDiagonalText = "";
     private string _maxOpeningDiagonalText = "";
     private string _maxCorrectionText = "";
     private string _minHostThicknessText = "";
@@ -343,7 +342,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
     public string ElevationStepText { get => _elevationStepText; set => Set(ref _elevationStepText, value); }
     public string MergeGapText { get => _mergeGapText; set => Set(ref _mergeGapText, value); }
     public string MaxTrimText { get => _maxTrimText; set => Set(ref _maxTrimText, value); }
-    public string MaxClashDiagonalText { get => _maxClashDiagonalText; set => Set(ref _maxClashDiagonalText, value); }
     public string MaxOpeningDiagonalText { get => _maxOpeningDiagonalText; set => Set(ref _maxOpeningDiagonalText, value); }
     public string MaxCorrectionText { get => _maxCorrectionText; set => Set(ref _maxCorrectionText, value); }
     public string MinHostThicknessText { get => _minHostThicknessText; set => Set(ref _minHostThicknessText, value); }
@@ -1576,7 +1574,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
             ElevationStepText = FormatMm(_openingSettings.ElevationStepMm);
             MergeGapText = FormatMm(_openingSettings.MergeGapMm);
             MaxTrimText = FormatMm(_openingSettings.MaxTrimMm);
-            MaxClashDiagonalText = FormatMm(_openingSettings.MaxClashDiagonalMm);
             MaxOpeningDiagonalText = FormatMm(_openingSettings.MaxOpeningDiagonalMm);
             MaxCorrectionText = FormatMm(_openingSettings.MaxCorrectionMm);
             MinHostThicknessText = FormatMm(_openingSettings.MinHostThicknessMm);
@@ -1617,7 +1614,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
             || !TryReadLength(ElevationStepText, out double elevationStep)
             || !TryReadLength(MergeGapText, out double mergeGap)
             || !TryReadLength(MaxTrimText, out double maxTrim)
-            || !TryReadLength(MaxClashDiagonalText, out double maxClash)
             || !TryReadLength(MaxOpeningDiagonalText, out double maxOpening)
             || !TryReadLength(MaxCorrectionText, out double maxCorrection)
             || !TryReadLength(MinHostThicknessText, out double minHost)
@@ -1640,7 +1636,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
             ElevationStepMm = elevationStep,
             MergeGapMm = mergeGap,
             MaxTrimMm = maxTrim,
-            MaxClashDiagonalMm = maxClash,
             MaxOpeningDiagonalMm = maxOpening,
             MaxCorrectionMm = maxCorrection,
             MinHostThicknessMm = minHost,

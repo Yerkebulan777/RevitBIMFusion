@@ -270,7 +270,7 @@ public sealed class ClashReviewViewModelTests
         vm.SetSelection([large], large);
         Assert.False(vm.OpeningCommand.CanExecute(null));
         Assert.Same(large, Assert.IsType<ClashPanePreview>(Assert.Single(host.RaisedRequests).Request).Issue);
-        const string reason = "Диагональ коллизии превышает 1500 мм.";
+        const string reason = "Диагональ коллизии превышает 3000 мм.";
         vm.ApplyUpdate(new ClashPaneUpdate(null, new ClashOpeningPanelState(large, true, reason, "Задание", false, [], ClashMessageSeverity.Error), true));
         Assert.False(vm.OpeningCommand.CanExecute(null));
         vm.SetSelection([large, small], small);

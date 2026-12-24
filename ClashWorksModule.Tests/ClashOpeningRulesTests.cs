@@ -57,8 +57,8 @@ public sealed class ClashOpeningRulesTests
         Assert.Null(ClashOpeningRules.RefuseClash(Clash(ClashOpeningServiceKind.Equipment, 4000, 200, minZMm: 0, maxZMm: 100), Settings, FeetPerMm));
 
     [Theory]
-    [InlineData(900, 1200, null)] // exactly 1500 mm
-    [InlineData(1600, 100, "Диагональ коллизии превышает 1500 мм.")]
+    [InlineData(1800, 2400, null)] // exactly 3000 mm
+    [InlineData(3100, 100, "Диагональ коллизии превышает 3000 мм.")]
     public void LongClashIsLeftByHandByItsDiagonal(double widthMm, double heightMm, string? message)
     {
         var pipe = Clash(ClashOpeningServiceKind.Pipe, widthMm, heightMm);

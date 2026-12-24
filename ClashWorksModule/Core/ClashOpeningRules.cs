@@ -56,9 +56,9 @@ internal static class ClashOpeningRules
 
         bool takesOpening = ClashOpeningDecision.TakesOpening(clash.Kind);
         bool stopsShort = ClashOpeningDecision.StopsShort(clash.Kind, clash.Body, clash.HostDepth, feetPerMm);
-        bool tooLong = ClashOpeningSizing.ExceedsDiagonal(clash.Body, settings.MaxClashDiagonalMm, feetPerMm);
+        bool tooLong = ClashOpeningSizing.ExceedsDiagonal(clash.Body, settings.MaxOpeningDiagonalMm, feetPerMm);
         return takesOpening && !stopsShort && tooLong
-            ? new ClashOpeningRefusal($"Диагональ коллизии превышает {settings.MaxClashDiagonalMm} мм.")
+            ? new ClashOpeningRefusal($"Диагональ коллизии превышает {settings.MaxOpeningDiagonalMm} мм.")
             : null;
     }
 

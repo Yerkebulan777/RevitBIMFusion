@@ -62,11 +62,8 @@
             <HeaderedContentControl Header="Подрезка стены">
                 <TextBox ToolTip="Наибольшая глубина подрезки стены" Text="{Binding MaxTrimText, UpdateSourceTrigger=PropertyChanged}" />
             </HeaderedContentControl>
-            <HeaderedContentControl Header="Диагональ коллизии">
-                <TextBox ToolTip="Наибольшая диагональ коллизии" Text="{Binding MaxClashDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
-            </HeaderedContentControl>
-            <HeaderedContentControl Header="Диагональ отверстия">
-                <TextBox ToolTip="Наибольшая диагональ отверстия или задания" Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
+            <HeaderedContentControl Header="Макс. диагональ">
+                <TextBox ToolTip="Наибольшая диагональ коллизии, отверстия или задания" Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
             </HeaderedContentControl>
             <HeaderedContentControl Header="Избыток отверстия">
                 <TextBox ToolTip="Если избыток больше, отверстие не уменьшается" Text="{Binding MaxCorrectionText, UpdateSourceTrigger=PropertyChanged}" />

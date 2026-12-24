@@ -93,12 +93,12 @@ public sealed class ClashAutoFixTests
         string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.xml");
         try
         {
-            Assert.Equal(1000, ClashOpeningSettings.Load(path).MaxTrimMm);
+            Assert.Equal(1500, ClashOpeningSettings.Load(path).MaxTrimMm);
             new ClashOpeningSettings(MaxTrimMm: 700, DuplicatePercent: 10).Save(path);
 
             ClashOpeningSettings loaded = ClashOpeningSettings.Load(path);
 
-            Assert.Equal((700d, 50d, 1500d), (loaded.MaxTrimMm, loaded.DuplicatePercent, loaded.MaxClashDiagonalMm));
+            Assert.Equal((700d, 50d, 3000d), (loaded.MaxTrimMm, loaded.DuplicatePercent, loaded.MaxOpeningDiagonalMm));
         }
         finally
         {
