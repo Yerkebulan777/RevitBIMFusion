@@ -112,6 +112,18 @@ public sealed class ClashOpeningRulesTests
         Assert.Null(RefuseNewPlan(sunk));
     }
 
+    // Revit still reports an intersection for an overlap under the 1 mm tolerance, so such a task gets this far.
+    [Fact]
+    public void LinkedTaskThatOnlyTouchesTheHostIsRefusedButNeverForbidden()
+    {
+        ClashOpeningFacts touching = Clash(ClashOpeningServiceKind.Task, 200, 200, minZMm: 199.5, maxZMm: 300);
+
+        ClashOpeningRefusal? refusal = ClashOpeningRules.RefuseClash(touching, Settings, FeetPerMm);
+
+        Assert.Equal("Задание не заходит в конструкцию. Исправьте его в связи.", refusal?.Message);
+        Assert.False(refusal?.Forbidden == true);
+    }
+
     [Theory]
     [InlineData(nameof(ClashOpeningServiceKind.Task), true, false)]
     [InlineData(nameof(ClashOpeningServiceKind.Task), false, true)]

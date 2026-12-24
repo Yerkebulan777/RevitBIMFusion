@@ -47,7 +47,7 @@ internal sealed record ClashOpeningPlanFacts(ClashOpeningMode Mode, IReadOnlyLis
 internal static class ClashOpeningRules
 {
     /// <summary>
-    /// Rule 9, then a link's element that is no box, then the clash diagonal, the last only for what would
+    /// Rule 9, then a link's element that is no box or does not reach into the host, then the clash diagonal, the last only for what would
     /// take an opening: a tray (rule 10) and what stops short keep the refusal the plan names for them.
     /// </summary>
     public static ClashOpeningRefusal? RefuseClash(ClashOpeningFacts clash, ClashOpeningSettings settings, double feetPerMm)
@@ -65,6 +65,12 @@ internal static class ClashOpeningRules
 
         bool takesOpening = ClashOpeningDecision.TakesOpening(clash.Kind);
         bool stopsShort = ClashOpeningDecision.StopsShort(clash.Kind, clash.IsRun, clash.Body, clash.HostDepth, feetPerMm);
+        // Judged here, not with the plan, which forbids what stops short and skips a task that already stands.
+        // The link can still be corrected, so the clash is not closed as «Активн.».
+        if (clash.Kind == ClashOpeningServiceKind.Task && stopsShort)
+        {
+            return new ClashOpeningRefusal("Задание не заходит в конструкцию. Исправьте его в связи.");
+        }
         bool tooLong = ClashOpeningSizing.ExceedsDiagonal(clash.Body, settings.MaxOpeningDiagonalMm, feetPerMm);
         return takesOpening && !stopsShort && tooLong
             ? new ClashOpeningRefusal($"Диагональ коллизии превышает {settings.MaxOpeningDiagonalMm} мм.")
