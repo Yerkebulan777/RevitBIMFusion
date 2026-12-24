@@ -415,13 +415,20 @@ internal sealed class ClashReviewViewModel : ObservableObject
         WriteRefusals();
         _closed = true;
         _activity.DropLinkSearch();
-        if (_activity.AutoFix is { } session)
+        CancelAutoFixNow(_activity.AutoFix);
+    }
+
+    /// <summary>Stops the auto-fix run in flight and drops its in-window state, leaving the rest to the report write.</summary>
+    private void CancelAutoFixNow(ClashAutoFixSession? session)
+    {
+        if (session is null)
         {
-            session.CancelRequested = true;
-            _activity.EndAutoFix();
-            IsAutoFixRunning = false;
-            IsAutoFixCancelling = false;
+            return;
         }
+        session.CancelRequested = true;
+        _activity.EndAutoFix();
+        IsAutoFixRunning = false;
+        IsAutoFixCancelling = false;
     }
 
     /// <summary>
@@ -753,30 +760,28 @@ internal sealed class ClashReviewViewModel : ObservableObject
             : $"Отчётов: {reports.Count} · проверок: {reports.Sum(report => report.Tests.Count)}"
                 + $" · коллизий: {reports.Sum(report => report.ProjectIssues.Length)} из {reports.Sum(report => report.ReportIssues.Length)}";
         summary += "\nДвойной клик или Enter покажет коллизию в 3D.";
-        if (unreadable.Count > 0)
-        {
-            summary += $"\nНе прочитаны: {string.Join(", ", unreadable)}.";
-        }
-        if (dropped.Count > 0)
-        {
-            summary += $"\nБез коллизий модели: {string.Join(", ", dropped)}.";
-        }
+        summary = AppendUnreadAndDropped(summary, unreadable, dropped, "Без коллизий модели");
         severity = unreadable.Count > 0 || fileSeverity == ClashMessageSeverity.Warning
             ? ClashMessageSeverity.Warning
             : ClashMessageSeverity.Info;
         return true;
     }
 
-    private static string NoClashesSummary(string modelName, IReadOnlyList<string> dropped, IReadOnlyList<string> unreadable)
+    private static string NoClashesSummary(string modelName, IReadOnlyList<string> dropped, IReadOnlyList<string> unreadable) =>
+        AppendUnreadAndDropped(
+            $"Нет коллизий модели {modelName}. Откройте нужную модель и загрузите отчёт снова.",
+            unreadable, dropped, "Пропущены");
+
+    private static string AppendUnreadAndDropped(string summary, IReadOnlyList<string> unreadable,
+        IReadOnlyList<string> dropped, string droppedLabel)
     {
-        string summary = $"Нет коллизий модели {modelName}. Откройте нужную модель и загрузите отчёт снова.";
         if (unreadable.Count > 0)
         {
             summary += $"\nНе прочитаны: {string.Join(", ", unreadable)}.";
         }
         if (dropped.Count > 0)
         {
-            summary += $"\nПропущены: {string.Join(", ", dropped)}.";
+            summary += $"\n{droppedLabel}: {string.Join(", ", dropped)}.";
         }
         return summary;
     }
@@ -2009,10 +2014,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
         if (_closed)
         {
-            session.CancelRequested = true;
-            _activity.EndAutoFix();
-            IsAutoFixRunning = false;
-            IsAutoFixCancelling = false;
+            CancelAutoFixNow(session);
             return;
         }
 

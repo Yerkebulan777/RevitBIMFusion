@@ -421,7 +421,7 @@ public sealed class ClashAutoFixTests
         Assert.Equal("F1", step.Issue.Name);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 2001),
+            AutoFixStep = new ClashAutoFixStepResult(step.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true),
         });
         await vm.PendingResolution;
 
@@ -508,7 +508,7 @@ public sealed class ClashAutoFixTests
         Assert.Equal("C1", step0.Issue.Name);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true),
         });
 
         // Step 1: Merged (ReadyToResolve)
@@ -517,7 +517,7 @@ public sealed class ClashAutoFixTests
         Assert.Equal("C2", step1.Issue.Name);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step1.Issue, ClashFixOutcome.Merged, "ok", ReadyToResolve: true, ElementId: 1002),
+            AutoFixStep = new ClashAutoFixStepResult(step1.Issue, ClashFixOutcome.Merged, "ok", ReadyToResolve: true),
         });
 
         // Step 2: AlreadyCurrent (ReadyToResolve)
@@ -525,7 +525,7 @@ public sealed class ClashAutoFixTests
         Assert.Equal("C3", step2.Issue.Name);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step2.Issue, ClashFixOutcome.AlreadyCurrent, "ok", ReadyToResolve: true, ElementId: 1003),
+            AutoFixStep = new ClashAutoFixStepResult(step2.Issue, ClashFixOutcome.AlreadyCurrent, "ok", ReadyToResolve: true),
         });
 
         // Step 3: Skipped
@@ -599,7 +599,7 @@ public sealed class ClashAutoFixTests
 
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true),
         });
         await vm.PendingResolution;
 
@@ -632,7 +632,7 @@ public sealed class ClashAutoFixTests
         var step0 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: false, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: false),
         });
         await vm.PendingResolution;
 
@@ -660,7 +660,7 @@ public sealed class ClashAutoFixTests
         var step0 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true),
         });
         await vm.PendingResolution;
 
@@ -828,7 +828,7 @@ public sealed class ClashAutoFixTests
         host.Dispatch = action => posted.Add(action);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok"),
         });
 
         Assert.DoesNotContain(host.RaisedRequests, r => r.Request is ClashPaneRefreshView);
@@ -893,7 +893,7 @@ public sealed class ClashAutoFixTests
         var step0 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true),
         });
 
         var step1 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
@@ -959,7 +959,7 @@ public sealed class ClashAutoFixTests
 
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(nextStep.Issue, ClashFixOutcome.Created, "ok", ElementId: 3001),
+            AutoFixStep = new ClashAutoFixStepResult(nextStep.Issue, ClashFixOutcome.Created, "ok"),
         });
 
         Assert.False(vm.IsAutoFixRunning);
@@ -1022,7 +1022,7 @@ public sealed class ClashAutoFixTests
 
         vmB.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok"),
         });
 
         var step1 = Assert.IsType<ClashPaneAutoFixStep>(hostB.RaisedRequests[^1].Request);
@@ -1091,7 +1091,7 @@ public sealed class ClashAutoFixTests
         var step0 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true),
         });
 
         var postedDuringSave = new List<Action>();

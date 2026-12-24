@@ -373,10 +373,6 @@ internal static class ClashWallTrimTask
         return new Facade(u.Min(), u.Max(), points.Min(point => point.Z), points.Max(point => point.Z));
     }
 
-    private static Box3D Bounds(IEnumerable<XYZ> points)
-    {
-        XYZ[] all = points.ToArray();
-        return new Box3D(all.Min(p => p.X), all.Min(p => p.Y), all.Min(p => p.Z),
-            all.Max(p => p.X), all.Max(p => p.Y), all.Max(p => p.Z));
-    }
+    private static Box3D Bounds(IEnumerable<XYZ> points) =>
+        Box3D.FromPoints([.. points.Select(point => (point.X, point.Y, point.Z))]);
 }

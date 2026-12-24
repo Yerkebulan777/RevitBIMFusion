@@ -384,12 +384,7 @@ internal static class ClashOpeningGeometry
             frame.OfPoint(new XYZ(expanded.MaxX, expanded.MaxY, expanded.MaxZ)),
         ];
 
-        Span<(double X, double Y, double Z)> points = stackalloc (double, double, double)[corners.Length];
-        for (int i = 0; i < corners.Length; i++)
-        {
-            points[i] = (corners[i].X, corners[i].Y, corners[i].Z);
-        }
-        Box3D world = Box3D.FromPoints(points);
+        Box3D world = Box3D.FromPoints([.. corners.Select(corner => (corner.X, corner.Y, corner.Z))]);
         return new Outline(new XYZ(world.MinX, world.MinY, world.MinZ), new XYZ(world.MaxX, world.MaxY, world.MaxZ));
     }
 

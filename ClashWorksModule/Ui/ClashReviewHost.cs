@@ -19,7 +19,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
 {
     private readonly UIApplication _application;
     private readonly ILogger _logger;
-    private readonly System.Windows.Window? _ownerWindow;
+    private readonly System.Windows.Window _ownerWindow;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly ClashFocusHandler _focusHandler;
     private readonly ExternalEvent _focusEvent;
@@ -32,7 +32,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     private Document? _reportDocument;
     private bool _closed;
 
-    public ClashReviewHost(UIApplication application, ILogger logger, System.Windows.Window? ownerWindow = null)
+    public ClashReviewHost(UIApplication application, ILogger logger, System.Windows.Window ownerWindow)
     {
         _application = application;
         _logger = logger;
@@ -199,9 +199,8 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     {
         string message = plan.FormatConfirmationMessage();
         const string caption = "Автоисправление коллизий";
-        System.Windows.MessageBoxResult answer = _ownerWindow is not null
-            ? System.Windows.MessageBox.Show(_ownerWindow, message, caption, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question)
-            : System.Windows.MessageBox.Show(message, caption, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+        System.Windows.MessageBoxResult answer = System.Windows.MessageBox.Show(
+            _ownerWindow, message, caption, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
         return answer == System.Windows.MessageBoxResult.Yes;
     }
 

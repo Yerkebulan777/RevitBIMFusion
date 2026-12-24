@@ -33,7 +33,7 @@ internal sealed record ExistingTargetQuery(
 }
 
 /// <summary>A family of a link that may be a task.</summary>
-internal sealed record LinkedTask(long Id, string LinkName, string FamilyName, string Key = "");
+internal sealed record LinkedTask(long Id, string LinkName, string FamilyName, string Key);
 
 internal readonly record struct FoundLinkedTask(LinkedTask Task, Box3D Box, bool MeetsHost);
 

@@ -279,33 +279,26 @@ internal sealed class ClashFocusHandler(
                 }
             }
         }
-        catch (ClashOpeningException ex)
-        {
-            // The panel shows the message; this is the only line written for the rejection, with what explains it.
-            string details = ex.Details is { } value ? $" ({value})" : "";
-            _logger.LogWarning(ex, "ClashWorks {RequestType} rejected: {Message}{Details}", request.GetType().Name, ex.Message, details);
-            if (request is ClashFocusRequest)
-            {
-                InvalidateFocus(request.Document);
-            }
-            pendingUpdate = new ClashHandlerUpdate(ex.Message, null, request is ClashFocusRequest or ClashOpeningPreviewRequest or ClashOpeningExecuteRequest)
-            {
-                Severity = ClashMessageSeverity.Error,
-                AutoFixStep = request is ClashAutoFixStepRequest failedStep
-                    ? new ClashAutoFixStepResult(failedStep.Issue, ClashFixOutcome.Failed, ex.Message)
-                    : null,
-            };
-        }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            _logger.LogError(ex, "ClashWorks failed to execute {RequestType}", request.GetType().Name);
-            string message = request is ClashOpeningExecuteRequest
-                ? "Не удалось исправить коллизию. Подробности в журнале."
-                : request is ClashAutoFixStepRequest
-                    ? "Автоисправление не удалось. Подробности в журнале."
-                    : request is ClashResolveRequest
-                        ? "Не удалось проверить пересечение. Подробности в журнале."
-                        : "Не удалось показать коллизию. Подробности в журнале.";
+            bool rejected = ex is ClashOpeningException;
+            if (rejected)
+            {
+                // The panel shows the message; this is the only line written for the rejection, with what explains it.
+                string details = ex is ClashOpeningException { Details: { } value } ? $" ({value})" : "";
+                _logger.LogWarning(ex, "ClashWorks {RequestType} rejected: {Message}{Details}", request.GetType().Name, ex.Message, details);
+            }
+            else
+            {
+                _logger.LogError(ex, "ClashWorks failed to execute {RequestType}", request.GetType().Name);
+            }
+            string message = rejected ? ex.Message : request switch
+            {
+                ClashOpeningExecuteRequest => "Не удалось исправить коллизию. Подробности в журнале.",
+                ClashAutoFixStepRequest => "Автоисправление не удалось. Подробности в журнале.",
+                ClashResolveRequest => "Не удалось проверить пересечение. Подробности в журнале.",
+                _ => "Не удалось показать коллизию. Подробности в журнале.",
+            };
             if (request is ClashFocusRequest)
             {
                 InvalidateFocus(request.Document);
@@ -1059,7 +1052,7 @@ internal sealed class ClashFocusHandler(
         return new ClashHandlerUpdate(null, null, false)
         {
             Severity = severity,
-            AutoFixStep = new ClashAutoFixStepResult(request.Issue, execution.Outcome, message, readyToResolve, resolutionCheckFailed, elementId, execution.Abort, Substituted: collected.Substituted, Forbidden: execution.Forbidden),
+            AutoFixStep = new ClashAutoFixStepResult(request.Issue, execution.Outcome, message, readyToResolve, resolutionCheckFailed, execution.Abort, Substituted: collected.Substituted, Forbidden: execution.Forbidden),
         };
     }
 

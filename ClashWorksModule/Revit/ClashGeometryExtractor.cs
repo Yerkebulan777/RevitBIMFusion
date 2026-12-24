@@ -586,29 +586,11 @@ internal static class ClashGeometryExtractor
     }
 
     // A segment or a triangle reaches into the box when the box around its points does.
-    private static bool SegmentIntersectsBox(XYZ start, XYZ end, Box3D box)
-    {
-        var bounds = new Box3D(
-            Math.Min(start.X, end.X),
-            Math.Min(start.Y, end.Y),
-            Math.Min(start.Z, end.Z),
-            Math.Max(start.X, end.X),
-            Math.Max(start.Y, end.Y),
-            Math.Max(start.Z, end.Z));
-        return box.Intersects(bounds, BoxIntersectionTolerance);
-    }
+    private static bool SegmentIntersectsBox(XYZ start, XYZ end, Box3D box) =>
+        box.Intersects(Box3D.FromPoints([(start.X, start.Y, start.Z), (end.X, end.Y, end.Z)]), BoxIntersectionTolerance);
 
-    private static bool TriangleIntersectsBox(XYZ a, XYZ b, XYZ c, Box3D box)
-    {
-        var bounds = new Box3D(
-            Math.Min(a.X, Math.Min(b.X, c.X)),
-            Math.Min(a.Y, Math.Min(b.Y, c.Y)),
-            Math.Min(a.Z, Math.Min(b.Z, c.Z)),
-            Math.Max(a.X, Math.Max(b.X, c.X)),
-            Math.Max(a.Y, Math.Max(b.Y, c.Y)),
-            Math.Max(a.Z, Math.Max(b.Z, c.Z)));
-        return box.Intersects(bounds, BoxIntersectionTolerance);
-    }
+    private static bool TriangleIntersectsBox(XYZ a, XYZ b, XYZ c, Box3D box) =>
+        box.Intersects(Box3D.FromPoints([(a.X, a.Y, a.Z), (b.X, b.Y, b.Z), (c.X, c.Y, c.Z)]), BoxIntersectionTolerance);
 
     private static Box3D ComputeOverlayBounds(IReadOnlyList<OverlayTriangle> triangles, IReadOnlyList<OverlaySegment> segments)
     {

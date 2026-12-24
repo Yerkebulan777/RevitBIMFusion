@@ -93,7 +93,6 @@ internal sealed record ClashAutoFixStepResult(
     string Message,
     bool ReadyToResolve = false,
     bool ResolutionCheckFailed = false,
-    long? ElementId = null,
     bool Aborted = false,
     bool Substituted = false,
     bool Forbidden = false);

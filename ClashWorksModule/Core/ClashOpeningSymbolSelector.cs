@@ -71,12 +71,7 @@ internal static class ClashOpeningSymbolSelector
             return null;
         }
 
-        var tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Match match in matches)
-        {
-            _ = tokens.Add(match.Value);
-        }
-        return tokens;
+        return new HashSet<string>(matches.Cast<Match>().Select(match => match.Value), StringComparer.OrdinalIgnoreCase);
     }
 
     private static bool HasMatchingToken(string name, HashSet<string> modelTokens)
