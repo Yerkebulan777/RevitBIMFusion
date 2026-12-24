@@ -11,7 +11,8 @@ public static class LinkFileSearch
 
     /// <summary>
     /// Finds up to two RVT candidates. An explicit model path takes precedence.
-    /// Searches by name under the RVT folders of project sections and skips directories containing '#'.
+    /// Searches by name under the RVT folders of the section the model name points to, or of every section when
+    /// the name has none or the project has no such folder. Skips '#' and Revit backup directories.
     /// </summary>
     public static string[] Find(string? modelPath, string? modelName, IEnumerable<string?> anchorPaths)
     {
@@ -27,6 +28,7 @@ public static class LinkFileSearch
         }
 
         string fileName = modelName + ".rvt";
+        string? section = DirectoryLocator.FindNameSection(modelName);
         var subfolders = new List<DirectoryInfo>();
         var modelFolders = anchorPaths.OfType<string>()
             .Where(Path.IsPathRooted)
@@ -34,7 +36,7 @@ public static class LinkFileSearch
             .OfType<string>()
             .GroupBy(ToUncPath, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
-            .SelectMany(path => GetSearchableSubdirectories(new DirectoryInfo(path)))
+            .SelectMany(path => GetSectionFolders(new DirectoryInfo(path), section))
             .SelectMany(GetSearchableSubdirectories)
             .Where(directory => directory.Name.Contains("RVT", StringComparison.OrdinalIgnoreCase));
 
@@ -59,6 +61,15 @@ public static class LinkFileSearch
                 yield return child;
             }
         }
+    }
+
+    private static DirectoryInfo[] GetSectionFolders(DirectoryInfo project, string? section)
+    {
+        DirectoryInfo[] all = [.. GetSearchableSubdirectories(project)];
+        DirectoryInfo[] own = section is null
+            ? []
+            : [.. all.Where(folder => DirectoryLocator.FindNameSection(folder.Name) == section)];
+        return own.Length > 0 ? own : all;
     }
 
     private static IEnumerable<DirectoryInfo> EnumerateTree(DirectoryInfo directory)
@@ -103,7 +114,9 @@ public static class LinkFileSearch
         DirectoryLocator.EnumerateSelfAndParents(directory).Any(IsIgnoredDirectory);
 
     private static IEnumerable<DirectoryInfo> GetSearchableSubdirectories(DirectoryInfo directory) =>
-        DirectoryLocator.GetSubdirectories(directory).Where(child => !IsIgnoredDirectory(child));
+        DirectoryLocator.GetSubdirectories(directory).Where(child => !IsIgnoredDirectory(child)
+            // Revit keeps only data files in <model>_backup, and these folders outnumber the model folders.
+            && !child.Name.EndsWith("_backup", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsIgnoredDirectory(DirectoryInfo directory) => directory.Name.Contains("#", StringComparison.Ordinal);
 }

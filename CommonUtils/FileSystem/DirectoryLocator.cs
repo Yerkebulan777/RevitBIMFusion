@@ -90,6 +90,14 @@ public static class DirectoryLocator
         }
     }
 
+    /// <summary>Раздел по части имени модели или папки (…_VK01_… → MEP); <see langword="null"/>, если раздела в имени нет.</summary>
+    public static string? FindNameSection(string name)
+    {
+        return name.Split('_')
+            .Select(part => GetProjectSection("_" + part.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9')))
+            .FirstOrDefault(section => section != "BIM");
+    }
+
     internal static string GetProjectSection(string sectionName)
     {
         return FindSectionKey(sectionName) switch
