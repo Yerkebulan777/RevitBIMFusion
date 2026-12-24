@@ -147,7 +147,8 @@ internal static class ClashOpeningTask
         string? Warning,
         HostedOpeningFamily? OpeningFamily,
         LinkedPlan? Linked,
-        string Clash) : IDisposable
+        string Clash,
+        bool ExpandsForPipes) : IDisposable
     {
         /// <summary>The link's tasks that stand instead of ours or forbid placing; null when the plan is ours to apply.</summary>
         public LinkedPlan? LinkedInstead => Linked is { ReplacesOurs: true } ? Linked : null;
@@ -491,7 +492,8 @@ internal static class ClashOpeningTask
                 DescribeWarnings(measured, decision, settings.MaxCorrectionMm),
                 decision.OpeningFamily,
                 decision.Linked,
-                scope.Clash);
+                scope.Clash,
+                primary.Source.BlockingPipes is not null);
         }
         catch
         {
@@ -905,12 +907,14 @@ internal static class ClashOpeningTask
             ? ClashMessageSeverity.Info
             : ClashMessageSeverity.Warning;
 
+        var button = ClashOpeningPresentation.PlacementButton(displayAction, plan.Mode, plan.ExpandsForPipes,
+            plan.Linked is { Blocks: true });
         return new ClashOpeningPreview(
             issue,
             plan.IsWall,
             ClashOpeningPresentation.FormatSummary(summaryInfo),
-            ClashOpeningPresentation.FormatButtonLabel(displayAction, plan.Mode),
-            CanExecute: displayAction != ClashOpeningActionKind.AlreadyCurrent && plan.Linked is not { Blocks: true },
+            button.Label,
+            button.CanExecute,
             symbolNames,
             segments,
             Severity: severity,

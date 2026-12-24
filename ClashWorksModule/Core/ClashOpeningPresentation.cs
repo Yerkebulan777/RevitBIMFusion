@@ -29,6 +29,14 @@ internal sealed record ClashOpeningSummaryInfo(
 
 internal static class ClashOpeningPresentation
 {
+    public static (string Label, bool CanExecute) PlacementButton(ClashOpeningActionKind action,
+        ClashOpeningMode mode, bool expandsForPipes, bool blocked)
+    {
+        bool enabled = action != ClashOpeningActionKind.AlreadyCurrent && !blocked;
+        string label = FormatButtonLabel(expandsForPipes && enabled ? ClashOpeningActionKind.Update : action, mode);
+        return (label, enabled);
+    }
+
     public static string FormatButtonLabel(ClashOpeningActionKind action, ClashOpeningMode mode) =>
         (action, mode) switch
         {

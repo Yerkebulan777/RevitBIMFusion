@@ -255,6 +255,34 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal("", vm.StatusText);
     }
 
+    [Theory]
+    [InlineData((int)ClashOpeningActionKind.Update)]
+    [InlineData((int)ClashOpeningActionKind.Merge)]
+    public async Task BlockingPipesEnableCutAfterZoneZoom(int action)
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "pipes.html", "Файл &gt; AR.rvt &gt; Перекрытия");
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
+        await vm.ReadReportsAsync([report]);
+        var issue = new ClashIssue("155", "", ClashStatus.New, "", new ClashElement(1, "Model"), new ClashElement(2, "AR"), null);
+        host.WasZoneZoomedResult = false;
+        vm.SetSelection([issue], issue);
+        var button = ClashOpeningPresentation.PlacementButton((ClashOpeningActionKind)action,
+            ClashOpeningMode.Opening, expandsForPipes: true, blocked: false);
+        var preview = new ClashOpeningPanelState(issue, false, "Расширить проём", button.Label, button.CanExecute, []);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, preview, true));
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        host.WasZoneZoomedResult = true;
+        vm.SetSelection([issue], issue);
+        Assert.Equal("Обновить отверстие", vm.OpeningButtonText);
+        Assert.True(vm.OpeningCommand.CanExecute(null));
+        vm.OpeningCommand.Execute(null);
+        var press = Assert.IsType<ClashPaneExecute>(host.RaisedRequests.Last().Request);
+        Assert.False(press.ResolveOnly);
+        Assert.Same(issue, Assert.Single(press.Issues));
+    }
+
     [Fact]
     public async Task PlacementWaitsForEverySelectedClashAndRejectsOversizedPreview()
     {
