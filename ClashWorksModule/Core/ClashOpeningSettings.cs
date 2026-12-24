@@ -50,6 +50,8 @@ internal sealed record ClashOpeningSettings(
 
     private const string RootName = "ClashOpeningSettings";
 
+    public double MaxClearanceMm => Math.Max(PipeClearanceMm, Math.Max(DuctClearanceMm, TrayClearanceMm));
+
     public double GetClearanceMm(ClashOpeningServiceKind kind) => kind switch
     {
         ClashOpeningServiceKind.Duct or ClashOpeningServiceKind.Equipment => DuctClearanceMm,

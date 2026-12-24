@@ -280,7 +280,9 @@ internal static class ClashOpeningGeometry
     public static Box3D MeasureSource(ClashOpeningElement source, SourceMeasurementContext context)
     {
         Box3D? body = MeasureBody(source, context, out bool meetsHost);
-        if (!meetsHost && !(body is { } standing && context.OwnOpenings?.Any(opening => ClashOpeningDecision.StandsIn(standing, opening)) == true))
+        bool standsInOwn = body is { } standing
+            && ClashOpeningDecision.ShouldRecheckThroughOwnOpening(context.ServiceKind, standing, context.OwnOpenings);
+        if (!meetsHost && !standsInOwn)
         {
             throw new ClashOpeningException(ClashOpeningRefusal.NoIntersection);
         }
@@ -288,7 +290,7 @@ internal static class ClashOpeningGeometry
     }
 
     /// <summary>The box of a service with its insulation between the host faces; null when nothing of it is there.</summary>
-    public static Box3D? MeasureBody(ClashOpeningElement source, SourceMeasurementContext context, out bool meetsHost)
+    public static Box3D? MeasureBody(ClashOpeningElement source, SourceMeasurementContext context, out bool meetsHost, Func<Box3D, bool>? shouldCheckHost = null)
     {
         if (context.HostSolids.Count == 0)
         {
@@ -322,14 +324,6 @@ internal static class ClashOpeningGeometry
             sourceSolids.AddRange(baseSourceSolids);
             sourceSolids.AddRange(insulationSolids);
 
-            meetsHost = context.PreComputedIntersection == true;
-            if (!meetsHost)
-            {
-                IReadOnlyList<Solid> solidsToCheck = context.PreComputedIntersection == false
-                    ? insulationSolids
-                    : sourceSolids;
-                meetsHost = solidsToCheck.Count > 0 && HasSolidIntersection(solidsToCheck, context.HostSolids);
-            }
             using Transform toOpening = context.Frame.Inverse;
             using Plane lower = Plane.CreateByNormalAndOrigin(context.Frame.BasisZ, context.Frame.BasisZ * context.Depth.Min);
             using Plane upper = Plane.CreateByNormalAndOrigin(-context.Frame.BasisZ, context.Frame.BasisZ * context.Depth.Max);
@@ -338,7 +332,26 @@ internal static class ClashOpeningGeometry
                 ? MeasureClippedSolids(sourceSolids, lower, upper, context.Depth, toOpening)
                 : ClashGeometryBounds.MeasureSolids(sourceSolids, toOpening, MinimumIntersectionVolume);
 
-            return bounds is { } result && result.MaxX - result.MinX > Tolerance && result.MaxY - result.MinY > Tolerance ? result : null;
+            if (bounds is not { } result || result.MaxX - result.MinX <= Tolerance || result.MaxY - result.MinY <= Tolerance)
+            {
+                meetsHost = false;
+                return null;
+            }
+            if (shouldCheckHost is not null && !shouldCheckHost(result))
+            {
+                meetsHost = false;
+                return result;
+            }
+
+            meetsHost = context.PreComputedIntersection == true;
+            if (!meetsHost)
+            {
+                IReadOnlyList<Solid> solidsToCheck = context.PreComputedIntersection == false
+                    ? insulationSolids
+                    : sourceSolids;
+                meetsHost = solidsToCheck.Count > 0 && HasSolidIntersection(solidsToCheck, context.HostSolids);
+            }
+            return result;
         }
         finally
         {
@@ -392,6 +405,12 @@ internal static class ClashOpeningGeometry
             || sizedBox.MinY < hostBox.MinY - Tolerance
             || sizedBox.MaxY > hostBox.MaxY + Tolerance;
         return exceeds ? "выходит за край конструкции" : null;
+    }
+
+    public static bool TryIntersectsHost(IReadOnlyList<Solid> sourceSolids, IReadOnlyList<Solid> hostSolids)
+    {
+        using var result = ClashGeometryExtractor.TryComputeSolidIntersections(sourceSolids, hostSolids);
+        return result.Intersects == true;
     }
 
     private static bool HasSolidIntersection(IReadOnlyList<Solid> sourceSolids, IReadOnlyList<Solid> hostSolids)

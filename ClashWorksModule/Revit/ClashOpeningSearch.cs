@@ -33,7 +33,9 @@ internal sealed record ExistingTargetQuery(
 }
 
 /// <summary>A family of a link that may be a task.</summary>
-internal sealed record LinkedTask(long Id, string LinkName, string FamilyName);
+internal sealed record LinkedTask(long Id, string LinkName, string FamilyName, string Key = "");
+
+internal readonly record struct FoundLinkedTask(LinkedTask Task, Box3D Box, bool MeetsHost);
 
 /// <summary>Reads existing tasks and openings from Revit in the opening axes.</summary>
 internal static class ClashOpeningSearch
@@ -73,13 +75,13 @@ internal static class ClashOpeningSearch
     }
 
     /// <summary>
-    /// The families of loaded links near the clash that have the shape of a task, whatever they are named, with their
-    /// boxes in the opening axes.
+    /// The elements of loaded links near <paramref name="searchBox"/> that have the shape of a task, whatever they are
+    /// named, with their boxes in the opening axes.
     /// </summary>
-    public static List<(LinkedTask Element, Box3D Box)> FindLinkedTasks(ExistingTargetQuery query)
+    public static List<FoundLinkedTask> FindLinkedTasks(ExistingTargetQuery query, Box3D searchBox, IReadOnlyList<Solid>? hostSolids = null)
     {
-        List<(LinkedTask Element, Box3D Box)> found = [];
-        // Searched links and their families inside the search box; other categories and farther ones are not listed.
+        List<FoundLinkedTask> found = [];
+        // Searched links and their elements inside the search box; other categories and farther ones are not listed.
         List<string> searchTrace = [];
         using Transform toOpening = query.Frame.Inverse;
         using var categories = new ElementMulticategoryFilter(
@@ -89,35 +91,31 @@ internal static class ClashOpeningSearch
             using Transform toProject = link.GetTotalTransform();
             using Transform toLink = toProject.Inverse;
             using Transform frameInLink = toLink.Multiply(query.Frame);
-            using Outline outline = ClashOpeningGeometry.BuildSearchOutline(frameInLink, query.Required, SpatialSearchPaddingFeet);
+            using Outline outline = ClashOpeningGeometry.BuildSearchOutline(frameInLink, searchBox, SpatialSearchPaddingFeet);
             using var bboxFilter = new BoundingBoxIntersectsFilter(outline);
             using var collector = new FilteredElementCollector(linked);
             searchTrace.Add($"link {ElementIdHelper.GetRaw(link.Id)} «{linked.Title}»");
 
-            foreach (FamilyInstance candidate in collector
+            foreach (Element candidate in collector
                 .WherePasses(categories)
-                .OfClass(typeof(FamilyInstance))
-                .WherePasses(bboxFilter)
-                .Cast<FamilyInstance>())
+                .WhereElementIsNotElementType()
+                .WherePasses(bboxFilter))
             {
                 long id = ElementIdHelper.GetRaw(candidate.Id);
-                string family = candidate.Symbol.FamilyName;
-                if (candidate.DesignOption is { IsPrimary: false })
+                string family = candidate is FamilyInstance instance ? instance.Symbol.FamilyName : candidate.Name;
+                if (!CheckLinkedTaskCandidate(candidate, primaryOptionOnly: true, out string? skipReason))
                 {
-                    searchTrace.Add($"{id} ({family}): secondary design option");
+                    searchTrace.Add($"{id} ({family}): {skipReason}");
                 }
-                else if (ClashOpeningGeometry.HasConnectors(candidate))
-                {
-                    searchTrace.Add($"{id} ({family}): has connectors");
-                }
-                else if (MeasureCuboid(candidate, toProject, toOpening) is not { } box)
+                else if (MeasureCuboidSolid(candidate, toProject, toOpening, hostSolids) is not { } measured)
                 {
                     searchTrace.Add($"{id} ({family}): not one box-shaped solid along the opening axes");
                 }
                 else
                 {
-                    searchTrace.Add($"{id} ({family}): {ClashGeometryBounds.DescribeMm(box)}");
-                    found.Add((new LinkedTask(id, linked.Title, family), box));
+                    searchTrace.Add($"{id} ({family}): {ClashGeometryBounds.DescribeMm(measured.Box)}");
+                    string key = PairKey(new ClashOpeningElement(candidate, link), query.Host);
+                    found.Add(new FoundLinkedTask(new LinkedTask(id, linked.Title, family, key), measured.Box, measured.MeetsHost));
                 }
             }
         }
@@ -130,9 +128,33 @@ internal static class ClashOpeningSearch
         return found;
     }
 
-    // The box of an element whose body is one cuboid along the opening axes: six faces that fill their own box.
-    // Solids are taken in project coordinates: a mirrored link then yields meshes only and is skipped.
-    public static Box3D? MeasureCuboid(Element element, Transform toProject, Transform toOpening)
+    public static Box3D? TryMeasureLinkedTask(ClashOpeningElement source, Transform frame, bool primaryOptionOnly)
+    {
+        if (source.ToProject is not { } toProject || !CheckLinkedTaskCandidate(source.Element, primaryOptionOnly, out _))
+        {
+            return null;
+        }
+        using Transform toOpening = frame.Inverse;
+        return MeasureCuboidSolid(source.Element, toProject, toOpening, hostSolids: null)?.Box;
+    }
+
+    private static bool CheckLinkedTaskCandidate(Element element, bool primaryOptionOnly, out string? skipReason)
+    {
+        if (primaryOptionOnly && element.DesignOption is { IsPrimary: false })
+        {
+            skipReason = "secondary design option";
+            return false;
+        }
+        if (ClashOpeningGeometry.HasConnectors(element))
+        {
+            skipReason = "has connectors";
+            return false;
+        }
+        skipReason = null;
+        return true;
+    }
+
+    private static (Box3D Box, bool MeetsHost)? MeasureCuboidSolid(Element element, Transform toProject, Transform toOpening, IReadOnlyList<Solid>? hostSolids)
     {
         using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element, toProject);
         Solid[] solids = [.. geometry.Solids.Where(solid => solid.Volume > ClashOpeningGeometry.MinimumIntersectionVolume)];
@@ -141,7 +163,12 @@ internal static class ClashOpeningSearch
             return null;
         }
         double boxVolume = (box.MaxX - box.MinX) * (box.MaxY - box.MinY) * (box.MaxZ - box.MinZ);
-        return Math.Abs(boxVolume - body.Volume) <= 0.01 * boxVolume ? box : null;
+        if (Math.Abs(boxVolume - body.Volume) > 0.01 * boxVolume)
+        {
+            return null;
+        }
+        bool meetsHost = hostSolids is not null && ClashOpeningGeometry.TryIntersectsHost([body], hostSolids);
+        return (box, meetsHost);
     }
 
     // A task or opening tagged with a pair of this clash is this clash's own, wherever it stands.

@@ -56,11 +56,11 @@ public sealed class ClashOpeningDecisionTests
     public void CoveredPipesDoNotTriggerAnotherTaskSearch()
     {
         var (match, needed) = ClashOpeningDecision.Fit<string>(
-            [new(Required, Required, "task"), new(Required, Sized, null), new(Required, Sized, null)],
+            [new(Required, Required, "task"), new(Required, Sized, null)],
             () => throw new InvalidOperationException("Unexpected neighbour search"), (-10, 10), sizedByTasks: true);
 
-        Assert.Equal(3, match.Covered);
-        Assert.Equal(Required, needed);
+        Assert.Equal(2, match.Covered);
+        Assert.Equal(ClashOpeningDecision.BlendTaskWithClearance(Required, Sized), needed);
         Assert.Single(match.Tasks);
     }
 
@@ -135,9 +135,10 @@ public sealed class ClashOpeningDecisionTests
         (string, Box3D) task = ("task", first);
 
         int searches = 0;
+        var firstCleared = first with { MinX = -10 };
         var cleared = second with { MaxX = 120 };
         var (match, needed) = ClashOpeningDecision.Fit<string>(
-            [new(first, first with { MinX = -10 }, null), new(second, cleared, null)],
+            [new(first, firstCleared, null), new(second, cleared, null)],
             () =>
             {
                 searches++;
@@ -145,7 +146,7 @@ public sealed class ClashOpeningDecisionTests
             }, (-10, 10), sizedByTasks: true);
 
         Assert.Equal(1, searches);
-        Assert.Equal(first.Union(cleared), needed);
+        Assert.Equal(ClashOpeningDecision.BlendTaskWithClearance(first, firstCleared).Union(cleared), needed);
         Assert.Equal(1, match.Covered);
         Assert.Equal("task", Assert.Single(match.Tasks).Element);
         Assert.Null(match.TooSmall);
@@ -153,9 +154,9 @@ public sealed class ClashOpeningDecisionTests
 
     // The host faces are at Z -10 and 10; the first task is X 0..60.
     [Theory]
-    [InlineData(10, 40, 0, 60)] // a pipe inside the task: its clearance and the neighbour do not count
-    [InlineData(100, 140, 0, 145)] // one outside keeps its clearance
-    public void ServiceInsideAClashingTaskChangesNothing(double minX, double maxX, double neededMin, double neededMax)
+    [InlineData(10, 40, -2.5, 62.5)] // service inside the task blends halfway without triggering the wider neighbour
+    [InlineData(100, 140, -2.5, 145)] // service outside keeps its full clearance
+    public void ServiceInsideAClashingTaskBlendsHalfway(double minX, double maxX, double neededMin, double neededMax)
     {
         ClashOpeningDecision.Taken<string> task = new(new Box3D(0, 0, -12, 60, 30, 12), new Box3D(0, 0, -10, 60, 30, 10), "task");
         ClashOpeningDecision.Taken<string> inside = new(new Box3D(5, 5, -10, 55, 25, 10), new Box3D(-5, 0, -10, 65, 30, 10), null);
@@ -164,8 +165,210 @@ public sealed class ClashOpeningDecisionTests
 
         Box3D needed = ClashOpeningDecision.Fit([task, inside, other], () => [neighbour], (-10, 10), sizedByTasks: true).Needed;
 
-        // The pipe inside the task is covered by it, so the wider neighbour is never asked for it.
         Assert.Equal(new Box3D(neededMin, 0, -10, neededMax, 30, 10), needed);
+    }
+
+    [Theory]
+    [InlineData(80, 220, 65, 235)] // tighter task (140) vs cleared (200) -> midpoint (170)
+    [InlineData(0, 300, 0, 300)] // larger task (300) vs cleared (200) -> max (300)
+    [InlineData(0, 220, 0, 235)] // asymmetric task -> max on wider side, midpoint on tighter side
+    public void ServiceBlendsWithSmallerTaskAndExpandsToLargerTask(double taskMinX, double taskMaxX, double expectedMinX, double expectedMaxX)
+    {
+        var pipe = new ClashOpeningDecision.Taken<string>(
+            new Box3D(100, 100, -10, 200, 200, 10),
+            new Box3D(50, 50, -10, 250, 250, 10),
+            null);
+        (string, Box3D) task = ("task", new Box3D(taskMinX, 0, -12, taskMaxX, 300, 12));
+
+        Box3D needed = ClashOpeningDecision.Fit([pipe], () => [task], (-10, 10), sizedByTasks: true).Needed;
+
+        Assert.Equal(new Box3D(expectedMinX, 0, -10, expectedMaxX, 300, 10), needed);
+    }
+
+    [Theory]
+    [InlineData(80, 220, 65, 235)]
+    [InlineData(0, 300, 0, 300)]
+    public void TaskAndServiceProduceSameBoundsRegardlessOfOrder(double taskMinX, double taskMaxX, double expectedMinX, double expectedMaxX)
+    {
+        var taskBox = new Box3D(taskMinX, 80, -12, taskMaxX, 220, 12);
+        var task = new ClashOpeningDecision.Taken<string>(taskBox, taskBox with { MinZ = -10, MaxZ = 10 }, "task");
+        var pipe = new ClashOpeningDecision.Taken<string>(
+            new Box3D(100, 100, -10, 200, 200, 10),
+            new Box3D(50, 50, -10, 250, 250, 10),
+            null);
+
+        Box3D taskFirst = ClashOpeningDecision.Fit([task, pipe], () => [], (-10, 10), sizedByTasks: true).Needed;
+        Box3D pipeFirst = ClashOpeningDecision.Fit([pipe], () => [("task", taskBox)], (-10, 10), sizedByTasks: true).Needed;
+
+        Assert.Equal(new Box3D(expectedMinX, 65, -10, expectedMaxX, 235, 10), taskFirst);
+        Assert.Equal(taskFirst, pipeFirst);
+    }
+
+    [Fact]
+    public void FitThrowsWhenBodiesEmpty() =>
+        Assert.Throws<ArgumentException>(() => ClashOpeningDecision.Fit<string>([], () => [], (-10, 10), sizedByTasks: true));
+
+    [Fact]
+    public void MultipleTooSmallTasksAreAllIncludedRegardlessOfOrder()
+    {
+        var pipe = new ClashOpeningDecision.Taken<string>(
+            new Box3D(100, 100, -10, 200, 200, 10),
+            new Box3D(50, 50, -10, 250, 250, 10),
+            null);
+        (string, Box3D) smallA = ("a", new Box3D(0, 80, -12, 160, 220, 12));
+        (string, Box3D) smallB = ("b", new Box3D(140, 20, -12, 300, 180, 12));
+
+        Box3D ab = ClashOpeningDecision.Fit([pipe], () => [smallA, smallB], (-10, 10), sizedByTasks: true).Needed;
+        Box3D ba = ClashOpeningDecision.Fit([pipe], () => [smallB, smallA], (-10, 10), sizedByTasks: true).Needed;
+
+        Assert.Equal(new Box3D(0, 20, -10, 300, 250, 10), ab);
+        Assert.Equal(ab, ba);
+    }
+
+    [Theory]
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), 300, 350, true)] // cleared box (250..400) within 150 mm of task (0..100)
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), 301, 351, false)] // gap 151 mm > 150 mm
+    [InlineData(nameof(ClashOpeningServiceKind.Tray), 90, 150, true)] // body overlaps task
+    [InlineData(nameof(ClashOpeningServiceKind.Tray), 110, 160, false)] // body outside task, even though cleared box reaches
+    public void IsInTaskReachUsesMergeGapForServicesAndOverlapOnlyForTrays(string kindName, double minX, double maxX, bool expected)
+    {
+        var kind = Enum.Parse<ClashOpeningServiceKind>(kindName);
+        var task = new Box3D(0, 0, -12, 100, 100, 12);
+        var body = new Box3D(minX, 20, -10, maxX, 80, 10);
+        var cleared = new Box3D(minX - 50, -30, -10, maxX + 50, 130, 10);
+
+        Assert.Equal(expected, ClashOpeningDecision.IsInTaskReach(kind, body, cleared, task, mergeGap: 150));
+    }
+
+    [Fact]
+    public void MixedZoneProducesSameBoundsRegardlessOfOrder()
+    {
+        var taskBox = new Box3D(80, 80, -12, 220, 220, 12);
+        var task = new ClashOpeningDecision.Taken<string>(taskBox, taskBox with { MinZ = -10, MaxZ = 10 }, "task");
+        var covered = new ClashOpeningDecision.Taken<string>(
+            new Box3D(100, 100, -10, 180, 180, 10),
+            new Box3D(50, 50, -10, 230, 230, 10),
+            null);
+        var protruding = new ClashOpeningDecision.Taken<string>(
+            new Box3D(120, 100, -10, 260, 180, 10),
+            new Box3D(70, 50, -10, 310, 230, 10),
+            null);
+        var beside = new ClashOpeningDecision.Taken<string>(
+            new Box3D(250, 90, -10, 320, 160, 10),
+            new Box3D(200, 40, -10, 370, 210, 10),
+            null);
+
+        Box3D expected = new(65, 40, -10, 370, 230, 10);
+        Assert.Equal(expected, ClashOpeningDecision.Fit([task, covered, protruding, beside], () => [], (-10, 10), sizedByTasks: true).Needed);
+        Assert.Equal(expected, ClashOpeningDecision.Fit([beside, protruding, covered, task], () => [], (-10, 10), sizedByTasks: true).Needed);
+        Assert.Equal(expected, ClashOpeningDecision.Fit([covered, beside, task, protruding], () => [], (-10, 10), sizedByTasks: true).Needed);
+    }
+
+    [Theory]
+    [InlineData(80, 220, 65, 235)] // tighter task (140) vs cleared (200) -> midpoint (170)
+    [InlineData(0, 300, 0, 300)] // larger task (300) vs cleared (200) -> never shrinks below task (300)
+    [InlineData(0, 220, 0, 235)] // asymmetric task -> midpoint per side, clamped to task
+    [InlineData(50, 250, 50, 250)] // equal bounds
+    public void BlendTaskWithClearanceTakesMidpointWithoutShrinkingTask(double taskMinX, double taskMaxX, double expectedMinX, double expectedMaxX)
+    {
+        var task = new Box3D(taskMinX, 20, -12, taskMaxX, 280, 12);
+        var cleared = new Box3D(50, 50, -10, 250, 250, 10);
+
+        Box3D blended = ClashOpeningDecision.BlendTaskWithClearance(task, cleared);
+
+        Assert.Equal(new Box3D(expectedMinX, 20, -10, expectedMaxX, 280, 10), blended);
+    }
+
+    [Fact]
+    public void TaskClashAloneUsesTaskSize()
+    {
+        var task = new ClashOpeningDecision.Taken<string>(
+            new Box3D(80, 80, -12, 220, 220, 12),
+            new Box3D(80, 80, -10, 220, 220, 10),
+            "task");
+
+        Box3D needed = ClashOpeningDecision.Fit([task], () => [], (-10, 10), sizedByTasks: true).Needed;
+
+        Assert.Equal(new Box3D(80, 80, -10, 220, 220, 10), needed);
+    }
+
+    [Fact]
+    public void TaskClashWithMultipleCoClashingServicesTakesUnionOfBlends()
+    {
+        var task = new ClashOpeningDecision.Taken<string>(
+            new Box3D(80, 80, -12, 220, 220, 12),
+            new Box3D(80, 80, -10, 220, 220, 10),
+            "task");
+        var leftPipe = new ClashOpeningDecision.Taken<string>(
+            new Box3D(100, 100, -10, 150, 150, 10),
+            new Box3D(50, 50, -10, 200, 200, 10),
+            null);
+        var rightPipe = new ClashOpeningDecision.Taken<string>(
+            new Box3D(150, 150, -10, 210, 210, 10),
+            new Box3D(100, 100, -10, 260, 260, 10),
+            null);
+
+        Box3D needed = ClashOpeningDecision.Fit([task, leftPipe, rightPipe], () => [], (-10, 10), sizedByTasks: true).Needed;
+
+        Assert.Equal(new Box3D(65, 65, -10, 240, 240, 10), needed);
+    }
+
+    [Theory]
+    [InlineData(100, 240, 50, 290)] // protruding right: full clearance + full task height
+    [InlineData(100, 300, 50, 350)] // far-protruding right: full clearance + full task
+    [InlineData(60, 240, 10, 290)] // wider on both sides: full clearance + full task
+    [InlineData(250, 350, 80, 400)] // beside task (outside it): union of task and full clearance
+    public void ServiceExtendingBeyondOrBesideTaskKeepsFullClearanceAndIncludesTask(double minX, double maxX, double expectedMinX, double expectedMaxX)
+    {
+        var task = new ClashOpeningDecision.Taken<string>(
+            new Box3D(80, 0, -12, 220, 300, 12),
+            new Box3D(80, 0, -10, 220, 300, 10),
+            "task");
+        var service = new ClashOpeningDecision.Taken<string>(
+            new Box3D(minX, 100, -10, maxX, 200, 10),
+            new Box3D(minX - 50, 50, -10, maxX + 50, 250, 10),
+            null);
+
+        Box3D needed = ClashOpeningDecision.Fit([task, service], () => [], (-10, 10), sizedByTasks: true).Needed;
+
+        Assert.Equal(new Box3D(expectedMinX, 0, -10, expectedMaxX, 300, 10), needed);
+    }
+
+    [Fact]
+    public void MepClashProtrudingPastNearbyTaskKeepsFullClearanceAndIncludesTask()
+    {
+        var pipe = new ClashOpeningDecision.Taken<string>(
+            new Box3D(100, 100, -10, 240, 200, 10),
+            new Box3D(50, 50, -10, 290, 250, 10),
+            null);
+        (string, Box3D) nearbyTask = ("task", new Box3D(80, 0, -12, 220, 300, 12));
+
+        var (openingMatch, openingNeeded) = ClashOpeningDecision.Fit([pipe], () => [nearbyTask], (-10, 10), sizedByTasks: true);
+        Assert.Equal(0, openingMatch.Covered);
+        Assert.Equal("task", openingMatch.TooSmall?.Element);
+        Assert.Equal(new Box3D(50, 0, -10, 290, 300, 10), openingNeeded);
+
+        var (taskMatch, taskNeeded) = ClashOpeningDecision.Fit([pipe], () => [nearbyTask], (-10, 10), sizedByTasks: false);
+        Assert.Equal(0, taskMatch.Covered);
+        Assert.Equal("task", taskMatch.TooSmall?.Element);
+        Assert.Equal(new Box3D(50, 50, -10, 290, 250, 10), taskNeeded);
+    }
+
+    [Theory]
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), 40, true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Duct), 40, true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Equipment), 40, true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Task), 40, true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Tray), 40, false)]
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), 200, false)]
+    public void OwnOpeningRecheckSkipsTraysAndBodiesOutside(string kindName, double centerX, bool expected)
+    {
+        var kind = Enum.Parse<ClashOpeningServiceKind>(kindName);
+        var body = new Box3D(centerX - 10, 40, -10, centerX + 10, 60, 10);
+        Box3D[] ownOpenings = [new Box3D(0, 0, -10, 100, 100, 10)];
+
+        Assert.Equal(expected, ClashOpeningDecision.ShouldRecheckThroughOwnOpening(kind, body, ownOpenings));
+        Assert.False(ClashOpeningDecision.ShouldRecheckThroughOwnOpening(kind, body, ownOpenings: null));
     }
 
     [Fact]
