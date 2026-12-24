@@ -410,7 +410,7 @@
                 </UniformGrid>
                 <CheckBox Margin="0,8,0,0" IsChecked="{Binding IsolateClash, Mode=TwoWay}" IsEnabled="{Binding IsolateClashEnabled}"
                           Content="Изолировать" ToolTipService.ShowOnDisabled="True"
-                          ToolTip="Оставить на виде элементы открытой коллизии и локальные элементы в радиусе трёх «Порогов объединения» от точки коллизии. Сначала откройте строку ещё раз, чтобы приблизить коллизию" />
+                          ToolTip="{Binding IsolateToolTip}" />
             </StackPanel>
             <ScrollViewer Grid.Row="3" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
                 <StackPanel>

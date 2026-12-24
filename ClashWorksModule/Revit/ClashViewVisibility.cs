@@ -71,11 +71,12 @@ internal static class ClashViewVisibility
         }
 
         List<ElementId> clash = ChooseIsolated(paintedIds, scope.LinkIds, scope.LinkDrawn);
-        List<ElementId> around = scope.ClashPoint is { } point
-            ? [.. ClashNeighbourSearch.ModelElementsNear(document, point, scope.RadiusFeet).Select(item => item.Element.Id).Except(clash)]
-            : [];
         try
         {
+            // The search runs with the isolation call: its failure degrades to no isolation, not to a failed zoom.
+            List<ElementId> around = scope.ClashPoint is { } point
+                ? [.. ClashNeighbourSearch.ModelElementsNear(document, point, scope.RadiusFeet).Select(item => item.Element.Id).Except(clash)]
+                : [];
             view.IsolateElementsTemporary([.. around, .. clash]);
             return true;
         }

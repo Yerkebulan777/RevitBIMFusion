@@ -141,8 +141,14 @@ public sealed class ClashReviewViewModelTests
         Assert.True(vm.IsolateClashEnabled);
         Assert.Contains(nameof(ClashReviewViewModel.IsolateClashEnabled), names);
 
-        // Another row or none switches the checkbox off; its value stays for the next zoom.
         vm.IsolateClash = true;
+        // Only the zoomed row lights it: a second, not-zoomed row keeps the checkbox off.
+        host.OnlyZoomed = issue;
+        var other = Issue("B");
+        vm.SetSelection([other], other);
+        Assert.False(vm.IsolateClashEnabled);
+        host.OnlyZoomed = null;
+        // None switches the checkbox off; its value stays for the next zoom.
         vm.SetSelection([], null);
         Assert.False(vm.IsolateClashEnabled);
         Assert.True(vm.IsolateClash);

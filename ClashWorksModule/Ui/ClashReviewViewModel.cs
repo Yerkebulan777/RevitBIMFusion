@@ -28,6 +28,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private const string ImportFailedStatus = "Не удалось загрузить отчёт. Подробности в журнале.";
     private const string SettingsRangeMessage = "Допустимо: от 0 до 10000 мм, шаг размера от 1 мм, дубликат 50–100 %.";
     private const string ZoneZoomToolTip = "Откройте строку ещё раз, чтобы приблизить коллизию";
+    private const string IsolateToolTipText = "Оставить на виде элементы открытой коллизии и локальные элементы в радиусе трёх «Порогов объединения» от точки коллизии";
     private const string MarkActiveText = "Сделать активной";
     private const string UnmarkActiveText = "Снять активность";
     private const string BlockedText = "Статус «Активн.», «Проанализировано» или «Подтверждено»: исправление заблокировано.";
@@ -113,6 +114,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private bool _isSettingsOpen;
     private bool _isolateClash;
     private bool _isolateClashEnabled;
+    private string _isolateToolTip = IsolateToolTipText + " " + ZoneZoomToolTip;
     private int _localHostModeIndex;
     private bool _localHostModeEnabled = true;
     private string _pipeClearanceText = "";
@@ -321,6 +323,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
     /// <summary>The checkbox is off until the clash zone of a selected row is zoomed, like the correction buttons.</summary>
     public bool IsolateClashEnabled { get => _isolateClashEnabled; private set => Set(ref _isolateClashEnabled, value); }
+
+    /// <summary>The zoom hint is shown only while the checkbox is off.</summary>
+    public string IsolateToolTip { get => _isolateToolTip; private set => Set(ref _isolateToolTip, value); }
 
     public bool IsolateClash
     {
@@ -1257,15 +1262,17 @@ internal sealed class ClashReviewViewModel : ObservableObject
         }
 
         bool editableDocument = _host.IsReportDocumentEditable;
-        IsolateClashEnabled = IsAnyZoneZoomed(selected);
+        bool zoneZoomed = IsAnyZoneZoomed(selected);
+        IsolateClashEnabled = zoneZoomed;
+        IsolateToolTip = zoneZoomed ? IsolateToolTipText : $"{IsolateToolTipText} {ZoneZoomToolTip}";
         _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue) && !_activity.IsWritingStatus && _activity.AutoFix is null;
-        _activeEnabled = _reportPath is not null && !_activity.IsWritingStatus && _activity.AutoFix is null && IsAnyZoneZoomed(selected) && selected.All(issue =>
+        _activeEnabled = _reportPath is not null && !_activity.IsWritingStatus && _activity.AutoFix is null && zoneZoomed && selected.All(issue =>
             issue.HasStatusCell && !issue.HasReviewDecision
             // A resolved clash goes back to work only after its zoom has shown it.
             && (issue.Status != ClashStatus.Resolved || _host.WasZoneZoomed(issue)));
         _autoFixEnabled = _currentReport is not null && editableDocument && !_activity.IsWritingStatus && _activity.AutoFix is null && _activity.LinkSearch is null && _activity.ReadingReport is null;
         ActiveButtonText = AllActive(selected) ? UnmarkActiveText : MarkActiveText;
-        UpdateOpeningPanel(singleIssue, editableDocument);
+        UpdateOpeningPanel(singleIssue, editableDocument, zoneZoomed);
         _activeCommand.RaiseCanExecuteChanged();
         _resolveCommand.RaiseCanExecuteChanged();
         _openingCommand.RaiseCanExecuteChanged();
@@ -1273,7 +1280,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
         _cancelAutoFixCommand.RaiseCanExecuteChanged();
     }
 
-    private void UpdateOpeningPanel(ClashIssue? singleIssue, bool editableDocument)
+    private void UpdateOpeningPanel(ClashIssue? singleIssue, bool editableDocument, bool zoneShown)
     {
         ClashIssue[] selected = _selected;
         _selectionPreviews.RemoveAll(state => !selected.Any(issue => ReferenceEquals(issue, state.Issue)));
@@ -1282,7 +1289,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
         string defaultButtonText = _wallFixPreview is { } wallFix && !LocalHostModeEnabled
             ? wallFix.ButtonLabel
             : ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, _openingSettings.LocalHostMode);
-        bool zoneShown = IsAnyZoneZoomed(selected);
         OpeningToolTip = zoneShown ? DefaultOpeningToolTip : ZoneZoomToolTip;
         OpeningSummarySeverity = ClashMessageSeverity.Info;
 
