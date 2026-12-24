@@ -808,8 +808,7 @@ internal static class ClashOpeningTask
             int addedTasks = 0;
             foreach (FoundLinkedTask found in ClashOpeningSearch.FindLinkedTasks(query, taskSearch, measured.Host.Solids))
             {
-                if (ClashOpeningDecision.StopsShort(ClashOpeningServiceKind.Task, isRun: false, found.Box, measured.Host.Depth, UnitManager.MmToFoot(1))
-                    || seedKeys.Contains(found.Task.Key))
+                if (seedKeys.Contains(found.Task.Key))
                 {
                     continue;
                 }
@@ -975,9 +974,17 @@ internal static class ClashOpeningTask
         Box3D? body = pair.Kind == ClashOpeningServiceKind.Task && !tagged
             ? ClashOpeningSearch.TryMeasureLinkedTask(pair.Source, host.Frame, primaryOptionOnly: true)
             : MeasureSection(pair, host);
-        if (body is not { } measured || StopsShort(pair, measured, host) || !ClashOpeningSizing.Overlaps(measured, opened))
+        if (body is not { } measured || !ClashOpeningSizing.Overlaps(measured, opened)
+            || (pair.Kind == ClashOpeningServiceKind.Task && !tagged && !ClashOpeningDecision.IsHostsTask(measured, host.Depth)))
         {
             return null;
+        }
+        if (StopsShort(pair, measured, host))
+        {
+            // A run ending inside gets no new opening, but what it has is not taken from under it.
+            return pair.IsRun
+                ? throw new ClashOpeningException($"run {ElementIdHelper.GetRaw(pair.Source.Element.Id)} ends inside the host")
+                : null;
         }
         return ClashOpeningDecision.StandsIn(measured, opened)
             ? measured

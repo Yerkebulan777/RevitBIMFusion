@@ -111,6 +111,10 @@ internal static class ClashOpeningSearch
                 {
                     searchTrace.Add($"{id} ({family}): not one box-shaped solid along the opening axes");
                 }
+                else if (!ClashOpeningDecision.IsHostsTask(measured.Box, query.Depth))
+                {
+                    searchTrace.Add($"{id} ({family}): task of another wall or slab");
+                }
                 else
                 {
                     searchTrace.Add($"{id} ({family}): {ClashGeometryBounds.DescribeMm(measured.Box)}");

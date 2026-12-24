@@ -25,7 +25,7 @@ internal sealed record ClashOpeningRefusal(string Message, ClashOpeningRefusalKi
 
 /// <summary>
 /// One clash as it was measured, in the opening axes: X and Y lie in the opening plane, Z runs through the host, whose
-/// faces are <see cref="HostDepth"/>. <see cref="IsRun"/> is a straight pipe or duct, not its fitting. A service's
+/// faces are <see cref="HostDepth"/>. <see cref="IsRun"/> is a straight run (MEPCurve), not a fitting. A service's
 /// directions are read on a floor only, where they can matter, and <see cref="IsBox"/> for a link's task only.
 /// </summary>
 internal readonly record struct ClashOpeningFacts(

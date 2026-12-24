@@ -27,6 +27,16 @@ internal static class ClashOpeningDecision
         _ => false,
     };
 
+    // 1 mm: a face that is only touched, float noise included.
+    private const double TouchFeet = 1 / 304.8;
+
+    /// <summary>
+    /// Whether a link's task that is not the clash itself belongs to this host: it goes through, or its middle is inside.
+    /// One of a wall or slab close by only reaches in.
+    /// </summary>
+    public static bool IsHostsTask(Box3D task, (double Min, double Max) depth) =>
+        GoesThrough(task, depth, TouchFeet) || ClashOpeningSizing.IsCentredInDepth(task, depth);
+
     private static bool GoesThrough(Box3D body, (double Min, double Max) depth, double tolerance) =>
         body.MinZ <= depth.Min + tolerance && body.MaxZ >= depth.Max - tolerance;
 
@@ -59,8 +69,7 @@ internal static class ClashOpeningDecision
     /// </summary>
     public static LinkedTaskFit ClassifyLinkedTask(Box3D family, Box3D body, (double Min, double Max) depth)
     {
-        const double tolerance = ClashOpeningSizing.Tolerance;
-        if (LiesOutside(family, depth, tolerance))
+        if (LiesOutside(family, depth, TouchFeet))
         {
             return LinkedTaskFit.NotATask;
         }
@@ -347,7 +356,7 @@ internal static class ClashOpeningDecision
         bool any = false;
         foreach (Box3D pipe in pipes)
         {
-            if (pipe.MinZ > depth.Min + tolerance || pipe.MaxZ < depth.Max - tolerance
+            if (!GoesThrough(pipe, depth, tolerance)
                 || !ClashOpeningSizing.CanMergeInOpeningPlane(opening, pipe, gap))
             {
                 return false;

@@ -125,12 +125,22 @@ public sealed class ClashOpeningDecisionTests
     [InlineData(40, 90, -10, 10, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))]
     [InlineData(0, 45, -5, 5, nameof(ClashOpeningDecision.LinkedTaskFit.Fits))] // shallower than the host
     [InlineData(0, 45, 10, 30, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))] // only touches a face
+    [InlineData(0, 45, 9.999, 30, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))] // under 1 mm in
     public void LinkedTaskReachesIntoTheHostAndCoversTheClash(double minX, double maxX, double minZ, double maxZ, string expected)
     {
         var family = new Box3D(minX, 0, minZ, maxX, 30, maxZ);
 
         Assert.Equal(expected, ClashOpeningDecision.ClassifyLinkedTask(family, Required, (-10, 10)).ToString());
     }
+
+    // The host faces are at Z -10 and 10.
+    [Theory]
+    [InlineData(-5, 5, true)] // thinner than the host
+    [InlineData(-10, 500, true)] // through, far out on one side
+    [InlineData(-2, 14, true)] // shifted, middle still inside
+    [InlineData(8, 500, false)] // a slab task poking into a wall
+    public void NeighbourTaskBelongsToTheHostThroughItOrWithItsMiddleInside(double minZ, double maxZ, bool belongs) =>
+        Assert.Equal(belongs, ClashOpeningDecision.IsHostsTask(new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10)));
 
     [Fact]
     public void EveryServiceTakesTheSmallestLinkedTaskThatCoversIt()
