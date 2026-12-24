@@ -60,6 +60,16 @@ public sealed class LinkFileSearchTests : IDisposable
     }
 
     [Fact]
+    public void KeepsTheDeepRvtSearchInAProjectWithoutTheModelSection()
+    {
+        string withSection = MakeFile("A", "01_PROJECT", "III_4_VK", "clashes.html");
+        string withoutSection = MakeFile("B", "01_PROJECT", "III_2_KJ", "Host.rvt");
+        string expected = MakeFile("B", "01_PROJECT", "III_2_KJ", "01_RVT", "stage", "copy", "VK.rvt");
+
+        Assert.Equal(expected, Assert.Single(LinkFileSearch.Find(null, "VK", [withSection, withoutSection])));
+    }
+
+    [Fact]
     public void SkipsRevitBackupFolders()
     {
         string report = MakeFile("01_PROJECT", "X_BIM", "clashes.html");
@@ -78,14 +88,25 @@ public sealed class LinkFileSearchTests : IDisposable
     }
 
     [Fact]
-    public void SearchesOnlyRvtFoldersInsideProjectSections()
+    public void SearchesOnlyRvtFoldersWhenTheModelNamesNoSection()
     {
         string report = MakeFile("01_PROJECT", "BIM", "clashes.html");
-        MakeFile("01_PROJECT", "BIM", "VK.rvt");
-        MakeFile("01_PROJECT", "III_VK", "models", "VK.rvt");
-        MakeFile("01_PROJECT", "01_RVT", "VK.rvt");
+        MakeFile("01_PROJECT", "BIM", "Model.rvt");
+        MakeFile("01_PROJECT", "III_VK", "models", "Model.rvt");
+        MakeFile("01_PROJECT", "01_RVT", "Model.rvt");
 
-        Assert.Empty(LinkFileSearch.Find(null, "VK", [report]));
+        Assert.Empty(LinkFileSearch.Find(null, "Model", [report]));
+    }
+
+    [Fact]
+    public void SearchesEverySubfolderOfTheModelSectionExceptHashOnes()
+    {
+        string report = MakeFile("01_PROJECT", "BIM", "clashes.html");
+        string expected = MakeFile("01_PROJECT", "III_VK", "models", "stage", "VK.rvt");
+        MakeFile("01_PROJECT", "III_VK", "#archive", "VK.rvt");
+        MakeFile("01_PROJECT", "III_VK", "models", "#old", "VK.rvt");
+
+        Assert.Equal(expected, Assert.Single(LinkFileSearch.Find(null, "VK", [report])));
     }
 
     [Fact]

@@ -11,8 +11,9 @@ public static class LinkFileSearch
 
     /// <summary>
     /// Finds up to two RVT candidates. An explicit model path takes precedence.
-    /// Searches by name under the RVT folders of the section the model name points to, or of every section when
-    /// the name has none or the project has no such folder. Skips '#' and Revit backup directories.
+    /// Searches by name under the RVT folders of the section the model name points to, then in any subfolder of
+    /// that section. When the name has none or the project has no such folder, searches the RVT folders of every
+    /// section. Skips '#' and Revit backup directories.
     /// </summary>
     public static string[] Find(string? modelPath, string? modelName, IEnumerable<string?> anchorPaths)
     {
@@ -28,49 +29,59 @@ public static class LinkFileSearch
         }
 
         string fileName = modelName + ".rvt";
-        string? section = DirectoryLocator.FindNameSection(modelName);
-        var subfolders = new List<DirectoryInfo>();
-        var modelFolders = anchorPaths.OfType<string>()
-            .Where(Path.IsPathRooted)
-            .Select(FindProjectDirectory)
-            .OfType<string>()
-            .GroupBy(ToUncPath, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .SelectMany(path => GetSectionFolders(new DirectoryInfo(path), section))
-            .SelectMany(GetSearchableSubdirectories)
-            .Where(directory => directory.Name.Contains("RVT", StringComparison.OrdinalIgnoreCase));
+        string? modelSection = DirectoryLocator.FindNameSection(modelName);
+        (DirectoryInfo Folder, bool IsModelSection)[] sections = FindProjectDirectories(anchorPaths)
+            .SelectMany(project => GetSectionFolders(project, modelSection))
+            .ToArray();
 
-        string[] nearby = FindMatches(modelFolders.SelectMany(EnumerateWorkingFolders));
-        return nearby.Length > 0
-            ? nearby
-            : FindMatches(subfolders.SelectMany(GetSearchableSubdirectories).SelectMany(EnumerateTree));
-
-        string[] FindMatches(IEnumerable<DirectoryInfo> directories) =>
-            directories.Select(directory => Path.Combine(directory.FullName, fileName))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Where(File.Exists)
-                .Take(2)
-                .ToArray();
-
-        IEnumerable<DirectoryInfo> EnumerateWorkingFolders(DirectoryInfo directory)
+        IEnumerable<DirectoryInfo> rvtFolders = sections.SelectMany(section => GetRvtFolders(section.Folder));
+        string[] nearby = FindMatches(rvtFolders.SelectMany(GetWorkingFolders));
+        if (nearby.Length > 0)
         {
-            yield return directory;
-            foreach (DirectoryInfo child in GetSearchableSubdirectories(directory))
-            {
-                subfolders.Add(child);
-                yield return child;
-            }
+            return nearby;
+        }
+
+        // The whole tree only of the model's own section: walking every section of a project share takes over a minute.
+        IEnumerable<DirectoryInfo> ownSections = sections.Where(section => section.IsModelSection).Select(section => section.Folder);
+        IEnumerable<DirectoryInfo> otherRvtFolders = sections.Where(section => !section.IsModelSection)
+            .SelectMany(section => GetRvtFolders(section.Folder));
+        IEnumerable<DirectoryInfo> deepFolders = ownSections.Concat(otherRvtFolders).SelectMany(EnumerateTree);
+        return FindMatches(deepFolders);
+
+        string[] FindMatches(IEnumerable<DirectoryInfo> directories)
+        {
+            IEnumerable<string> candidates = directories.Select(directory => Path.Combine(directory.FullName, fileName))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            string[] matches = candidates.Where(File.Exists).Take(2).ToArray();
+            return matches;
         }
     }
 
-    private static DirectoryInfo[] GetSectionFolders(DirectoryInfo project, string? section)
+    private static IEnumerable<DirectoryInfo> FindProjectDirectories(IEnumerable<string?> anchorPaths)
     {
-        DirectoryInfo[] all = [.. GetSearchableSubdirectories(project)];
-        DirectoryInfo[] own = section is null
-            ? []
-            : [.. all.Where(folder => DirectoryLocator.FindNameSection(folder.Name) == section)];
-        return own.Length > 0 ? own : all;
+        IEnumerable<string> rootedPaths = anchorPaths.OfType<string>().Where(Path.IsPathRooted);
+        IEnumerable<string> projects = rootedPaths.Select(FindProjectDirectory).OfType<string>();
+        return projects.GroupBy(ToUncPath, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new DirectoryInfo(group.First()));
     }
+
+    // The folders of the model's section where the project has them, otherwise every section folder.
+    private static IEnumerable<(DirectoryInfo Folder, bool IsModelSection)> GetSectionFolders(DirectoryInfo project, string? modelSection)
+    {
+        DirectoryInfo[] projectFolders = [.. GetSearchableSubdirectories(project)];
+        DirectoryInfo[] modelSectionFolders = [.. projectFolders.Where(folder =>
+            modelSection is not null && DirectoryLocator.FindNameSection(folder.Name) == modelSection)];
+        bool found = modelSectionFolders.Length > 0;
+        DirectoryInfo[] searched = found ? modelSectionFolders : projectFolders;
+        return searched.Select(folder => (folder, found));
+    }
+
+    private static IEnumerable<DirectoryInfo> GetRvtFolders(DirectoryInfo sectionFolder) =>
+        GetSearchableSubdirectories(sectionFolder)
+            .Where(directory => directory.Name.Contains("RVT", StringComparison.OrdinalIgnoreCase));
+
+    private static IEnumerable<DirectoryInfo> GetWorkingFolders(DirectoryInfo rvtFolder) =>
+        [rvtFolder, .. GetSearchableSubdirectories(rvtFolder)];
 
     private static IEnumerable<DirectoryInfo> EnumerateTree(DirectoryInfo directory)
     {
