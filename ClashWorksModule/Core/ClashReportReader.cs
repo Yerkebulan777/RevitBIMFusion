@@ -91,8 +91,9 @@ internal static class ClashReportReader
     public static IReadOnlyList<ClashTest> Read(string path, ILogger? logger = null)
     {
         var diagnostics = new ReadDiagnostics();
-        using FileStream stream = File.OpenRead(path);
-        HtmlDocument html = LoadDocument(stream, diagnostics);
+        // Parsing a large report takes seconds; from memory it leaves the file free for a Navisworks re-export.
+        byte[] content = File.ReadAllBytes(path);
+        HtmlDocument html = LoadDocument(content, diagnostics);
         List<ClashTest> tests = ReadTests(html, path, diagnostics, onIssue: null);
         LogReadSummary(path, logger, tests, diagnostics);
         return tests;
@@ -158,11 +159,7 @@ internal static class ClashReportReader
         using var writeLock = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         byte[] original = File.ReadAllBytes(path);
         var diagnostics = new ReadDiagnostics { SkipImages = true };
-        HtmlDocument html;
-        using (var stream = new MemoryStream(original, writable: false))
-        {
-            html = LoadDocument(stream, diagnostics);
-        }
+        HtmlDocument html = LoadDocument(original, diagnostics);
         _ = ReadTests(html, path, diagnostics, (testName, candidate, statusCell) =>
         {
             if (matches.TryGetValue((testName, candidate.Group, candidate.RowFingerprint), out var match))
@@ -299,16 +296,14 @@ internal static class ClashReportReader
         }
     }
 
-    private static HtmlDocument LoadDocument(Stream stream, ReadDiagnostics diagnostics)
+    private static HtmlDocument LoadDocument(byte[] content, ReadDiagnostics diagnostics)
     {
-        bool hasBom = HasBom(stream);
-        stream.Position = 0;
-
+        using var stream = new MemoryStream(content, writable: false);
         var html = new HtmlDocument { OptionEnableBreakLineForInnerText = true };
         html.Load(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         diagnostics.DeclaredEncoding = html.DeclaredEncoding;
 
-        if (!hasBom && diagnostics.DeclaredEncoding is not null && html.StreamEncoding is not null
+        if (!HasBom(content) && diagnostics.DeclaredEncoding is not null && html.StreamEncoding is not null
             && diagnostics.DeclaredEncoding.CodePage != html.StreamEncoding.CodePage)
         {
             var reloaded = new HtmlDocument { OptionEnableBreakLineForInnerText = true };
@@ -322,20 +317,9 @@ internal static class ClashReportReader
         return html;
     }
 
-    private static bool HasBom(Stream stream)
-    {
-        byte[] bom = new byte[4];
-        int read = stream.Read(bom, 0, bom.Length);
-        if (read >= 3 && bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF)
-        {
-            return true;
-        }
-        if (read >= 2 && ((bom[0] == 0xFF && bom[1] == 0xFE) || (bom[0] == 0xFE && bom[1] == 0xFF)))
-        {
-            return true;
-        }
-        return read >= 4 && bom[0] == 0x00 && bom[1] == 0x00 && bom[2] == 0xFE && bom[3] == 0xFF;
-    }
+    // UTF-8, UTF-16 LE (UTF-32 LE starts the same), UTF-16 BE, UTF-32 BE.
+    private static bool HasBom(byte[] content) =>
+        content is [0xEF, 0xBB, 0xBF, ..] or [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..] or [0x00, 0x00, 0xFE, 0xFF, ..];
 
     private static void LogReadSummary(string path, ILogger? logger, IReadOnlyList<ClashTest> tests, ReadDiagnostics diagnostics)
     {

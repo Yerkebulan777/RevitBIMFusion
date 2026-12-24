@@ -837,6 +837,19 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task ReportStillBeingWrittenAsksToOpenItAgain()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WriteReport(temp.Create(), "busy.html", ("Clash", ""));
+        using var writer = new FileStream(report, FileMode.Open, FileAccess.Write, FileShare.Read);
+
+        var (vm, _) = await ImportReportsAsync(report);
+
+        Assert.Contains("откройте его снова", vm.StatusText);
+        Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
+    }
+
+    [Fact]
     public async Task UnreadableReportIsNamedInTheSummary()
     {
         string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;

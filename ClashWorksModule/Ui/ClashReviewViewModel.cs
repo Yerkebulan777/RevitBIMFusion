@@ -661,7 +661,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
         severity = ClashMessageSeverity.Info;
         if (results.Count == 0 || results.All(result => result.Tests is null))
         {
-            SetStatus(ImportFailedStatus, ClashMessageSeverity.Error);
+            SetStatus("Не удалось загрузить отчёт. Возможно, он ещё записывается: откройте его снова. Подробности в журнале.", ClashMessageSeverity.Error);
             return false;
         }
         if (results.All(result => result.Tests is { Count: 0 }))

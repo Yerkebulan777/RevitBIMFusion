@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **ClashWorks** reads a report into memory at once and parses it there: the file is busy only during the read itself, and Navisworks can re-export it while it is parsed. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** internals, with no change of behaviour: the refusals of the opening rules are decided in one place over measured facts (`ClashOpeningRules`), in the same order for the preview, the press and the auto-fix; statuses are written into the report by one status writer, whose failed writes get one log line each; and what the review window waits for is owned by one module, so its busy checks and its progress line cannot disagree. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** has separate **По статусу** and **По группам** filters, aligned above the snapshot. Both filters can be used together. [ClashWorks](Docs/ClashWorks.md).
 
@@ -97,6 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ClashWorks** suggests opening a report again when it cannot be read, as Navisworks may still be writing it.
+- **ClashWorks** shows the new snapshot after a Navisworks re-export that keeps the file name; WPF could show the cached old one.
 - **ClashWorks** removes the outline of the clashing volume right after an opening is cut or a wall is fixed; it used to stay until the next zoom.
 
 - **ClashWorks** names statuses as Navisworks does (Новый, Активн., Проанализировано, Подтверждено, Исправлено). The «Без статуса» filter is gone: rows with an unrecognized status are always listed. [ClashWorks](Docs/ClashWorks.md).

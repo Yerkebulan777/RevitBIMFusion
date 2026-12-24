@@ -83,6 +83,22 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
+    public void ReportIsFreeBeforeReadReturns()
+    {
+        string report = Path.Combine(_directory, "test.html");
+        File.WriteAllText(report, "<table class=\"mainTable\"></table>");
+        // The summary is logged before Read returns: an exclusive open throws there if the report is still held.
+        var logger = new TestLogger
+        {
+            OnLog = () => new FileStream(report, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose(),
+        };
+
+        _ = ClashReportReader.Read(report, logger);
+
+        Assert.NotEmpty(logger.Entries);
+    }
+
+    [Fact]
     public void ImportsRussianIdentifiersStatusesAndEscapedImages()
     {
         string report = Path.Combine(_directory, "test.html");
@@ -956,11 +972,16 @@ public sealed class ClashWorksTests : IDisposable
     {
         public List<(LogLevel Level, string Message)> Entries { get; } = [];
 
+        public Action? OnLog { get; init; }
+
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => Entries.Add((logLevel, formatter(state, exception)));
+        {
+            Entries.Add((logLevel, formatter(state, exception)));
+            OnLog?.Invoke();
+        }
     }
 }

@@ -246,6 +246,8 @@ public sealed partial class ClashReviewWindow : Window
             image.UriSource = new Uri(path);
             image.DecodePixelWidth = 220;
             image.CacheOption = BitmapCacheOption.OnLoad;
+            // A Navisworks re-export may reuse the file name; WPF would show the old picture from its cache.
+            image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
             image.EndInit();
             image.Freeze();
             return image;
