@@ -206,6 +206,12 @@ internal static class ClashOpeningTask
         }
         catch (ClashOpeningException ex)
         {
+            if (ex.NoIntersection)
+            {
+                _logger.LogInformation("Clash {Clash}: no intersection in opening preview", request.Issue.Name);
+                return UnavailablePreview(request, "Коллизия устранена. Элементы не пересекаются.")
+                    with { Severity = ClashMessageSeverity.Success };
+            }
             // The preview shows the reason; this is the only line written for it.
             _logger.LogWarning(ex, "Clash {Clash}: opening preview unavailable: {Reason}", request.Issue.Name, ex.Message);
             return UnavailablePreview(request, ex.Message, ex.Forbidden);

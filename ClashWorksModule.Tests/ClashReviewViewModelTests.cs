@@ -410,6 +410,10 @@ public sealed class ClashReviewViewModelTests
         vm.SetSelection([issue], issue);
 
         vm.ApplyUpdate(new ClashPaneUpdate(null,
+            new ClashOpeningPanelState(issue, true, "Коллизия устранена. Элементы не пересекаются.", "Создать задание", false, [], ClashMessageSeverity.Success),
+            UpdateOpeningPreview: true));
+        Assert.Equal(ClashMessageSeverity.Success, vm.OpeningSummarySeverity);
+        vm.ApplyUpdate(new ClashPaneUpdate(null,
             new ClashOpeningPanelState(issue, true, "Стена · 200 × 200 × 200 мм", "Создать задание", true, [], ClashMessageSeverity.Info),
             UpdateOpeningPreview: true));
         Assert.Equal(ClashMessageSeverity.Info, vm.OpeningSummarySeverity);
@@ -420,7 +424,7 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal(ClashMessageSeverity.Warning, vm.OpeningSummarySeverity);
 
         vm.ApplyUpdate(new ClashPaneUpdate(null,
-            new ClashOpeningPanelState(issue, true, "Нет объёмного пересечения", "Создать задание", false, [], ClashMessageSeverity.Error),
+            new ClashOpeningPanelState(issue, true, "Не удалось измерить элемент.", "Создать задание", false, [], ClashMessageSeverity.Error),
             UpdateOpeningPreview: true));
         Assert.Equal(ClashMessageSeverity.Error, vm.OpeningSummarySeverity);
     }

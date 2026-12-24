@@ -428,6 +428,9 @@
                             <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Success}">
+                                        <Setter Property="Foreground" Value="#1E6F3D" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
                                         <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
                                     </DataTrigger>
