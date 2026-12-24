@@ -39,6 +39,18 @@ public sealed class ClashOpeningDecisionTests
         Assert.Equal(expected, ClashOpeningDecision.StopsShort(Enum.Parse<ClashOpeningServiceKind>(kind),
             new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10), 0.001));
 
+    [Theory]
+    [InlineData(-500, -11, true)] // below the host
+    [InlineData(11, 500, true)] // above it
+    [InlineData(-500, -10, true)] // flush with a face
+    [InlineData(10, 500, true)]
+    [InlineData(-500, -5, false)] // sunk into a face
+    [InlineData(5, 500, false)]
+    [InlineData(-5, 5, false)] // buried
+    [InlineData(-500, 500, false)] // through
+    public void BodyLiesOutsideOnlyWithNothingBetweenTheHostFaces(double minZ, double maxZ, bool expected) =>
+        Assert.Equal(expected, ClashOpeningDecision.LiesOutside(new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10), 0.001));
+
     [Fact]
     public void FittingLiesAlongASlabOnlyWithEveryEndLevel()
     {

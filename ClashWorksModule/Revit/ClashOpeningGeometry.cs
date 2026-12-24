@@ -318,7 +318,7 @@ internal static class ClashOpeningGeometry
             using Plane upper = Plane.CreateByNormalAndOrigin(-context.Frame.BasisZ, context.Frame.BasisZ * context.Depth.Max);
             // Use the full body for fittings. For a run, keep its full section between the host faces.
             Box3D? bounds = source.Element is MEPCurve
-                ? MeasureClippedSolids(sourceSolids, lower, upper, toOpening)
+                ? MeasureClippedSolids(sourceSolids, lower, upper, context.Depth, toOpening)
                 : ClashGeometryBounds.MeasureSolids(sourceSolids, toOpening, MinimumIntersectionVolume);
 
             return bounds is { } result && result.MaxX - result.MinX > Tolerance && result.MaxY - result.MinY > Tolerance ? result : null;
@@ -420,7 +420,8 @@ internal static class ClashOpeningGeometry
         }
     }
 
-    private static Box3D? MeasureClippedSolids(IReadOnlyList<Solid> solids, Plane lower, Plane upper, Transform toOpening)
+    private static Box3D? MeasureClippedSolids(
+        IReadOnlyList<Solid> solids, Plane lower, Plane upper, (double Min, double Max) depth, Transform toOpening)
     {
         var clippedSolids = new List<Solid>();
         try
@@ -429,22 +430,25 @@ internal static class ClashOpeningGeometry
             {
                 try
                 {
-                    // Revit returns null, not an empty solid, when nothing is left on the kept side; its documentation does not say so.
                     using Solid? above = BooleanOperationsUtils.CutWithHalfSpace(solid, lower);
-                    if (above is null || above.Faces.Size == 0)
+                    if (above is { Faces.Size: 0 })
                     {
                         continue;
                     }
-
-                    Solid? clipped = BooleanOperationsUtils.CutWithHalfSpace(above, upper);
-                    if (clipped?.Faces.Size > 0)
+                    if (above is not null && BooleanOperationsUtils.CutWithHalfSpace(above, upper) is { } clipped)
                     {
                         clippedSolids.Add(clipped);
+                        continue;
                     }
-                    else
+
+                    // Undocumented: a cut can return null. It means "nothing left" only for a solid outside the host faces.
+                    if (ClashGeometryBounds.FromSolid(solid, toOpening) is { } box
+                        && ClashOpeningDecision.LiesOutside(box, depth, UnitManager.MmToFoot(1)))
                     {
-                        clipped?.Dispose();
+                        continue;
                     }
+                    _logger.LogWarning("Half-space clip returned nothing for a solid between the host faces; falling back to unclipped bounds");
+                    return ClashGeometryBounds.MeasureSolids(solids, toOpening, MinimumIntersectionVolume);
                 }
                 catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
                 {

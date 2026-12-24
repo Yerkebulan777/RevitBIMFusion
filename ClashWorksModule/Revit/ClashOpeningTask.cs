@@ -203,13 +203,13 @@ internal static class ClashOpeningTask
         {
             // The preview shows the reason; this is the only line written for it.
             _logger.LogWarning(ex, "Clash {Clash}: opening preview unavailable: {Reason}", request.Issue.Name, ex.Message);
-            return UnavailablePreview(request, ex);
+            return UnavailablePreview(request, ex.Message, ex.Forbidden);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             // The clash is still shown and zoomed when only its opening cannot be calculated.
             _logger.LogError(ex, "Clash {Clash}: opening preview failed", request.Issue.Name);
-            return UnavailablePreview(request, new ClashOpeningException("Не удалось рассчитать отверстие. Подробности в журнале."));
+            return UnavailablePreview(request, "Не удалось рассчитать отверстие. Подробности в журнале.");
         }
     }
 
@@ -220,7 +220,7 @@ internal static class ClashOpeningTask
     private static (ClashOpeningElement Host, ClashOpeningElement Service) HostFirst(ClashOpeningElement first, ClashOpeningElement second) =>
         first.Element is Wall or Floor ? (first, second) : (second, first);
 
-    private static ClashOpeningPreview UnavailablePreview(OpeningPreviewRequest request, ClashOpeningException refusal)
+    private static ClashOpeningPreview UnavailablePreview(OpeningPreviewRequest request, string message, bool forbidden = false)
     {
         (ClashOpeningElement host, _) = HostFirst(request.First, request.Second);
         bool isWall = host.Element is Wall;
@@ -229,14 +229,14 @@ internal static class ClashOpeningTask
         return new ClashOpeningPreview(
             request.Issue,
             isWall,
-            refusal.Message,
+            message,
             ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, mode),
             CanExecute: false,
             symbolNames,
             [],
             Severity: ClashMessageSeverity.Error)
         {
-            Forbidden = refusal.Forbidden,
+            Forbidden = forbidden,
         };
     }
 
