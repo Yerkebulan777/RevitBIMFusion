@@ -29,7 +29,7 @@ else kind = Row;
 
 - **Revit 2019 gets the Export commands only. Revit 2023 and newer get every command.**
 - Gate user-facing availability at compile time: `#if !REVIT2019` around the AutoDim, FamilyValidation, ClashWorks buttons and the dockable pane in `RibbonPanelBuilder` and `Application`. Headless worker tasks are not gated.
-- Gate API-behavior differences by API presence, not by assumption: `#if REVIT2019`, `#if !REVIT2019`, `#if REVIT2024`, `#if NET5_0_OR_GREATER`. Never guard C# syntax: PolySharp provides it on net4x ([AGENTS.md → PolySharp](AGENTS.md#polysharp)).
+- Gate API-behavior differences by API presence, not by assumption: `#if REVIT2019`, `#if !REVIT2019`, `#if REVIT2024`, `#if NET5_0_OR_GREATER`. Never guard C# syntax: PolySharp provides it on net4x ([AGENTS.md → PolySharp](AGENTS.md#build)).
 
 ## Core rules
 

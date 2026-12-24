@@ -15,7 +15,7 @@ Build all targets. Day-to-day target: **Revit 2023** (`Debug.R23`), also used by
 | `Debug.R26`   | 2026  | net8.0-windows |
 
 - `Debug|Release.Rxx` sets `REVIT20xx`: `dotnet build -c "Debug.R23"`.
-- Feature availability is compile-time: **Revit 2019 gets the Export commands only** (the AutoDim, FamilyValidation, ClashWorks buttons and the «Коллизии» dockable pane are `#if !REVIT2019` in `RibbonPanelBuilder`/`Application`); **Revit 2023+ gets every command**. Headless worker tasks are not gated. API-behavior differences stay `#if REVIT20xx` by API presence.
+- Feature availability is compile-time: **Revit 2019 gets the Export commands only** (the other buttons are `#if !REVIT2019` in `RibbonPanelBuilder`); **Revit 2023+ gets every command**. Headless worker tasks are not gated. API-behavior differences stay `#if REVIT20xx` by API presence.
 - CI ([build.yml](.github/workflows/build.yml)): `Debug.R19`, `Debug.R23`, `Debug.R26` with `-warnaserror` on pinned .NET SDK 10 (the code is C# 14; SDK 8 cannot compile it). Cloud or self-hosted runner: [CONTRIBUTING](CONTRIBUTING.md#ci-runner).
 - Deploy: `dotnet build RevitBIMFusion/RevitBIMFusion.csproj -c "Debug.R23"` copies the add-in to `%APPDATA%\Autodesk\Revit\Addins\<year>\` (`DeployAddin=true`; host project only). Restart Revit. Debug runs use the Russian UI (`/language RUS`).
 - MSI: [Installer/AGENTS.md](Installer/AGENTS.md).
@@ -43,12 +43,13 @@ Four xUnit projects, one per owner. All are **`net8.0` only**, with no `#if REVI
 | [`WorkerBridge`](WorkerBridge/AGENTS.md)               | TaskFile / ResultFile contract for headless tasks · [contract](Docs/BimPluginContract.md) |
 | [`AutoDimensionModule`](AutoDimensionModule/AGENTS.md) | AutoDIM ribbon feature                                                                    |
 | [`ClashWorksModule`](ClashWorksModule/AGENTS.md)       | Navisworks HTML reports and 3D review · [ClashWorks](Docs/ClashWorks.md)                  |
+| `FamilyAutoValidator`                                  | Family checks through Family Manager · [FAMVAL](Docs/BimPluginContract.md#famval)         |
 | [`Installer`](Installer/AGENTS.md)                     | WixSharp per-user MSI                                                                     |
 
 ## Logs
 
 - Folder: `~/Documents/RevitBIMFusion/`; if the path is too long, `%TEMP%/RevitBIMFusion/`.
-- Startup: `RevitBIMFusion pid-{PID}.log` is deleted after successful add-in startup if it contains no errors. Task: `Logs/{CommandText}/{RevitFileName} {CommandText} pid-{PID}.log`. AutoDIM: `Logs/DIM/`. ClashWorks: `Logs/CLASH/` (a dockable panel: the log stays open instead of a `Shutdown` per request).
+- Startup: `RevitBIMFusion pid-{PID}.log` is deleted after successful add-in startup if it contains no errors. Task: `Logs/{CommandText}/{RevitFileName} {CommandText} pid-{PID}.log`. AutoDIM: `Logs/DIM/`. ClashWorks: `Logs/CLASH/` (the log stays open between requests).
 - The PID is stable per Revit instance. An earlier log is archived with its date; a taken name gets a ` (1)` suffix.
 - Documents logs older than 3 days are deleted at logging start; `%TEMP%` logs stay until cleaned.
 

@@ -1,21 +1,9 @@
 # RevitBIMFusion (Host)
 
-> Композиция и команды — [`Architecture.md`](../Docs/Architecture.md). Headless — [`WorkerBridge`](../WorkerBridge/AGENTS.md), [контракт](../Docs/BimPluginContract.md).
+Точка входа, лента и `AppServices`. Композиция и добавление модуля — [Architecture](../Docs/Architecture.md).
 
-`Application.cs` (startup, ExternalEvent, crash handlers) · `Commands/` (`ExportCommandHandler`, `AutoDimensionHandler`, `ElementInfoHandler`) · `Infrastructure/AppServices.cs` (composition root) · `Infrastructure/Ui/` (`RibbonPanelBuilder`, `ExportAvailability`).
-
-`OnStartup`: `AssemblyResolver.Install()` → `AbortOnIncompleteDeploy()` → `AppServices.Initialize()` → ribbon → env? → ExternalEvent.
-
-- `AssemblyResolver` — до логов; LoadFrom из папки add-in (`itextsharp` и др.). Commands идут в `ResolveHelper.BeginAssemblyResolveScope` ([`RevitUtils`](../RevitUtils/AGENTS.md#нюансы)).
-- `AbortOnIncompleteDeploy`: нет неподписанных DLL → Critical + kill. Интерактив — `TaskDialog`; headless — `ResultFile.Failed` в `task.ResultFilePath` (иначе очередь висит). Единственный интерактивный kill — контракт §Kill-семантика.
-- Headless: `Idling` только Raise ExternalEvent, работа — в `WorkerEventHandler` (иначе `ActiveView` нельзя).
-- Сбой: лог + flush; headless → `CloseRevitApplication`, интерактив — Revit жив.
-
-Лента:
-
-- **EXPORT** — активный документ → `ExportCoordinator` (без XML); итог — `ResultFileMapper` / `TaskDialog`.
-- **AUTODIM** — pulldown: **Run** (Floor Plan, Architectural, Project North), **Settings** (`AutoDimensionSettingsHandler`), **Copy to Floors** (`AutoDimensionCopyHandler`: выбор этажей → preflight → строгое создание новыми привязками). Для агента — Worker-команда AUTODIM и [run-autodim](../.agents/skills/run-autodim/SKILL.md) ([`AutoDimensionModule`](../AutoDimensionModule/AGENTS.md)).
-- **COPY ID** — класс и Id элементов → буфер ([`ElementInfo`](../Docs/ElementInfo.md)).
-- **ClashWorks** открывает панель проверки коллизий из HTML-отчётов Navisworks. Хост регистрирует панель при интерактивном запуске и освобождает её `ExternalEvent` при завершении ([`ClashWorksModule`](../ClashWorksModule/AGENTS.md)).
-
-При добавлении модуля см. [композицию и команды](../Docs/Architecture.md#добавление-нового-модуля).
+- **`Application.cs`** — запуск, `ExternalEvent`, обработчики сбоев. **`Commands/`** — обработчики ленты и команды Worker модулей, от которых WorkerBridge не зависит. **`Infrastructure/`** — `AppServices`, `Ui/RibbonPanelBuilder`.
+- **`AssemblyResolver.Install()` — первым**, до журнала: он загружает зависимости из папки надстройки. Команды выполняются в `ResolveHelper.BeginAssemblyResolveScope`.
+- **`AbortOnIncompleteDeploy`** останавливает Revit, если не хватает DLL: по кнопке — с сообщением, в headless — с `ResultFile.Failed`, иначе очередь зависнет.
+- **Headless:** работа идёт в `ExternalEvent`, а не в `Idling`: из него нельзя менять `ActiveView`. При сбое headless-процесс закрывается, интерактивный Revit продолжает работать.
+- **Лента:** **Экспорт**, **Кладочный** (AutoDIM), **Валидация семейств**, **Коллизии** (ClashWorks), **Копировать ID**. Состав зависит от версии Revit ([Build](../AGENTS.md#build)).
