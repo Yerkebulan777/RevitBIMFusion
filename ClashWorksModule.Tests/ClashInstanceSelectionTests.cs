@@ -9,6 +9,36 @@ public sealed class ClashInstanceSelectionTests
     private static readonly Box3D Origin = new(0, 0, 0, 0, 0, 0);
 
     [Fact]
+    public void TiedPreferredCrossingsDoNotSelectCloserUnrelatedType()
+    {
+        (string, bool, double)[] near = [("other", false, 1), ("left", true, 2), ("right", true, 2)];
+        Assert.Null(NearestClashInstance<string>.Substitute(near, new(_ => true, _ => false, _ => false), unusedType: false));
+    }
+
+    [Fact]
+    public void DistantCrossingsOnBothSidesOfReportPointLeaveAGap()
+    {
+        Box3D left = new(-500, 0, 0, -301, 1, 1);
+        Box3D right = new(301, 0, 0, 500, 1, 1);
+        Assert.Equal(PointIntersection.Elsewhere, ClashSectionBoxMath.LocateIntersection(Origin, [left, right], 300));
+    }
+
+    [Fact]
+    public void CrossingAtExactSearchBoundaryBlocksResolution()
+    {
+        Box3D edge = new(180, 240, 0, 200, 250, 1);
+        Assert.Equal(PointIntersection.AtPoint, ClashSectionBoxMath.LocateIntersection(Origin, [edge], 300));
+    }
+
+    [Fact]
+    public void MissingBoundsCannotProveThatTheZoneIsClear()
+    {
+        Box3D far = new(301, 0, 0, 500, 1, 1);
+        Assert.Equal(PointIntersection.Unknown, ClashSectionBoxMath.LocateIntersection(Origin, [null, far], 300));
+        Assert.Equal(PointIntersection.Clear, ClashSectionBoxMath.LocateIntersection(Origin, [], 300));
+    }
+
+    [Fact]
     public void SelectsValveOnReportedFloorAndRejectsAmbiguousOrDistantMatches()
     {
         var search = new NearestClashInstance<string>(ToleranceFeet);
@@ -67,7 +97,7 @@ public sealed class ClashInstanceSelectionTests
     {
         (string, bool, double)[] near = [("other", false, 1), ("reported", true, 2)];
         Assert.Equal(expected, NearestClashInstance<string>.Substitute(near,
-            item => item == "other" && crosses, _ => true, _ => false, unusedType: false));
+            new(item => item == "other" && crosses, _ => true, _ => false), unusedType: false));
     }
 
     [Theory]
@@ -83,7 +113,7 @@ public sealed class ClashInstanceSelectionTests
     {
         (string, bool, double)[] near = [("pipe", false, 1), ("valve", true, 3), ("twin", false, 2), ("duct", false, 2)];
         Assert.Equal(expected, NearestClashInstance<string>.Substitute(near,
-            clashing.Split(' ').Contains, clear.Split(' ').Contains, tasks.Split(' ').Contains, unusedType: true));
+            new(clashing.Split(' ').Contains, clear.Split(' ').Contains, tasks.Split(' ').Contains), unusedType: true));
     }
 
     [Fact]

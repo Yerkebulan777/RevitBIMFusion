@@ -94,7 +94,7 @@ internal sealed class ClashFocusHandler(
         public bool AllowSubstitute { get; init; } = true;
         public List<ClashElement> MissingLinks { get; } = [];
         public int MissingInLoadedLinkCount { get; set; }
-        public LinkedClashElement? PreferredAtPoint { get; set; }
+        public PointSearch? SearchAtPoint { get; set; }
         public bool ResolvedFromType { get; set; }
         public bool HasDeletedLinkedElement { get; set; }
         public int MissingLinkItemCount { get; set; }
@@ -109,7 +109,7 @@ internal sealed class ClashFocusHandler(
             Problems.Clear();
             MissingLinks.Clear();
             MissingInLoadedLinkCount = 0;
-            PreferredAtPoint = null;
+            SearchAtPoint = null;
             ResolvedFromType = false;
             HasDeletedLinkedElement = false;
             MissingLinkItemCount = 0;
@@ -615,8 +615,8 @@ internal sealed class ClashFocusHandler(
 
         ClashOpeningPreview? latestPreview = null;
         ClashMessageSeverity focusSeverity = ClashMessageSeverity.Info;
-        string statusMessage = _review.Show<PreparedPreview>(document, uiDocument.ActiveGraphicalView.Id, issue,
-            Prepare, Show, forceZone: rejected is not null);
+        string statusMessage = _review.Show<PreparedPreview>(document,
+            new(uiDocument.ActiveGraphicalView.Id, issue, ForceZone: rejected is not null), Prepare, Show);
         // A link this zoom brought in was not there when the list was merged.
         return new ClashHandlerUpdate(statusMessage, latestPreview, true) { RegroupList = autoLoaded > 0 || addedLinkPath is not null || recheckedLoaded, Severity = focusSeverity };
 
@@ -1101,9 +1101,12 @@ internal sealed class ClashFocusHandler(
         CollectElements(document, issue, project, collected);
         // The report's element is gone from a loaded link: what matters is that nothing of that link clashes there now.
         if (collected.MissingLinks.Count == 0 && collected.MissingInLoadedLinkCount == 1
-            && TryGetClashPoint(document, issue, collected.LocalElements) is { } point)
+            && collected.SearchAtPoint is { } search)
         {
-            CheckNothingAtPoint(issue, collected, point);
+            if (search.Failure is { } failure)
+            {
+                throw failure;
+            }
             return;
         }
         if (collected.HasDeletedLinkedElement)
@@ -1147,46 +1150,6 @@ internal sealed class ClashFocusHandler(
         _logger.LogInformation("Clash {Clash}: resolution checked, no solid intersection", issue.Name);
     }
 
-    // shortcut: only the 300 mm around the reported point is checked, so a run redrawn further aside passes; the next Navisworks test reports it.
-    private static void CheckNothingAtPoint(ClashIssue issue, CollectedClashElements collected, Box3D point)
-    {
-        using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(collected.LocalElements[0]);
-        // Even with no neighbour to check, an unmeasurable local element must not pass.
-        bool incomplete = local.Solids.Count == 0 || local.Meshes.Count != 0;
-        var localBoxes = local.Solids.Select(solid => ClashGeometryBounds.FromSolid(solid)).ToArray();
-        // Verify the same candidate as the preview first. A clear candidate never clears the other neighbours.
-        var preferred = collected.PreferredAtPoint;
-        if (preferred is not null)
-        {
-            CheckCandidate(preferred.Element, preferred.Instance, preferred.Transform);
-        }
-        foreach (LoadedLink link in collected.LoadedLinks!.Where(link => collected.MatchedLinkInstances.Contains(link.Instance)))
-        {
-            foreach ((Element element, _) in ModelElementsNear(link, point))
-            {
-                if (preferred is null || link.Instance.Id != preferred.Instance.Id || element.Id != preferred.Element.Id)
-                {
-                    CheckCandidate(element, link.Instance, link.Transform);
-                }
-            }
-        }
-        if (incomplete)
-        {
-            throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение элементов.");
-        }
-        _logger.LogInformation("Clash {Clash}: resolution checked, the report element is gone and nothing clashes at its point", issue.Name);
-
-        void CheckCandidate(Element element, RevitLinkInstance instance, Transform transform)
-        {
-            using var other = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element, transform);
-            if (other.Solids.Count != 0 || other.Meshes.Count != 0)
-            {
-                CheckGeometryPair(issue, local, other,
-                    new BlockingPair(collected.LocalElements[0], element, instance), localBoxes);
-            }
-        }
-    }
-
     private static Box3D ToLinkPoint(LoadedLink link, Box3D hostPoint)
     {
         using Transform inverse = link.Transform.Inverse;
@@ -1218,37 +1181,39 @@ internal sealed class ClashFocusHandler(
         }
     }
 
-    private static void CheckGeometryPair(ClashIssue issue, ExtractedElementGeometry first, ExtractedElementGeometry second,
-        BlockingPair pair, Box3D?[]? firstBoxes = null)
+    private static void CheckGeometryPair(ClashIssue issue, ExtractedElementGeometry first, ExtractedElementGeometry second, BlockingPair pair)
     {
         if (first.Solids.Count == 0 || second.Solids.Count == 0 || first.Meshes.Count != 0 || second.Meshes.Count != 0)
         {
-            throw Failure("не удалось проверить пересечение");
+            throw PairFailure(issue, pair, "не удалось проверить пересечение");
         }
 
-        var result = ClashGeometryExtractor.TryComputeSolidIntersections(first.Solids, second.Solids, firstBoxes);
-        result.Solids.ForEach(piece => piece.Dispose());
+        using var result = ClashGeometryExtractor.TryComputeSolidIntersections(first.Solids, second.Solids);
         if (result.Intersects != false)
         {
-            throw Failure(result.Intersects == true ? "пересечение осталось" : "не удалось проверить пересечение", result.Error);
+            throw PairFailure(issue, pair, result.Intersects == true ? "пересечение осталось" : "не удалось проверить пересечение", result.Error);
         }
+    }
 
-        ClashOpeningException Failure(string reason, Exception? error = null)
-        {
-            string link = pair.Link is null ? "" : $" в связи {pair.Second.Document.Title} (экземпляр {ElementIdHelper.GetRaw(pair.Link.Id)})";
-            string message = $"Коллизия {issue.Name}: {reason}. ID {ElementIdHelper.GetRaw(pair.First.Id)} и «{pair.Second.Name}» (ID {ElementIdHelper.GetRaw(pair.Second.Id)}){link}.";
-            var blocked = pair with { Reason = reason };
-            return error is null ? new ClashOpeningException(message) { Pair = blocked }
-                : new ClashOpeningException(message, error) { Pair = blocked, Details = error.Message };
-        }
+    private static ClashOpeningException PairFailure(ClashIssue issue, BlockingPair pair, string reason, Exception? error = null)
+    {
+        string link = pair.Link is null ? "" : $" в связи {pair.Second.Document.Title} (экземпляр {ElementIdHelper.GetRaw(pair.Link.Id)})";
+        string message = $"Коллизия {issue.Name}: {reason}. ID {ElementIdHelper.GetRaw(pair.First.Id)} и «{pair.Second.Name}» (ID {ElementIdHelper.GetRaw(pair.Second.Id)}){link}.";
+        var blocked = pair with { Reason = reason };
+        return error is null ? new ClashOpeningException(message) { Pair = blocked }
+            : new ClashOpeningException(message, error) { Pair = blocked, Details = error.Message };
     }
 
     private static BlockingPair? FindBlocker(Document document, ClashIssue issue, CollectedClashElements collected)
     {
-        if (!collected.ResolvedFromType && !collected.Substituted && collected.MissingInLoadedLinkCount == 0 && issue.Inner.Count == 0
+        if (!collected.ResolvedFromType && collected.SearchAtPoint is null && collected.MissingInLoadedLinkCount == 0 && issue.Inner.Count == 0
             && collected.LinkedGroups.All(group => group.Count == 1))
         {
             return null;
+        }
+        if (collected.SearchAtPoint is { } search && (search.Failure is not null || issue.Inner.Count == 0))
+        {
+            return search.Failure?.Pair;
         }
         BlockingPair? blocker = null;
         ResolutionBlocker(document, issue, pair => blocker = pair);
@@ -1458,11 +1423,11 @@ internal sealed class ClashFocusHandler(
                         issue.Name, item.Id, ElementIdHelper.GetRaw(match.Element.Id), ElementIdHelper.GetRaw(match.Instance.Id));
                 }
             }
-            state.PreferredAtPoint = candidates.Count == 0 && linkLoaded
-                ? FindLinkedAtPoint(document, issue, state.LocalElements, matchedLinks,
-                    itemNumber == 1 ? issue.FirstElementName : issue.SecondElementName, symbols)
+            state.SearchAtPoint = candidates.Count == 0 && linkLoaded
+                ? FindLinkedAtPoint(document, issue, state.LocalElements,
+                    new PointCandidateSource(matchedLinks, itemNumber == 1 ? issue.FirstElementName : issue.SecondElementName, symbols))
                 : null;
-            if (state.AllowSubstitute && state.PreferredAtPoint is { } atPoint)
+            if (state.AllowSubstitute && state.SearchAtPoint?.Selected is { } atPoint)
             {
                 candidates.Add(atPoint);
                 state.Replacements.Add($"{issue.Name}: элемент {itemNumber} (ID {item.Id}) не найден в связи {LinkFileName(item)}, "
@@ -1545,10 +1510,13 @@ internal sealed class ClashFocusHandler(
         return instances.Match;
     }
 
+    private sealed record PointSearch(LinkedClashElement? Selected, ClashOpeningException? Failure);
+    private sealed record PointCandidateSource(List<LoadedLink> Links, string Name, List<(LoadedLink Link, FamilySymbol Symbol)>? Symbols);
+
     // Name and size rank candidates. A crossing at the point can belong to a different type.
-    private static LinkedClashElement? FindLinkedAtPoint(Document document, ClashIssue issue, IReadOnlyList<Element> locals, List<LoadedLink> links,
-        string name, List<(LoadedLink Link, FamilySymbol Symbol)>? symbols)
+    private static PointSearch? FindLinkedAtPoint(Document document, ClashIssue issue, IReadOnlyList<Element> locals, PointCandidateSource source)
     {
+        var (links, name, symbols) = source;
         if (TryGetClashPoint(document, issue, locals) is not { } point)
         {
             _logger.LogInformation("Clash {Clash}: clash point not searched: no usable point or not exactly one local element (local={Local})",
@@ -1558,7 +1526,7 @@ internal sealed class ClashFocusHandler(
 
         bool unusedType = symbols is not null && IsTypeUnused(symbols);
         var near = new List<(LinkedClashElement Candidate, bool Alike, double Feet)>();
-        var passedOver = new List<string>();
+        var neighbours = new List<LinkedClashElement>();
         using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(locals[0]);
         foreach (LoadedLink link in links)
         {
@@ -1567,93 +1535,98 @@ internal sealed class ClashFocusHandler(
                 .Select(item => SymbolBox(item.Symbol)).OfType<Box3D>().ToArray() ?? [];
             foreach ((Element element, Box3D box) in ModelElementsNear(link, point))
             {
+                var candidate = new LinkedClashElement(link.Instance, element, link.Transform);
+                neighbours.Add(candidate);
                 bool alike = (name.Length > 0 && string.Equals(element.Name, name, StringComparison.OrdinalIgnoreCase))
                     || sizes.Any(size => ClashSectionBoxMath.SameSize(size, box, SizeToleranceFeet));
                 double feet = Math.Sqrt(linkPoint.SquaredDistanceTo(box));
                 // Insulation can clash, but no opening is made for it.
                 if (element is not InsulationLiningBase)
                 {
-                    near.Add((new LinkedClashElement(link.Instance, element, link.Transform), alike, feet));
-                }
-                else
-                {
-                    passedOver.Add(DescribeAtPoint(element, feet, "insulation"));
+                    near.Add((candidate, alike, feet));
                 }
             }
         }
 
-        // The substitute searches ask about the same elements again: the solids of each are compared once.
-        // The value is why the element was rejected, null when it clashes at the point.
-        var met = new Dictionary<LinkedClashElement, string?>();
-        bool Clashes(LinkedClashElement candidate)
+        var boxes = local.Solids.Select(ClashGeometryExtractor.TrySolidBounds).ToArray();
+        var checks = new Dictionary<LinkedClashElement, PointCheck>();
+        PointCheck Check(LinkedClashElement candidate)
         {
-            if (!met.TryGetValue(candidate, out string? rejection))
+            if (!checks.TryGetValue(candidate, out var check))
             {
-                met[candidate] = rejection = RejectionAtPoint(local, candidate.Element, candidate.Transform, point);
+                checks[candidate] = check = CompareAtPoint(local, boxes, candidate, point);
             }
-            return rejection is null;
+            return check;
         }
 
-        LinkedClashElement? taken = NearestClashInstance<LinkedClashElement>.Substitute(near, Clashes,
-            candidate => IsClear(candidate, asTask: false), candidate => IsClear(candidate, asTask: true), unusedType);
+        bool Clashes(LinkedClashElement candidate) => Check(candidate).Location == PointIntersection.AtPoint;
+
+        var checksForSelection = new NearestClashInstance<LinkedClashElement>.Checks(Clashes,
+            candidate => IsClear(candidate, asTask: false), candidate => IsClear(candidate, asTask: true));
+        LinkedClashElement? taken = NearestClashInstance<LinkedClashElement>.Substitute(near, checksForSelection, unusedType);
         if (taken is null)
         {
             string reported = symbols is null ? "none"
                 : string.Join(", ", symbols.Select(item => $"{ElementIdHelper.GetRaw(item.Symbol.Id)} ({item.Symbol.FamilyName}: {item.Symbol.Name})"));
             IEnumerable<string> rejected = near.Select(item => DescribeAtPoint(item.Candidate.Element, item.Feet, Verdict(item.Candidate)));
             _logger.LogInformation("Clash {Clash}: nothing taken at the clash point {Point} (mm), reported type={Type}, within {Reach} mm: [{Seen}]",
-                issue.Name, ClashGeometryBounds.DescribeMm(point), reported, InstanceToleranceMm, string.Join("; ", rejected.Concat(passedOver)));
+                issue.Name, ClashGeometryBounds.DescribeMm(point), reported, InstanceToleranceMm, string.Join("; ", rejected));
         }
-        return taken;
+        // A clear substitute cannot clear the entire zone. Insulation can block a status, too.
+        if (taken is not null && Clashes(taken))
+        {
+            return new PointSearch(taken, Blocked(taken, Check(taken)));
+        }
+        foreach (var neighbour in neighbours)
+        {
+            var check = Check(neighbour);
+            if (check.Location is PointIntersection.AtPoint or PointIntersection.Unknown)
+            {
+                return new PointSearch(taken, Blocked(neighbour, check));
+            }
+        }
+        var failure = local.Solids.Count == 0 || local.Meshes.Count != 0
+            ? new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение элементов.")
+            : null;
+        return new PointSearch(taken, failure);
 
-        // What the opening plan works with, a link's task too (equipment without connectors reads as one), not touching
-        // the local element: one meeting it away from the point would get an opening there.
-        // A failed comparison cannot qualify a candidate as clear.
-        bool IsClear(LinkedClashElement candidate, bool asTask) => !Clashes(candidate) && met[candidate] == NoOverlap
+        ClashOpeningException Blocked(LinkedClashElement item, PointCheck check) =>
+            PairFailure(issue, new BlockingPair(locals[0], item.Element, item.Instance),
+                check.Location == PointIntersection.AtPoint ? "пересечение осталось" : "не удалось проверить пересечение", check.Error);
+
+        bool IsClear(LinkedClashElement candidate, bool asTask) => Check(candidate).Location == PointIntersection.Clear
             && ClashOpeningGeometry.TryGetServiceKind(candidate.Element, out ClashOpeningServiceKind kind)
             && kind == ClashOpeningServiceKind.Task == asTask;
 
-        string Verdict(LinkedClashElement candidate) => met.TryGetValue(candidate, out string? rejection)
-            ? rejection ?? "clashes, but another one is as near"
+        string Verdict(LinkedClashElement candidate) => checks.TryGetValue(candidate, out var check)
+            ? check.Location?.ToString() ?? "no geometry"
             : "not compared";
     }
 
     private static string DescribeAtPoint(Element element, double feet, string reason) =>
         $"{ElementIdHelper.GetRaw(element.Id)} ({element.Category?.Name}, {element.Name}, type {ElementIdHelper.GetRaw(element.GetTypeId())}, {UnitManager.FootToMm(feet):F0} mm): {reason}";
 
-    private const string NoOverlap = "no intersection found with the local element";
+    // A geometry-free neighbour is ignored. A mesh or failed operation is inconclusive.
+    private sealed record PointCheck(PointIntersection? Location, Exception? Error = null);
 
-    // A box around a sloped run holds points metres away from it, so the solids have to meet at the clash point.
-    // Null when they do, otherwise why the element is rejected.
-    private static string? RejectionAtPoint(ExtractedElementGeometry local, Element candidate, Transform toHost, Box3D point)
+    private static PointCheck CompareAtPoint(ExtractedElementGeometry local, Box3D?[] boxes, LinkedClashElement candidate, Box3D point)
     {
-        using ExtractedElementGeometry other = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate, toHost);
-        var result = ClashGeometryExtractor.TryComputeSolidIntersections(local.Solids, other.Solids);
-        List<Solid> overlaps = result.Solids;
-        // Each overlap on its own: one box around two crossings would hold the empty space between them.
-        bool met;
-        try
+        using var other = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate.Element, candidate.Transform);
+        if (other.Solids.Count == 0 && other.Meshes.Count == 0)
         {
-            met = overlaps.Any(overlap => ClashGeometryBounds.FromSolid(overlap) is { } bounds
-                && point.SquaredDistanceTo(bounds) <= InstanceToleranceFeet * InstanceToleranceFeet);
+            return new PointCheck(null);
         }
-        finally
+        if (local.Meshes.Count != 0 || other.Meshes.Count != 0)
         {
-            overlaps.ForEach(overlap => overlap.Dispose());
+            return new PointCheck(PointIntersection.Unknown);
         }
-        if (local.Solids.Count == 0 || other.Solids.Count == 0)
+        using var result = ClashGeometryExtractor.TryComputeSolidIntersections(local.Solids, other.Solids, boxes);
+        if (result.Error is not null)
         {
-            return local.Solids.Count == 0 ? "the local element has no solids" : "no solids";
+            return new PointCheck(PointIntersection.Unknown, result.Error);
         }
-        if (result.Error is not null || local.Meshes.Count != 0 || other.Meshes.Count != 0)
-        {
-            return "incomplete geometry check";
-        }
-        if (met)
-        {
-            return null;
-        }
-        return result.Intersects == false ? NoOverlap : "intersects away from the point";
+        var pieces = result.Solids.Select(ClashGeometryExtractor.TrySolidBounds);
+        return new PointCheck(ClashSectionBoxMath.LocateIntersection(point, pieces, InstanceToleranceFeet));
     }
 
     private static Box3D? SymbolBox(FamilySymbol symbol)

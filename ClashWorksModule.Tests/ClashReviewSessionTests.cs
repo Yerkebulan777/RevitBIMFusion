@@ -21,8 +21,8 @@ public sealed class ClashReviewSessionTests
         Focus(issue, Preview);
         Assert.True(_session.CanResolve(Project, issue));
 
-        string shown = _session.Show<ClashFocusMode>(Project, Preview, issue,
-            mode => (Preview, mode), mode => (zoomed, mode.ToString()), forceZone: true);
+        string shown = _session.Show<ClashFocusMode>(Project, new(Preview, issue, ForceZone: true),
+            mode => (Preview, mode), mode => (zoomed, mode.ToString()));
 
         Assert.Equal(nameof(ClashFocusMode.ClashZone), shown);
         Assert.Equal(zoomed, _session.WasZoneZoomed(Project, issue));
@@ -167,7 +167,7 @@ public sealed class ClashReviewSessionTests
     private ClashFocusMode Focus(ClashIssue issue, string activeView, bool zoomed = true)
     {
         ClashFocusMode mode = default;
-        _session.Show<string>(Project, activeView, issue,
+        _session.Show<string>(Project, new(activeView, issue),
             plan =>
             {
                 mode = plan;

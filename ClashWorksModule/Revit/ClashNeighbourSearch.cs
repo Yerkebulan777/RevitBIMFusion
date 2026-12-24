@@ -283,8 +283,7 @@ internal static class ClashNeighbourSearch
     // Null when Revit cannot compute the intersection, which is not the same as no intersection.
     private static bool? Penetrates(Solid solid, Solid obstacle)
     {
-        var result = ClashGeometryExtractor.TryComputeSolidIntersections([solid], [obstacle]);
-        result.Solids.ForEach(piece => piece.Dispose());
+        using var result = ClashGeometryExtractor.TryComputeSolidIntersections([solid], [obstacle]);
         return result.Intersects;
     }
 

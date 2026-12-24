@@ -43,7 +43,6 @@ internal static class ClashFocusGeometry
         double maxClearanceGapFeet = UnitManager.MmToFoot(MaxClearanceGapMm);
 
         var extracted = new List<ExtractedElementGeometry>();
-        var intersectionSolids = new List<Solid>();
         bool? intersects = null;
 
         try
@@ -80,16 +79,13 @@ internal static class ClashFocusGeometry
                     }
                 }
 
-                var result = ClashGeometryExtractor.TryComputeSolidIntersections(localSolids, linkedSolids);
-                intersects = localHasMeshes || linkedMeshes.Count != 0 ? null : result.Intersects;
-                Box3D? intersectionBox = intersects == true ? result.CombinedBox : null;
-                intersectionSolids.AddRange(result.Solids);
-
+                using var result = ClashGeometryExtractor.TryComputeSolidIntersections(localSolids, linkedSolids);
+                Box3D? intersectionBox = IntersectionBox(result, localHasMeshes || linkedMeshes.Count != 0);
                 Box3D focusBox = input.Mode == ClashFocusMode.ClashZone
                     ? ClashSectionBoxMath.ComputeFocusBox(input.LocalBox, linkedBox, intersectionBox, clashZoneMarginFeet, maxClearanceGapFeet)
                     : input.LocalBox.Expand(elementMarginFeet);
-                LogZone(input.Clash, input.Mode, input.LocalBox, linkedBox, intersectionBox, focusBox, intersects);
-                ClashOverlayGeometry? overlay = ClashGeometryExtractor.BuildOverlayGeometry(linkedSolids, linkedMeshes, linkedBox, intersectionSolids, focusBox);
+                LogZone(input.LocalBox, linkedBox, intersectionBox, focusBox);
+                ClashOverlayGeometry? overlay = ClashGeometryExtractor.BuildOverlayGeometry(linkedSolids, linkedMeshes, linkedBox, result.Solids, focusBox);
 
                 ClashOpeningPreview? openingPreview = null;
                 if (input.LocalElements.Count == 1 && input.LinkedElements.Count == 1)
@@ -117,17 +113,14 @@ internal static class ClashFocusGeometry
                     ExtractedElementGeometry secondGeom = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(input.LocalElements[1]);
                     extracted.Add(secondGeom);
 
-                    var result = ClashGeometryExtractor.TryComputeSolidIntersections(firstGeom.Solids, secondGeom.Solids);
-                    intersects = firstGeom.Meshes.Count != 0 || secondGeom.Meshes.Count != 0 ? null : result.Intersects;
-                    Box3D? intersectionBox = intersects == true ? result.CombinedBox : null;
-                    intersectionSolids.AddRange(result.Solids);
-
+                    using var result = ClashGeometryExtractor.TryComputeSolidIntersections(firstGeom.Solids, secondGeom.Solids);
+                    Box3D? intersectionBox = IntersectionBox(result, firstGeom.Meshes.Count != 0 || secondGeom.Meshes.Count != 0);
                     Box3D focusBox = input.Mode == ClashFocusMode.ClashZone
                         ? ClashSectionBoxMath.ComputeFocusBox(first, second, intersectionBox, clashZoneMarginFeet, maxClearanceGapFeet)
                         : input.LocalBox.Expand(elementMarginFeet);
-                    LogZone(input.Clash, input.Mode, first, second, intersectionBox, focusBox, intersects);
-                    ClashOverlayGeometry? overlay = intersectionSolids.Count > 0
-                        ? ClashGeometryExtractor.BuildOverlayGeometry([], [], null, intersectionSolids, focusBox)
+                    LogZone(first, second, intersectionBox, focusBox);
+                    ClashOverlayGeometry? overlay = result.Solids.Count > 0
+                        ? ClashGeometryExtractor.BuildOverlayGeometry([], [], null, result.Solids, focusBox)
                         : null;
 
                     ClashOpeningPreview? openingPreview = BuildOpeningPreview(
@@ -142,7 +135,7 @@ internal static class ClashFocusGeometry
             if (input.Mode == ClashFocusMode.ClashZone && input.ClashPoint is { } point)
             {
                 Box3D focusBox = ClashSectionBoxMath.ComputeFocusBox(input.LocalBox, point, null, clashZoneMarginFeet, maxClearanceGapFeet);
-                LogZone(input.Clash, input.Mode, input.LocalBox, point, null, focusBox, null);
+                LogZone(input.LocalBox, point, null, focusBox);
                 return new FocusGeometryResult(focusBox, null, null);
             }
             if (input.Mode == ClashFocusMode.ClashZone)
@@ -154,10 +147,6 @@ internal static class ClashFocusGeometry
         }
         finally
         {
-            foreach (Solid solid in intersectionSolids)
-            {
-                solid.Dispose();
-            }
             foreach (ExtractedElementGeometry item in extracted)
             {
                 item.Dispose();
@@ -183,20 +172,40 @@ internal static class ClashFocusGeometry
             return ClashOpeningTask.TryBuildPreview(new OpeningPreviewRequest(
                 context.Document, context.Issue, firstService, secondService, context.Settings, preExtracted));
         }
-    }
 
-    private static void LogZone(string clash, ClashFocusMode mode, Box3D first, Box3D? second, Box3D? intersection, Box3D focus, bool? intersects)
-    {
-        if (mode != ClashFocusMode.ClashZone)
+        Box3D? IntersectionBox(ClashGeometryExtractor.IntersectionResult result, bool hasMeshes)
         {
-            return;
+            intersects = hasMeshes ? null : result.Intersects;
+            if (intersects != true)
+            {
+                return null;
+            }
+            Box3D? box = null;
+            foreach (Solid piece in result.Solids)
+            {
+                if (ClashGeometryExtractor.TrySolidBounds(piece) is not { } bounds)
+                {
+                    intersects = null;
+                    return null;
+                }
+                box = box is { } current ? current.Union(bounds) : bounds;
+            }
+            return box;
         }
 
-        // ComputeFocusBox returns exactly this box when it found no solid intersection, box overlap or bridge within 3 m.
-        bool wholeElement = focus == first.Expand(UnitManager.MmToFoot(ClashZoneMarginMm));
-        _logger.Log(wholeElement ? LogLevel.Warning : LogLevel.Information,
-            "Clash {Clash} zone{Fallback} (mm, X × Y × Z): solidIntersection={Intersection}, first={First}, second={Second}, focus={Focus}",
-            clash, wholeElement ? " fell back to the whole first element" : "",
-            intersects is null ? "unknown" : ClashGeometryBounds.DescribeMm(intersection), ClashGeometryBounds.DescribeMm(first), ClashGeometryBounds.DescribeMm(second), ClashGeometryBounds.DescribeMm(focus));
+        void LogZone(Box3D first, Box3D? second, Box3D? intersection, Box3D focus)
+        {
+            if (input.Mode != ClashFocusMode.ClashZone)
+            {
+                return;
+            }
+
+            // ComputeFocusBox returns exactly this box when it found no solid intersection, box overlap or bridge within 3 m.
+            bool wholeElement = focus == first.Expand(UnitManager.MmToFoot(ClashZoneMarginMm));
+            _logger.Log(wholeElement ? LogLevel.Warning : LogLevel.Information,
+                "Clash {Clash} zone{Fallback} (mm, X × Y × Z): solidIntersection={Intersection}, first={First}, second={Second}, focus={Focus}",
+                input.Clash, wholeElement ? " fell back to the whole first element" : "",
+                intersects is null ? "unknown" : ClashGeometryBounds.DescribeMm(intersection), ClashGeometryBounds.DescribeMm(first), ClashGeometryBounds.DescribeMm(second), ClashGeometryBounds.DescribeMm(focus));
+        }
     }
 }

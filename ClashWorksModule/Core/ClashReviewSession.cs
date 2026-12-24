@@ -12,14 +12,11 @@ internal sealed class ClashReviewSession<TProject, TViewId>
 
     private readonly Dictionary<TProject, Preview> _previews = [];
 
-    public string Show<TPrepared>(
-        TProject project,
-        TViewId activeView,
-        ClashIssue issue,
-        Func<ClashFocusMode, (TViewId ViewId, TPrepared Preview)> prepare,
-        Func<TPrepared, (bool Zoomed, string Message)> show,
-        bool forceZone = false)
+    public sealed record Target(TViewId ActiveView, ClashIssue Issue, bool ForceZone = false);
+
+    public string Show<TPrepared>(TProject project, Target target, Func<ClashFocusMode, (TViewId ViewId, TPrepared Preview)> prepare, Func<TPrepared, (bool Zoomed, string Message)> show)
     {
+        var (activeView, issue, forceZone) = target;
         _previews.TryGetValue(project, out Preview? previous);
         Preview? continuing = previous is not null && IsActive(previous, activeView) ? previous : null;
         ClashFocusMode lastMode = continuing?.LastMode ?? ClashFocusMode.LocalElement;

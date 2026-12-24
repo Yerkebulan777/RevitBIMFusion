@@ -139,17 +139,26 @@ internal sealed class NearestClashInstance<T>(double tolerance) where T : class
 
     // The stand-in for a reported element: one clashing at the point, an alike one first. With nothing clashing, as once
     // the opening is cut, one that stands clear, a task only when no service does. Two as near as each other leave none.
-    public static T? Substitute(IReadOnlyList<(T Candidate, bool Alike, double Distance)> near, Func<T, bool> clashes,
-        Func<T, bool> standsClear, Func<T, bool> standsClearAsTask, bool unusedType)
+    public sealed record Checks(Func<T, bool> Clashes, Func<T, bool> StandsClear, Func<T, bool> StandsClearAsTask);
+
+    public static T? Substitute(IReadOnlyList<(T Candidate, bool Alike, double Distance)> near, Checks checks, bool unusedType)
     {
-        T? clashing = Nearest(near.Where(item => item.Alike), clashes) ?? Nearest(near, clashes);
+        var (clashes, standsClear, standsClearAsTask) = checks;
+        var alike = near.Where(item => item.Alike).ToArray();
+        T? preferred = Nearest(alike, clashes);
+        // A tie among preferred crossings must not fall through to an unrelated type.
+        if (preferred is not null || alike.Any(item => clashes(item.Candidate)))
+        {
+            return preferred;
+        }
+        T? clashing = Nearest(near.Where(item => !item.Alike), clashes);
         if (clashing is not null || near.Any(item => clashes(item.Candidate)))
         {
             return clashing;
         }
 
         // Without a crossing, proximity alone does not identify the reported service.
-        var clear = near.Where(item => item.Alike || unusedType).ToArray();
+        var clear = unusedType ? near : alike;
         return Nearest(clear, clear.Any(item => standsClear(item.Candidate)) ? standsClear : standsClearAsTask);
 
         static T? Nearest(IEnumerable<(T Candidate, bool Alike, double Distance)> items, Func<T, bool> passes) =>
@@ -203,8 +212,33 @@ internal sealed class NearestClashInstance<T>(double tolerance) where T : class
     }
 }
 
+internal enum PointIntersection { Clear, AtPoint, Elsewhere, Unknown }
+
 internal static class ClashSectionBoxMath
 {
+    // Test disjoint pieces separately. A combined box can span an empty gap.
+    public static PointIntersection LocateIntersection(Box3D point, IEnumerable<Box3D?> pieces, double reach)
+    {
+        PointIntersection status = PointIntersection.Clear;
+        foreach (Box3D? box in pieces)
+        {
+            if (box is not { } bounds)
+            {
+                status = PointIntersection.Unknown;
+            }
+            else if (point.SquaredDistanceTo(bounds) <= reach * reach)
+            {
+                return PointIntersection.AtPoint;
+            }
+            else if (status == PointIntersection.Clear)
+            {
+                status = PointIntersection.Elsewhere;
+            }
+        }
+        return status;
+    }
+
+
     // shortcut: axis-aligned extents, so an element turned off the axes does not match; compare solids if that happens.
     public static bool SameSize(Box3D first, Box3D second, double tolerance)
     {

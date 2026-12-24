@@ -89,26 +89,39 @@ internal static class ClashGeometryExtractor
         }
     }
 
-    // The caller owns the pieces. An incomplete comparison must never authorize a status change.
-    internal sealed record IntersectionResult(List<Solid> Solids, Box3D? CombinedBox, Exception? Error)
+    // Bounds are optional for pruning, but a missing intersection box cannot prove a zone clear.
+    internal static Box3D? TrySolidBounds(Solid solid)
     {
+        try
+        {
+            return ClashGeometryBounds.FromSolid(solid);
+        }
+        catch (Autodesk.Revit.Exceptions.ApplicationException ex)
+        {
+            _logger.LogWarning(ex, "Cannot measure solid bounds");
+            return null;
+        }
+    }
+
+    // The caller owns the pieces. An incomplete comparison must never authorize a status change.
+    internal sealed record IntersectionResult(List<Solid> Solids, Exception? Error) : IDisposable
+    {
+        public void Dispose() => Solids.ForEach(piece => piece.Dispose());
         public bool? Intersects => Error is null ? Solids.Count != 0 : null;
     }
 
-    public static IntersectionResult TryComputeSolidIntersections(IReadOnlyList<Solid> firstSolids,
-        IReadOnlyList<Solid> secondSolids, Box3D?[]? firstBoxes = null)
+    public static IntersectionResult TryComputeSolidIntersections(IReadOnlyList<Solid> firstSolids, IReadOnlyList<Solid> secondSolids, Box3D?[]? firstBoxes = null)
     {
         if (firstSolids.Count == 0 || secondSolids.Count == 0)
         {
-            return new IntersectionResult([], null, new ClashOpeningException("У элементов нет объёма."));
+            return new IntersectionResult([], new ClashOpeningException("У элементов нет объёма."));
         }
         var pieces = new List<Solid>();
-        Box3D? box = null;
         double volume = 0;
         try
         {
-            firstBoxes ??= firstSolids.Select(solid => ClashGeometryBounds.FromSolid(solid)).ToArray();
-            var secondBoxes = secondSolids.Select(solid => ClashGeometryBounds.FromSolid(solid)).ToArray();
+            firstBoxes ??= firstSolids.Select(TrySolidBounds).ToArray();
+            var secondBoxes = secondSolids.Select(TrySolidBounds).ToArray();
             for (int i = 0; i < firstSolids.Count; i++)
             {
                 for (int j = 0; j < secondSolids.Count; j++)
@@ -130,24 +143,25 @@ internal static class ClashGeometryExtractor
                         continue;
                     }
                     volume += size;
-                    if (ClashGeometryBounds.FromSolid(piece) is { } bounds)
-                    {
-                        box = box is { } current ? current.Union(bounds) : bounds;
-                    }
                 }
+            }
+            if (double.IsNaN(volume) || double.IsInfinity(volume))
+            {
+                pieces.ForEach(piece => piece.Dispose());
+                return new IntersectionResult([], new ClashOpeningException("Не удалось измерить объём пересечения."));
             }
             if (volume <= ClashOpeningGeometry.MinimumIntersectionVolume)
             {
                 pieces.ForEach(piece => piece.Dispose());
-                return new IntersectionResult([], null, null);
+                return new IntersectionResult([], null);
             }
-            return new IntersectionResult(pieces, box, null);
+            return new IntersectionResult(pieces, null);
         }
         catch (Autodesk.Revit.Exceptions.ApplicationException ex)
         {
             pieces.ForEach(piece => piece.Dispose());
             _logger.LogWarning(ex, "Solid intersection failed");
-            return new IntersectionResult([], null, ex);
+            return new IntersectionResult([], ex);
         }
         catch
         {
@@ -376,7 +390,7 @@ internal static class ClashGeometryExtractor
 
     private static void AppendSolidGeometry(Solid solid, Solid? sectionBoxSolid, Box3D sectionBox, List<OverlayTriangle> triangles, List<OverlaySegment> segments)
     {
-        if (ClashGeometryBounds.FromSolid(solid) is { } solidBox && !solidBox.Intersects(sectionBox, BoxIntersectionTolerance))
+        if (TrySolidBounds(solid) is { } solidBox && !solidBox.Intersects(sectionBox, BoxIntersectionTolerance))
         {
             return;
         }

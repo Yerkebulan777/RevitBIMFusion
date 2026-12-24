@@ -392,8 +392,7 @@ internal static class ClashOpeningGeometry
 
     private static bool HasSolidIntersection(IReadOnlyList<Solid> sourceSolids, IReadOnlyList<Solid> hostSolids)
     {
-        var result = ClashGeometryExtractor.TryComputeSolidIntersections(sourceSolids, hostSolids);
-        result.Solids.ForEach(piece => piece.Dispose());
+        using var result = ClashGeometryExtractor.TryComputeSolidIntersections(sourceSolids, hostSolids);
         return result.Intersects ?? throw new ClashOpeningException("Не удалось проверить пересечение элементов.", result.Error!)
         {
             Details = result.Error!.Message,
