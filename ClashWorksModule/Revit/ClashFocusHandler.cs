@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Autodesk.Revit.DB.Plumbing;
 using ClashWorksModule.Core;
 using CommonUtils.Helpers;
 using CommonUtils.Logging;
@@ -557,7 +558,8 @@ internal sealed class ClashFocusHandler(
         }
 
         BlockingPair? blocker = rejected ?? FindBlocker(document, issue, collected);
-        bool diagnostic = blocker is not null && !MatchesSelection(collected, blocker);
+        ClashOpeningElement? expansion = blocker is null ? null : PipeExpansion(collected, blocker);
+        bool diagnostic = blocker is not null && expansion is null && !MatchesSelection(collected, blocker);
         if (blocker is not null && blocker.First.Document.Equals(document))
         {
             collected.ClearIssueResults();
@@ -639,7 +641,7 @@ internal sealed class ClashFocusHandler(
                     target.SetOrientation(orientation);
                 }
                 // The opening preview is computed before the review view is activated.
-                var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, diagnostic);
+                var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, diagnostic, expansion);
                 var geometryInput = new FocusGeometryInput(
                     issue.Name, collected.LocalElements, linkedElements, localBounds, clashPoint, mode, openingContext);
                 FocusGeometryResult geometry = ClashFocusGeometry.ComputeFocusGeometry(geometryInput, focusRequest.ResolvedNeighbourIds);
@@ -1220,6 +1222,16 @@ internal sealed class ClashFocusHandler(
         return blocker;
     }
 
+    private static ClashOpeningElement? PipeExpansion(CollectedClashElements collected, BlockingPair blocker)
+    {
+        if (collected.SearchAtPoint is not { Pipes: { Length: > 0 } pipes, Selected: { } selected, Failure.Pair: { } pair }
+            || blocker.Link?.Id != selected.Instance.Id || pair.First.Id != blocker.First.Id || pair.Second.Id != blocker.Second.Id)
+        {
+            return null;
+        }
+        return new ClashOpeningElement(pipes[0], selected.Instance, selected.Transform) { BlockingPipes = pipes };
+    }
+
     private static bool MatchesSelection(CollectedClashElements collected, BlockingPair pair) =>
         collected.LocalElements.Any(item => item.Id == pair.First.Id)
         && (pair.Link is null
@@ -1254,6 +1266,11 @@ internal sealed class ClashFocusHandler(
         {
             if (!MatchesSelection(collected, blocker))
             {
+                if (PipeExpansion(collected, blocker) is { } expansion)
+                {
+                    error = string.Empty;
+                    return (new ClashOpeningElement(blocker.First), expansion);
+                }
                 error = $"Проверку статуса блокирует другая пара (ID {ElementIdHelper.GetRaw(blocker.First.Id)} и {ElementIdHelper.GetRaw(blocker.Second.Id)}). Исправление не выполнено.";
                 return null;
             }
@@ -1510,7 +1527,7 @@ internal sealed class ClashFocusHandler(
         return instances.Match;
     }
 
-    private sealed record PointSearch(LinkedClashElement? Selected, ClashOpeningException? Failure);
+    private sealed record PointSearch(LinkedClashElement? Selected, ClashOpeningException? Failure, Element[]? Pipes = null);
     private sealed record PointCandidateSource(List<LoadedLink> Links, string Name, List<(LoadedLink Link, FamilySymbol Symbol)>? Symbols);
 
     // Name and size rank candidates. A crossing at the point can belong to a different type.
@@ -1582,13 +1599,24 @@ internal sealed class ClashFocusHandler(
             var check = Check(neighbour);
             if (check.Location is PointIntersection.AtPoint or PointIntersection.Unknown)
             {
-                return new PointSearch(taken, Blocked(neighbour, check));
+                Element[]? pipes = null;
+                if (locals[0] is Floor && taken?.Instance.Id == neighbour.Instance.Id && AsPipe(neighbour) is not null)
+                {
+                    pipes = [.. neighbours.Where(item => item.Instance.Id == neighbour.Instance.Id
+                        && AsPipe(item) is not null
+                        && Check(item).Location is PointIntersection.AtPoint or PointIntersection.Unknown)
+                        .Select(AsPipe).OfType<Pipe>().GroupBy(pipe => pipe.Id).Select(group => group.First())];
+                }
+                return new PointSearch(taken, Blocked(neighbour, check), pipes);
             }
         }
         var failure = local.Solids.Count == 0 || local.Meshes.Count != 0
             ? new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение элементов.")
             : null;
         return new PointSearch(taken, failure);
+
+        static Pipe? AsPipe(LinkedClashElement item) =>
+            new ClashOpeningElement(item.Element).ForOpening().Element as Pipe;
 
         ClashOpeningException Blocked(LinkedClashElement item, PointCheck check) =>
             PairFailure(issue, new BlockingPair(locals[0], item.Element, item.Instance),

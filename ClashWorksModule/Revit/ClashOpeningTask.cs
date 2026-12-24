@@ -417,6 +417,14 @@ internal static class ClashOpeningTask
         List<ResolvedPair> pairs = ResolvePairs(request.Pairs);
         ResolvedPair primary = pairs[0];
         ClashOpeningMode mode = settings.ResolveMode(primary.Host.Link is null);
+        if (pairs.Any(pair => pair.Source.BlockingPipes is not null))
+        {
+            if (request.Pairs.Count != 1 || mode != ClashOpeningMode.Opening || primary.Source.BlockingPipes is not { } pipes)
+            {
+                throw new ClashOpeningException("Выберите одну коллизию и режим «Отверстие» для расширения проёма.");
+            }
+            pairs = [.. pipes.Select(pipe => primary with { Source = primary.Source with { Element = pipe } })];
+        }
         if (mode == ClashOpeningMode.Opening && primary.Host.Element is Wall { WallType.Kind: not WallKind.Basic })
         {
             throw new ClashOpeningException("Отверстие вырезается только в базовой стене. Выберите режим «Задание».");
@@ -437,6 +445,15 @@ internal static class ClashOpeningTask
             Level level = ResolveLevel(request.Document, primary.Host);
             PlanDecision decision = Decide(scope, measured, settings, level, choice);
             ClashOpeningDecision.Resolution resolution = decision.Resolution;
+            if (primary.Source.BlockingPipes is not null && resolution.Action == ClashOpeningActionKind.AlreadyCurrent)
+            {
+                throw new ClashOpeningException("Проём уже покрывает трубы. Проверьте пересечение перед сменой статуса.");
+            }
+            if (primary.Source.BlockingPipes is not null && (decision.Match?.Box is not { } original
+                || !ClashOpeningSizing.Covers(resolution.Sized, original)))
+            {
+                throw new ClashOpeningException("Не удалось сохранить существующий проём.");
+            }
             // What is already in place cuts nothing new: neither its category nor its size is judged.
             bool placesNew = resolution.Action != ClashOpeningActionKind.AlreadyCurrent && decision.Linked is not { ReplacesOurs: true };
             ClashOpeningFacts[] clashes = [.. pairs.Select((pair, index) => new ClashOpeningFacts(pair.Kind, measured.Bodies[index], measured.Host.Depth))];
@@ -588,7 +605,12 @@ internal static class ClashOpeningTask
         List<ClashOpeningDecision.Taken<LinkedTask>> clashes = [];
         foreach (ResolvedPair pair in pairs)
         {
-            Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
+            SourceMeasurementContext context = SourceContext(pair, host);
+            // A Boolean at the opening edge can fail. Measure the section between slab faces instead.
+            Box3D body = pair.Source.BlockingPipes is null
+                ? ClashOpeningGeometry.MeasureSource(pair.Source, context)
+                : ClashOpeningGeometry.MeasureBody(pair.Source, context with { PreComputedIntersection = true }, out _)
+                    ?? throw new ClashOpeningException("Не удалось измерить блокирующую трубу.");
             // After the measurement, so a clash that is gone still reports no intersection.
             double[]? serviceAxesZ = ServiceAxesZ(pair);
             bool isBox = pair.Kind != ClashOpeningServiceKind.Task || IsTaskBox(pair.Source, host.Frame);
@@ -666,8 +688,22 @@ internal static class ClashOpeningTask
         SymbolChoice symbols = choice.TypeNames.Length > 0
             ? choice with { SelectedName = ResolveSelectedName(choice.TypeNames, scope, settings) }
             : choice;
-        IEnumerable<Candidate> candidates = ClashOpeningSearch.FindCandidates(query)
-            .Select(found => found with { Needed = Recheck(found, scope, measured, query, settings) });
+        IEnumerable<Candidate> candidates = ClashOpeningSearch.FindCandidates(query);
+        if (scope.Primary.Source.BlockingPipes is not null)
+        {
+            // Keep the entire old box and never absorb a second opening for an inferred pair.
+            Candidate[] suitable = [.. candidates.Where(found => found.Absorbable && found.Box is { } box
+                && ClashOpeningDecision.CanExpandForPipes(box, measured.Bodies, measured.Host.Depth, mergeGap, UnitManager.MmToFoot(1)))];
+            if (suitable.Length != 1)
+            {
+                throw new ClashOpeningException("Не удалось однозначно выбрать существующий проём для блокирующих труб.");
+            }
+            candidates = suitable;
+        }
+        else
+        {
+            candidates = candidates.Select(found => found with { Needed = Recheck(found, scope, measured, query, settings) });
+        }
         (Candidate? match, ClashOpeningDecision.Resolution resolution, IReadOnlyList<Candidate> absorbed) =
             ClashOpeningDecision.Plan(requirements, candidates, CheckTaskTypeAndLevel);
 

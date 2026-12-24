@@ -12,6 +12,30 @@ public sealed class ClashOpeningDecisionTests
     private static readonly Box3D Sized = new(-2.5, -10, -10, 47.5, 40, 10);
 
     [Theory]
+    [InlineData(55, 10, true)]
+    [InlineData(56, 10, false)]
+    [InlineData(55, 5, false)]
+    public void BothBlockingPipesMustReachTheSameOpeningAndCrossTheSlab(double x, double top, bool allowed)
+    {
+        Box3D first = new(5, 25, -10, 10, 35, 10);
+        Box3D second = new(x, 25, -10, x + 5, 35, top);
+        Assert.Equal(allowed, ClashOpeningDecision.CanExpandForPipes(Required, [first, second], (-10, 10), 10, 0.001));
+    }
+
+    [Fact]
+    public void EnlargingForTwoPipesKeepsTheOldOpening()
+    {
+        Box3D first = new(5, 25, -10, 10, 35, 10);
+        Box3D second = new(40, 25, -10, 50, 40, 10);
+        var input = new ClashOpeningDecision.Requirements(first.Union(second), 10, 0, new(0, 5, 0, false));
+        var existing = new ClashOpeningDecision.Candidate<int>(1, Required);
+        var plan = ClashOpeningDecision.Plan<int>(input, [existing], _ => false);
+        Assert.Same(existing, plan.Match);
+        Assert.Empty(plan.Absorbed);
+        Assert.Equal(new Box3D(0, 0, -10, 50, 40, 10), plan.Resolution.Sized);
+    }
+
+    [Theory]
     [InlineData(0, true)]
     [InlineData(-0.03, true)] // 3 % drainage fall
     [InlineData(0.09, false)]

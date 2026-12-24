@@ -10,6 +10,9 @@ internal sealed record ClashOpeningElement(Element Element, RevitLinkInstance? L
 {
     public string Key => Link is null ? Element.UniqueId : $"{Link.UniqueId}/{Element.UniqueId}";
 
+    // Only for a blocking pipe at the reported point. Never create a new opening for this substitute.
+    public Element[]? BlockingPipes { get; init; }
+
     /// <summary>True when the report named the insulation or lining and this is the service under it.</summary>
     public bool FromLayer { get; init; }
 

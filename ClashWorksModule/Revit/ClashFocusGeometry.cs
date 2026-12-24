@@ -9,7 +9,7 @@ namespace ClashWorksModule.Revit;
 /// <summary>An element of a link model involved in the clash: its instance, element and link transform.</summary>
 internal sealed record LinkedClashElement(RevitLinkInstance Instance, Element Element, Transform Transform);
 
-internal sealed record FocusOpeningContext(Document Document, ClashIssue Issue, ClashOpeningSettings Settings, bool Diagnostic);
+internal sealed record FocusOpeningContext(Document Document, ClashIssue Issue, ClashOpeningSettings Settings, bool Diagnostic, ClashOpeningElement? PipeExpansion);
 
 internal sealed record FocusGeometryResult(Box3D FocusBox, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview)
 {
@@ -164,7 +164,7 @@ internal static class ClashFocusGeometry
             }
             // The solids stay keyed by the elements they were read from, so a swapped insulation host is measured afresh.
             ClashOpeningElement firstService = first.Opening.ForOpening();
-            ClashOpeningElement secondService = second.Opening.ForOpening();
+            ClashOpeningElement secondService = context.PipeExpansion ?? second.Opening.ForOpening();
             var preExtracted = new PreExtractedClashSolids(
                 first.Opening.Element, first.Solids, first.HasMeshes,
                 second.Opening.Element, second.Solids, second.HasMeshes,

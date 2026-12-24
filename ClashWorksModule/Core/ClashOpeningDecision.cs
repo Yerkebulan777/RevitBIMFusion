@@ -274,6 +274,22 @@ internal static class ClashOpeningDecision
         return best;
     }
 
+    public static bool CanExpandForPipes(Box3D opening, IEnumerable<Box3D> pipes, (double Min, double Max) depth,
+        double gap, double tolerance)
+    {
+        bool any = false;
+        foreach (Box3D pipe in pipes)
+        {
+            if (pipe.MinZ > depth.Min + tolerance || pipe.MaxZ < depth.Max - tolerance
+                || !ClashOpeningSizing.CanMergeInOpeningPlane(opening, pipe, gap))
+            {
+                return false;
+            }
+            any = true;
+        }
+        return any;
+    }
+
     /// <summary>Whether a body still runs through an opening made for it: one that has moved away says nothing about its size.</summary>
     public static bool StandsIn(Box3D body, Box3D opening) =>
         ClashOpeningSizing.IsCentredOn(body, opening) && body.MinZ < opening.MaxZ && body.MaxZ > opening.MinZ;
