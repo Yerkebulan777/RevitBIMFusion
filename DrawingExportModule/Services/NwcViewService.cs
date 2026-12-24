@@ -15,6 +15,29 @@ public sealed class NwcViewService(ILogger Logger)
         BuiltInCategory.OST_Lines
     ];
 
+    private const double SmallRunMaxMm = 50;
+
+    private static readonly BuiltInCategory[] RunCategories =
+    [
+        BuiltInCategory.OST_PipeCurves,
+        BuiltInCategory.OST_FlexPipeCurves,
+        BuiltInCategory.OST_DuctCurves,
+        BuiltInCategory.OST_Conduit,
+        // Insulation is a separate element and would stay visible as an empty shell.
+        BuiltInCategory.OST_PipeInsulations,
+        BuiltInCategory.OST_DuctInsulations,
+        BuiltInCategory.OST_DuctLinings
+    ];
+
+    private static readonly BuiltInParameter[] RunSizeParameters =
+    [
+        BuiltInParameter.RBS_PIPE_DIAMETER_PARAM,
+        BuiltInParameter.RBS_CONDUIT_DIAMETER_PARAM,
+        BuiltInParameter.RBS_CURVE_DIAMETER_PARAM,
+        BuiltInParameter.RBS_CURVE_WIDTH_PARAM,
+        BuiltInParameter.RBS_CURVE_HEIGHT_PARAM
+    ];
+
     private static readonly ElementId MechanicalEquipmentId = new(BuiltInCategory.OST_MechanicalEquipment);
 
     internal ExportResult Export3D(
@@ -48,6 +71,7 @@ public sealed class NwcViewService(ILogger Logger)
             SetServiceViewSectionBox(doc, view, false);
         }
 
+        List<ElementId> smallRuns = [];
         try
         {
             if (!HideServiceElements(doc, view))
@@ -60,6 +84,11 @@ public sealed class NwcViewService(ILogger Logger)
                 return ExportResult.Failure($"Linked CAD files could not be hidden; {fileFormat} export cancelled.");
             }
 
+            if (!HideSmallRuns(doc, view, smallRuns))
+            {
+                return ExportResult.Failure($"Small pipes and ducts could not be hidden; {fileFormat} export cancelled.");
+            }
+
             string outputPath = request.OutputFilePath!;
             bool succeeded = StagedExport.Run(outputPath, Logger, (folder, fileName) => exportView(view, folder, fileName));
             return succeeded
@@ -68,10 +97,79 @@ public sealed class NwcViewService(ILogger Logger)
         }
         finally
         {
+            RestoreSmallRuns(doc, view, smallRuns);
             if (restoreSectionBox)
             {
                 RestoreSectionBox(doc, view);
             }
+        }
+    }
+
+    // Hidden for the export only: a run enlarged later must not stay hidden, and ClashWorks shares the view.
+    // Fills hiddenIds only once they are hidden, so the caller restores nothing else.
+    private bool HideSmallRuns(Document doc, View3D view, List<ElementId> hiddenIds)
+    {
+        try
+        {
+            using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
+            var elementsToHide = viewCollector
+                .WherePasses(new ElementMulticategoryFilter(RunCategories))
+                .WhereElementIsNotElementType()
+                .Where(e => IsSmallRun(e is InsulationLiningBase layer ? doc.GetElement(layer.HostElementId) : e)
+                    && e.CanBeHidden(view) && !e.IsHidden(view))
+                .Select(e => e.Id)
+                .ToList();
+
+            if (elementsToHide.Count == 0)
+            {
+                return true;
+            }
+
+            if (!TransactionHelper.CreateTransaction(doc, "Hide small pipes and ducts for 3D export",
+                () => view.HideElements(elementsToHide), Logger))
+            {
+                return false;
+            }
+
+            hiddenIds.AddRange(elementsToHide);
+            Logger.LogDebug("Small pipes and ducts hidden in 3D export view {ViewId}: {Count}", view.Id, hiddenIds.Count);
+            return true;
+        }
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+        {
+            Logger.LogWarning(ex, "Failed to hide small pipes and ducts in 3D export view {ViewId}", view.Id);
+            return false;
+        }
+    }
+
+    // The larger side decides; a run without a readable size stays visible, and so does the insulation of a fitting.
+    private static bool IsSmallRun(Element? element)
+    {
+        if (element is not MEPCurve run)
+        {
+            return false;
+        }
+
+        double size = RunSizeParameters.Max(parameter => run.FindParameter(parameter)?.AsDouble() ?? 0);
+        return size > 0 && UnitManager.FootToMm(size) <= SmallRunMaxMm;
+    }
+
+    // Like RestoreSectionBox: a failure here must not turn a finished export into a failed one.
+    private void RestoreSmallRuns(Document doc, View3D view, List<ElementId> hiddenIds)
+    {
+        if (hiddenIds.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = TransactionHelper.CreateTransaction(doc, "Show small pipes and ducts after 3D export",
+                () => view.UnhideElements(hiddenIds), Logger);
+        }
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+        {
+            Logger.LogWarning(ex, "Failed to show small pipes and ducts in 3D export view {ViewId}", view.Id);
         }
     }
 

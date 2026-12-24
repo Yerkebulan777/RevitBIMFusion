@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **NWC, IFC and VRPACK export** leaves out pipes, flex pipes, ducts and conduits whose nominal diameter or larger side is 50 mm or less, with their insulation. They are hidden on the 3D service view for the export only; fittings, accessories and cable trays stay. [Export](Docs/Export.md#не-листовые-форматы-nwc-ifc-data).
 - **ClashWorks** makes openings and tasks only for plumbing, HVAC and Mechanical Equipment with connectors. Cable tray and conduit clashes, and equipment that does not go through the wall or floor, are refused and marked «Активн.» when no opening or task is in place. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** makes no opening or task for a pipe or duct, fitting and accessory included, running along a floor slab (within 5° of level), and does not widen an existing opening for one. Such a clash is marked «Активн.» in the report automatically, when its row is selected and at the end of auto-fix; several selected rows are written together once all are checked. [ClashWorks](Docs/ClashWorks.md).
 - **NWC, IFC and VRPACK export** hides Mechanical Equipment whose type name starts with `клапан_приточный` on the shared 3D service view. Elements cut off by the view's section box are now hidden too, and the export is cancelled when hiding fails. [Export](Docs/Export.md#не-листовые-форматы-nwc-ifc-data).
