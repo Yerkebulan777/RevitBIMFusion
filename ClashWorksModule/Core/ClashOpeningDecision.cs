@@ -14,9 +14,16 @@ internal static class ClashOpeningDecision
     /// <summary>Openings and tasks are only for plumbing, HVAC, equipment and the tasks of links, not for cable trays and conduits.</summary>
     public static bool TakesOpening(ClashOpeningServiceKind kind) => kind != ClashOpeningServiceKind.Tray;
 
-    /// <summary>Equipment or a link's task takes an opening only when it goes through the host, not when it touches or sinks into a face.</summary>
-    public static bool StopsShort(ClashOpeningServiceKind kind, Box3D body, (double Min, double Max) depth, double tolerance) =>
-        kind is (ClashOpeningServiceKind.Equipment or ClashOpeningServiceKind.Task) && (body.MinZ > depth.Min + tolerance || body.MaxZ < depth.Max - tolerance);
+    /// <summary>
+    /// Equipment takes an opening only when it goes through the host, not when it touches or sinks into a face. A link's
+    /// task only has to reach into it, whatever its own depth: the opening is cut through anyway.
+    /// </summary>
+    public static bool StopsShort(ClashOpeningServiceKind kind, Box3D body, (double Min, double Max) depth, double tolerance) => kind switch
+    {
+        ClashOpeningServiceKind.Equipment => body.MinZ > depth.Min + tolerance || body.MaxZ < depth.Max - tolerance,
+        ClashOpeningServiceKind.Task => LiesOutside(body, depth, tolerance),
+        _ => false,
+    };
 
     /// <summary>Whether a body has nothing between the host faces; one that only touches a face is outside.</summary>
     public static bool LiesOutside(Box3D body, (double Min, double Max) depth, double tolerance) =>
@@ -41,14 +48,14 @@ internal static class ClashOpeningDecision
     /// <summary>
     /// Whether a family of a linked model stands for the task of one service. Both boxes are in the opening axes:
     /// X and Y lie in the opening plane, Z runs through the host, whose faces are <paramref name="depth"/>.
-    /// A task passes through the host and covers the service with its insulation; our clearance is not asked of it.
+    /// A task reaches into the host, at any depth, and covers the service with its insulation; our clearance is not asked of it.
     /// One that reaches no further than past the centre of the service is a neighbour's, not a small task of its own.
     /// It has no upper size: one opening often serves several services.
     /// </summary>
     public static LinkedTaskFit ClassifyLinkedTask(Box3D family, Box3D body, (double Min, double Max) depth)
     {
         const double tolerance = ClashOpeningSizing.Tolerance;
-        if (family.MinZ > depth.Min + tolerance || family.MaxZ < depth.Max - tolerance)
+        if (LiesOutside(family, depth, tolerance))
         {
             return LinkedTaskFit.NotATask;
         }

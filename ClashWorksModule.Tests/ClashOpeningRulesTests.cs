@@ -90,13 +90,12 @@ public sealed class ClashOpeningRulesTests
     }
 
     [Fact]
-    public void LinkedTaskThatStopsShortIsRefusedEvenWhenNothingIsPlacedAndIsNeverForbidden()
+    public void LinkedTaskShallowerThanTheHostIsTaken()
     {
-        ClashOpeningRefusal? sunk = ClashOpeningRules.RefuseClash(Clash(ClashOpeningServiceKind.Task, 200, 200, minZMm: 0, maxZMm: 100), Settings, FeetPerMm);
+        ClashOpeningFacts sunk = Clash(ClashOpeningServiceKind.Task, 200, 200, minZMm: 0, maxZMm: 100);
 
-        Assert.Null(ClashOpeningRules.RefuseClash(Clash(ClashOpeningServiceKind.Task, 200, 200), Settings, FeetPerMm));
-        Assert.Equal("Задание не проходит конструкцию насквозь. Исправьте его в связи.", sunk?.Message);
-        Assert.False(sunk?.Forbidden == true);
+        Assert.Null(ClashOpeningRules.RefuseClash(sunk, Settings, FeetPerMm));
+        Assert.Null(RefuseNewPlan(sunk));
     }
 
     [Theory]

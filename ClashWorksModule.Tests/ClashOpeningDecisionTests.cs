@@ -84,9 +84,11 @@ public sealed class ClashOpeningDecisionTests
     [InlineData(nameof(ClashOpeningServiceKind.Equipment), -500, 5, true)] // sunk into the other face
     [InlineData(nameof(ClashOpeningServiceKind.Equipment), -5, 5, true)] // buried
     [InlineData(nameof(ClashOpeningServiceKind.Task), -10, 10, false)]
-    [InlineData(nameof(ClashOpeningServiceKind.Task), 9, 500, true)] // a slab task brushing a wall
+    [InlineData(nameof(ClashOpeningServiceKind.Task), -5, 5, false)] // shallower than the host
+    [InlineData(nameof(ClashOpeningServiceKind.Task), 9, 500, false)] // sunk into a face
+    [InlineData(nameof(ClashOpeningServiceKind.Task), 10, 500, true)] // only touches a face
     [InlineData(nameof(ClashOpeningServiceKind.Pipe), 9, 500, false)]
-    public void EquipmentStopsShortUnlessItGoesThrough(string kind, double minZ, double maxZ, bool expected) =>
+    public void EquipmentHasToGoThroughAndATaskOnlyToReachIn(string kind, double minZ, double maxZ, bool expected) =>
         Assert.Equal(expected, ClashOpeningDecision.StopsShort(Enum.Parse<ClashOpeningServiceKind>(kind),
             new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10), 0.001));
 
@@ -117,9 +119,9 @@ public sealed class ClashOpeningDecisionTests
     [InlineData(5, 45, -10, 10, nameof(ClashOpeningDecision.LinkedTaskFit.TooSmall))]
     [InlineData(45, 90, -10, 10, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))]
     [InlineData(40, 90, -10, 10, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))]
-    [InlineData(0, 45, -9, 10, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))]
-    [InlineData(0, 45, -10, 9, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))]
-    public void LinkedTaskPassesThroughTheHostAndCoversTheClash(double minX, double maxX, double minZ, double maxZ, string expected)
+    [InlineData(0, 45, -5, 5, nameof(ClashOpeningDecision.LinkedTaskFit.Fits))] // shallower than the host
+    [InlineData(0, 45, 10, 30, nameof(ClashOpeningDecision.LinkedTaskFit.NotATask))] // only touches a face
+    public void LinkedTaskReachesIntoTheHostAndCoversTheClash(double minX, double maxX, double minZ, double maxZ, string expected)
     {
         var family = new Box3D(minX, 0, minZ, maxX, 30, maxZ);
 
