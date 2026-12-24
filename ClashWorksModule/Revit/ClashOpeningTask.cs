@@ -94,13 +94,14 @@ internal static class ClashOpeningTask
         HostContext Host,
         Box3D? HostBox,
         Box3D Required,
-        Box3D[] Bodies,
-        // Parallel to <c>Bodies</c>: the link task a body is, null for a service.
-        LinkedTask?[] ClashTasks,
+        ClashOpeningDecision.Taken<LinkedTask>[] Clashes,
         string[] PairKeys,
         double ClearanceFeet,
         string[] UnloadedLinks,
-        ExtractedElementGeometry? ExtractedHost);
+        ExtractedElementGeometry? ExtractedHost)
+    {
+        public Box3D[] Bodies => [.. Clashes.Select(clash => clash.Body)];
+    }
 
     // The types the bundled task family offers, by name, and the one the plan chose.
     // The family is loaded on execution, so until then the plan knows its types from the file only.
@@ -551,14 +552,13 @@ internal static class ClashOpeningTask
                     ? ClashOpeningSearch.ReadOwnOpenings(scope.Document, scope.Primary.Host.Key, scope.Frame, depth, scope.IsWall)
                     : null,
             };
-            (Box3D required, Box3D[] bodies, double maxClearanceMm) = MeasureRequired(pairs, settings, host);
+            (ClashOpeningDecision.Taken<LinkedTask>[] clashes, double maxClearanceMm) = MeasureClashes(pairs, settings, host);
             using Transform toOpening = scope.Frame.Inverse;
             return new PlanMeasurements(
                 host,
                 ClashGeometryBounds.MeasureSolids(hostSolids, toOpening),
-                required,
-                bodies,
-                [.. pairs.Select(pair => pair.Kind == ClashOpeningServiceKind.Task ? DescribeTask(pair.Source) : null)],
+                ClashOpeningDecision.Union(clashes.Select(clash => clash.Cleared)),
+                clashes,
                 [.. pairs.Select(pair => pair.Key)],
                 UnitManager.MmToFoot(maxClearanceMm),
                 [.. LinkHelper.FindSectionLinks(scope.Document).Where(link => !link.IsLoaded).Select(link => link.TypeName ?? link.Name)],
@@ -571,12 +571,11 @@ internal static class ClashOpeningTask
         }
     }
 
-    // The box every clash needs with its clearance, the box of each body alone, and the largest clearance among them.
-    private static (Box3D Required, Box3D[] Bodies, double MaxClearanceMm) MeasureRequired(List<ResolvedPair> pairs, ClashOpeningSettings settings, HostContext host)
+    // The bodies of the clashes and the largest clearance among them.
+    private static (ClashOpeningDecision.Taken<LinkedTask>[] Clashes, double MaxClearanceMm) MeasureClashes(List<ResolvedPair> pairs, ClashOpeningSettings settings, HostContext host)
     {
         double maxClearanceMm = 0;
-        Box3D? combined = null;
-        List<Box3D> bodies = [];
+        List<ClashOpeningDecision.Taken<LinkedTask>> clashes = [];
         foreach (ResolvedPair pair in pairs)
         {
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
@@ -589,12 +588,10 @@ internal static class ClashOpeningTask
             {
                 throw new ClashOpeningException(clashRefusal);
             }
-            bodies.Add(body);
+            clashes.Add(Take(pair, body, settings, host));
             maxClearanceMm = Math.Max(maxClearanceMm, settings.GetClearanceMm(pair.Kind));
-            Box3D singleRequired = WithClearance(body, pair.Kind, settings, host);
-            combined = combined is { } current ? current.Union(singleRequired) : singleRequired;
         }
-        return (combined!.Value, [.. bodies], maxClearanceMm);
+        return ([.. clashes], maxClearanceMm);
     }
 
     // The same shape test that finds the tasks of links around a service; any design option will do for the reported element.
@@ -646,11 +643,8 @@ internal static class ClashOpeningTask
 
         // Our own wall or slab is cut to the size a link's tasks ask for, but never tighter than our clearance.
         bool cutsOpening = scope.Mode == ClashOpeningMode.Opening;
-        ClashOpeningDecision.LinkedMatch<LinkedTask> links = MatchClashTasks(query, measured);
-        if (cutsOpening)
-        {
-            query = query with { Required = ClashOpeningDecision.SizeByTasks(query.Required, links, measured.Bodies.Length) };
-        }
+        (ClashOpeningDecision.LinkedMatch<LinkedTask> links, Box3D needed) = Fit(measured.Clashes, scope.Mode, query);
+        query = query with { Required = needed };
         var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, UnitManager.MmToFoot(settings.MaxCorrectionMm), sizing);
 
         // The type a task gets, found or new: the choice saved for this host kind, else the model's discipline.
@@ -658,7 +652,7 @@ internal static class ClashOpeningTask
             ? choice with { SelectedName = ResolveSelectedName(choice.TypeNames, scope, settings) }
             : choice;
         IEnumerable<Candidate> candidates = ClashOpeningSearch.FindCandidates(query)
-            .Select(found => found with { Needed = Recheck(found, scope, measured, links, query, settings) });
+            .Select(found => found with { Needed = Recheck(found, scope, measured, query, settings) });
         (Candidate? match, ClashOpeningDecision.Resolution resolution, IReadOnlyList<Candidate> absorbed) =
             ClashOpeningDecision.Plan(requirements, candidates, CheckTaskTypeAndLevel);
 
@@ -678,7 +672,7 @@ internal static class ClashOpeningTask
             resolution = resolution with
             {
                 Action = ClashOpeningActionKind.AlreadyCurrent,
-                Sized = links.Tasks.Skip(1).Aggregate(links.Tasks[0].Box, (box, task) => box.Union(task.Box)),
+                Sized = ClashOpeningDecision.Union(links.Tasks.Select(task => task.Box)),
             };
         }
 
@@ -691,39 +685,25 @@ internal static class ClashOpeningTask
                     && !string.Equals(task.Symbol.Name, selected, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private static ClashOpeningDecision.LinkedMatch<LinkedTask> MatchLinkedTasks(ExistingTargetQuery query, Box3D[] bodies) =>
-        ClashOpeningDecision.MatchLinked(bodies, ClashOpeningSearch.FindLinkedTasks(query), query.Depth);
-
-    // A clashing link task is its own task, whatever design option it is in: no other one may change its size.
-    // It also covers the services that sit inside it.
-    private static ClashOpeningDecision.LinkedMatch<LinkedTask> MatchClashTasks(ExistingTargetQuery query, PlanMeasurements measured)
+    // Revit measures, ClashOpeningDecision sizes: the plan and the recheck both go through here.
+    private static (ClashOpeningDecision.LinkedMatch<LinkedTask> Tasks, Box3D Needed) Fit(
+        IReadOnlyList<ClashOpeningDecision.Taken<LinkedTask>> bodies, ClashOpeningMode mode, ExistingTargetQuery query)
     {
-        List<(LinkedTask Element, Box3D Box)> own = [];
-        List<Box3D> services = [];
-        for (int i = 0; i < measured.Bodies.Length; i++)
-        {
-            if (measured.ClashTasks[i] is { } task)
-            {
-                own.Add((task, measured.Bodies[i]));
-            }
-            else
-            {
-                services.Add(measured.Bodies[i]);
-            }
-        }
-        ClashOpeningDecision.LinkedMatch<LinkedTask> found = services.Count == 0
-            ? new([], 0, null)
-            : ClashOpeningDecision.MatchLinked(services, [.. own, .. ClashOpeningSearch.FindLinkedTasks(query)], query.Depth);
-        return new([.. found.Tasks.Union(own)], found.Covered + own.Count, found.TooSmall);
+        ExistingTargetQuery around = query with { Required = ClashOpeningDecision.Union(bodies.Select(taken => taken.Cleared)) };
+        return ClashOpeningDecision.Fit(bodies, () => ClashOpeningSearch.FindLinkedTasks(around), query.Depth, mode == ClashOpeningMode.Opening);
     }
 
-    private static LinkedTask DescribeTask(ClashOpeningElement source) =>
-        new(ElementIdHelper.GetRaw(source.Element.Id), source.Element.Document.Title, source.Element.Name);
+    private static ClashOpeningDecision.Taken<LinkedTask> Take(ResolvedPair pair, Box3D body, ClashOpeningSettings settings, HostContext host)
+    {
+        LinkedTask? task = pair.Kind == ClashOpeningServiceKind.Task
+            ? new(ElementIdHelper.GetRaw(pair.Source.Element.Id), pair.Source.Element.Document.Title, pair.Source.Element.Name)
+            : null;
+        return new(body, WithClearance(body, pair.Kind, settings, host), task);
+    }
 
     // What the clash and everything else running through an existing task or opening need now, by the same rules as a new
     // one. Null when that cannot be judged: then it keeps its size, so no service loses its opening.
-    private static Box3D? Recheck(Candidate found, PlanScope scope, PlanMeasurements measured,
-        ClashOpeningDecision.LinkedMatch<LinkedTask> planTasks, ExistingTargetQuery query, ClashOpeningSettings settings)
+    private static Box3D? Recheck(Candidate found, PlanScope scope, PlanMeasurements measured, ExistingTargetQuery query, ClashOpeningSettings settings)
     {
         IReadOnlyList<string> keys = ClashOpeningSearch.ReadStoredPairKeys(found.Element);
         if (keys.Count == 0 || found.Box is not { } opened)
@@ -747,9 +727,7 @@ internal static class ClashOpeningTask
         List<(ClashOpeningElement Source, ClashOpeningServiceKind Kind)> services = ClashOpeningSearch.FindServices(scope.Document, scope.Frame, searched);
         try
         {
-            List<Box3D> bodies = [];
-            List<Box3D> widened = [];
-            List<(LinkedTask Element, Box3D Box)> tasks = [.. planTasks.Tasks];
+            List<ClashOpeningDecision.Taken<LinkedTask>> standing = [.. measured.Clashes];
             foreach ((ClashOpeningElement source, ClashOpeningServiceKind kind) in services)
             {
                 var pair = new ResolvedPair(scope.Primary.Host, source, kind);
@@ -768,37 +746,14 @@ internal static class ClashOpeningTask
                 {
                     continue;
                 }
-                if (MeasureStanding(pair, measured.Host, searched) is not { } body)
+                if (MeasureStanding(pair, measured.Host, searched) is { } body)
                 {
-                    continue;
-                }
-                if (kind == ClashOpeningServiceKind.Task)
-                {
-                    tasks.Add((DescribeTask(source), body));
-                }
-                else
-                {
-                    bodies.Add(body);
-                    widened.Add(WithClearance(body, kind, settings, measured.Host));
+                    standing.Add(Take(pair, body, settings, measured.Host));
                 }
             }
-            if (scope.Mode == ClashOpeningMode.Opening && bodies.Count > 0)
-            {
-                Box3D around = widened.Aggregate(query.Required, (box, next) => box.Union(next));
-                tasks.AddRange(MatchLinkedTasks(query with { Required = around }, [.. bodies]).Tasks);
-            }
-            // A service a task covers asks for no clearance of its own.
-            Box3D needed = query.Required;
-            for (int i = 0; i < bodies.Count; i++)
-            {
-                if (!tasks.Any(task => ClashOpeningDecision.ClassifyLinkedTask(task.Box, bodies[i], measured.Host.Depth) == ClashOpeningDecision.LinkedTaskFit.Fits))
-                {
-                    needed = needed.Union(widened[i]);
-                }
-            }
-            needed = tasks.Aggregate(needed, (box, task) => box.Union(task.Box with { MinZ = box.MinZ, MaxZ = box.MaxZ }));
+            Box3D needed = Fit(standing, scope.Mode, query).Needed;
             _logger.LogInformation("Clash {Clash}: existing {Id} rechecked: other services={Services}, opened={Opened}, needed={Needed} (mm)",
-                scope.Clash, ElementIdHelper.GetRaw(found.Element.Id), bodies.Count,
+                scope.Clash, ElementIdHelper.GetRaw(found.Element.Id), standing.Count - measured.Clashes.Length,
                 ClashGeometryBounds.DescribeMm(opened), ClashGeometryBounds.DescribeMm(needed));
             return needed;
         }

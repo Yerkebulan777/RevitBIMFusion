@@ -99,19 +99,54 @@ internal static class ClashOpeningDecision
     }
 
     /// <summary>
-    /// The box to cut when links hold tasks: a task's size is final, so a service it covers asks for nothing more.
-    /// With a body no task covers, our own box is kept as well. Depth always stays that of <paramref name="required"/>.
+    /// One body an opening has to take, in the opening axes: what it fills, and what it asks for with its clearance.
+    /// <c>Task</c> is set when the body is itself a link's task.
     /// </summary>
-    public static Box3D SizeByTasks<T>(Box3D required, LinkedMatch<T> links, int bodies)
+    public readonly record struct Taken<T>(Box3D Body, Box3D Cleared, T? Task) where T : class;
+
+    public static Box3D Union(IEnumerable<Box3D> boxes) => boxes.Aggregate((all, box) => all.Union(box));
+
+    /// <summary>
+    /// The one sizing of a new opening and of the recheck of an existing one: which link tasks serve the bodies, and the
+    /// box they need. A body that is a task is its own task, and a service inside it takes no other one.
+    /// With <paramref name="sizedByTasks"/> a task's size is final: a service it covers asks for no clearance.
+    /// </summary>
+    public static (LinkedMatch<T> Tasks, Box3D Needed) Fit<T>(IReadOnlyList<Taken<T>> bodies,
+        Func<IReadOnlyList<(T Element, Box3D Box)>> neighbours, (double Min, double Max) depth, bool sizedByTasks) where T : class
     {
-        if (links.Tasks.Count == 0)
+        var own = new List<(T Element, Box3D Box)>();
+        var services = new List<Taken<T>>();
+        foreach (Taken<T> taken in bodies)
         {
-            return required;
+            if (taken.Task is { } task)
+            {
+                own.Add((task, taken.Body));
+            }
+            else
+            {
+                services.Add(taken);
+            }
         }
-        Box3D tasks = links.Tasks.Skip(1).Aggregate(links.Tasks[0].Box, (box, task) => box.Union(task.Box))
-            with { MinZ = required.MinZ, MaxZ = required.MaxZ };
-        return links.Covered == bodies ? tasks : required.Union(tasks);
+
+        Box3D[] left = [.. services.Where(service => !IsCovered(own, service.Body, depth)).Select(service => service.Body)];
+        LinkedMatch<T> found = left.Length == 0 ? new([], 0, null) : MatchLinked(left, [.. own, .. neighbours()], depth);
+        List<(T Element, Box3D Box)> tasks = [.. own, .. found.Tasks];
+        int covered = own.Count + services.Count - left.Length + found.Covered;
+        var match = new LinkedMatch<T>(tasks, covered, found.TooSmall);
+        if (!sizedByTasks)
+        {
+            return (match, Union(bodies.Select(taken => taken.Cleared)));
+        }
+
+        // Every cleared box spans the cut depth; a task keeps only its size in the opening plane.
+        Box3D cut = bodies[0].Cleared;
+        IEnumerable<Box3D> uncovered = services.Where(service => !IsCovered(tasks, service.Body, depth)).Select(service => service.Cleared);
+        IEnumerable<Box3D> asked = tasks.Select(task => task.Box with { MinZ = cut.MinZ, MaxZ = cut.MaxZ });
+        return (match, Union(uncovered.Concat(asked)));
     }
+
+    private static bool IsCovered<T>(IEnumerable<(T Element, Box3D Box)> tasks, Box3D body, (double Min, double Max) depth) =>
+        tasks.Any(task => ClassifyLinkedTask(task.Box, body, depth) == LinkedTaskFit.Fits);
 
     /// <summary>
     /// What a link's tasks do to the plan. <paramref name="hasOwn"/>: our model already holds a task or opening that

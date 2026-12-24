@@ -94,18 +94,34 @@ public sealed class ClashOpeningDecisionTests
         Assert.Null(match.TooSmall);
     }
 
-    // The pipe with its clearance is X 0..45; the task's size is final, so it wins over that clearance.
+    // The host faces are at Z -10 and 10; the first task is X 0..60.
     [Theory]
-    [InlineData(1, 1, 5, 40)] // the task covers everything: its size alone
-    [InlineData(1, 2, 0, 45)] // something no task covers keeps our box as well
-    public void LinkedTaskSizeIsNotWidenedByAServiceItCovers(int covered, int bodies, double minX, double maxX)
+    [InlineData(10, 40, 0, 60)] // a pipe inside the task: its clearance and the neighbour do not count
+    [InlineData(100, 140, 0, 145)] // one outside keeps its clearance
+    public void ServiceInsideAClashingTaskChangesNothing(double minX, double maxX, double neededMin, double neededMax)
     {
-        var task = new Box3D(5, 0, -12, 40, 30, 12);
-        var links = new ClashOpeningDecision.LinkedMatch<string>([("task", task)], covered, null);
+        ClashOpeningDecision.Taken<string> task = new(new Box3D(0, 0, -12, 60, 30, 12), new Box3D(0, 0, -10, 60, 30, 10), "task");
+        ClashOpeningDecision.Taken<string> inside = new(new Box3D(5, 5, -10, 55, 25, 10), new Box3D(-5, 0, -10, 65, 30, 10), null);
+        ClashOpeningDecision.Taken<string> other = new(new Box3D(minX, 5, -10, maxX, 25, 10), new Box3D(minX - 5, 0, -10, maxX + 5, 30, 10), null);
+        (string, Box3D) neighbour = ("neighbour", new Box3D(5, 0, -10, 70, 30, 10));
 
-        Box3D sized = ClashOpeningDecision.SizeByTasks(Required, links, bodies);
+        Box3D needed = ClashOpeningDecision.Fit([task, inside, other], () => [neighbour], (-10, 10), sizedByTasks: true).Needed;
 
-        Assert.Equal(new Box3D(minX, 0, -10, maxX, 30, 10), sized);
+        // The pipe inside the task is covered by it, so the wider neighbour is never asked for it.
+        Assert.Equal(new Box3D(neededMin, 0, -10, neededMax, 30, 10), needed);
+    }
+
+    [Fact]
+    public void WithoutSizingByTasksEveryClearanceStays()
+    {
+        ClashOpeningDecision.Taken<string> pipe = new(new Box3D(5, 5, -10, 40, 25, 10), Required, null);
+        (string, Box3D) task = ("task", new Box3D(0, 0, -10, 90, 90, 10));
+
+        (ClashOpeningDecision.LinkedMatch<string> tasks, Box3D needed) =
+            ClashOpeningDecision.Fit([pipe], () => [task], (-10, 10), sizedByTasks: false);
+
+        Assert.Equal(1, tasks.Covered);
+        Assert.Equal(Required, needed);
     }
 
     [Theory]

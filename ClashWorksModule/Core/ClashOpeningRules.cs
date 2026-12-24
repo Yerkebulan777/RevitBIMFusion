@@ -46,8 +46,8 @@ internal sealed record ClashOpeningPlanFacts(ClashOpeningMode Mode, IReadOnlyLis
 internal static class ClashOpeningRules
 {
     /// <summary>
-    /// Rule 9, then a link's element that is no box, then the clash diagonal, the last only for what would take an opening:
-    /// a tray (rule 10), and equipment or a link's task that stops short, keep the refusal the plan names for them.
+    /// Rule 9, then a link's element that is no box or stops short, then the clash diagonal, the last only for what would
+    /// take an opening: a tray (rule 10) and equipment that stops short keep the refusal the plan names for them.
     /// </summary>
     public static ClashOpeningRefusal? RefuseClash(ClashOpeningFacts clash, ClashOpeningSettings settings, double feetPerMm)
     {
@@ -64,6 +64,12 @@ internal static class ClashOpeningRules
 
         bool takesOpening = ClashOpeningDecision.TakesOpening(clash.Kind);
         bool stopsShort = ClashOpeningDecision.StopsShort(clash.Kind, clash.Body, clash.HostDepth, feetPerMm);
+        // Judged here, not with the plan: a task that already stands places nothing and would skip the plan's refusals.
+        // The link can still be corrected, so the clash is not closed as «Активн.».
+        if (clash.Kind == ClashOpeningServiceKind.Task && stopsShort)
+        {
+            return new ClashOpeningRefusal("Задание не проходит конструкцию насквозь. Исправьте его в связи.");
+        }
         bool tooLong = ClashOpeningSizing.ExceedsDiagonal(clash.Body, settings.MaxOpeningDiagonalMm, feetPerMm);
         return takesOpening && !stopsShort && tooLong
             ? new ClashOpeningRefusal($"Диагональ коллизии превышает {settings.MaxOpeningDiagonalMm} мм.")
@@ -72,7 +78,7 @@ internal static class ClashOpeningRules
 
     /// <summary>
     /// What is already in place cuts nothing new, so neither its category nor its size is judged. Otherwise rule 10 comes
-    /// first, then equipment or a link's task that stops short, then the diagonal of the opening.
+    /// first, then equipment that stops short, then the diagonal of the opening.
     /// </summary>
     public static ClashOpeningRefusal? RefusePlan(ClashOpeningPlanFacts plan, ClashOpeningSettings settings, double feetPerMm)
     {
@@ -84,13 +90,7 @@ internal static class ClashOpeningRules
         {
             return new ClashOpeningRefusal("Отверстия только для ВК, ОВ, оборудования и заданий из связи.", ClashOpeningRefusalKind.Forbidden);
         }
-        ClashOpeningFacts[] stoppingShort = [.. plan.Clashes.Where(clash => ClashOpeningDecision.StopsShort(clash.Kind, clash.Body, clash.HostDepth, feetPerMm))];
-        if (stoppingShort.Any(clash => clash.Kind == ClashOpeningServiceKind.Task))
-        {
-            // The link can still be corrected, so the clash is not closed as «Активн.».
-            return new ClashOpeningRefusal("Задание не проходит конструкцию насквозь. Исправьте его в связи.");
-        }
-        if (stoppingShort.Length > 0)
+        if (plan.Clashes.Any(clash => ClashOpeningDecision.StopsShort(clash.Kind, clash.Body, clash.HostDepth, feetPerMm)))
         {
             return new ClashOpeningRefusal("Оборудование не проходит конструкцию насквозь: отверстие запрещено.", ClashOpeningRefusalKind.Forbidden);
         }
