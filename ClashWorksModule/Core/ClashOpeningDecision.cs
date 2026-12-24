@@ -27,6 +27,11 @@ internal static class ClashOpeningDecision
         _ => false,
     };
 
+    /// <summary>Whether a body has something between the host faces and crosses a task in the opening plane: it is in that task.</summary>
+    public static bool StandsInTask(Box3D body, IReadOnlyList<Box3D> tasks, (double Min, double Max) depth, double tolerance) =>
+        !LiesOutside(body, depth, tolerance)
+        && tasks.Any(task => ClashOpeningSizing.Overlaps(body with { MinZ = task.MinZ, MaxZ = task.MaxZ }, task));
+
     // 1 mm: a face that is only touched, float noise included.
     private const double TouchFeet = 1 / 304.8;
 

@@ -142,6 +142,16 @@ public sealed class ClashOpeningDecisionTests
     public void NeighbourTaskBelongsToTheHostThroughItOrWithItsMiddleInside(double minZ, double maxZ, bool belongs) =>
         Assert.Equal(belongs, ClashOpeningDecision.IsHostsTask(new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10)));
 
+    // The task spans X and Y 0..100; the host faces are at Z -10 and 10.
+    [Theory]
+    [InlineData(10, -10, 5, true)] // ends inside the host
+    [InlineData(10, -500, -5, true)] // reaches in from outside
+    [InlineData(120, -10, 5, false)] // beside the task
+    [InlineData(10, 20, 30, false)] // nothing between the host faces
+    public void BodyStandsInATaskItCrossesBetweenTheHostFaces(double minX, double minZ, double maxZ, bool stands) =>
+        Assert.Equal(stands, ClashOpeningDecision.StandsInTask(new Box3D(minX, 10, minZ, minX + 5, 15, maxZ),
+            [new Box3D(0, 0, -5, 100, 100, 5)], (-10, 10), 0.001));
+
     [Fact]
     public void EveryServiceTakesTheSmallestLinkedTaskThatCoversIt()
     {

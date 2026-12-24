@@ -120,7 +120,8 @@ internal static class ClashOpeningTask
         SymbolChoice Symbols,
         HostedOpeningFamily? OpeningFamily,
         LinkedPlan? Linked,
-        Element[] Absorbed);
+        Element[] Absorbed,
+        string[] EndingInside);
 
     private readonly record struct ZoneSeed(Taken[] Bodies, HashSet<string> Keys);
 
@@ -524,7 +525,10 @@ internal static class ClashOpeningTask
         string? unloaded = measured.UnloadedLinks.Length > 0 && (decision.Match is not null || decision.Absorbed.Length > 0)
             ? $"Не загружены связи секции: {string.Join(", ", measured.UnloadedLinks)}. Размер не уменьшается."
             : null;
-        string?[] notes = [oversized, unloaded, ClashOpeningGeometry.CheckHostBoundsWarning(measured.HostBox, decision.Resolution.Sized)];
+        string? endingInside = decision.EndingInside.Length > 0
+            ? $"Внутри задания не проходят насквозь: ID {string.Join(", ", decision.EndingInside)}."
+            : null;
+        string?[] notes = [endingInside, oversized, unloaded, ClashOpeningGeometry.CheckHostBoundsWarning(measured.HostBox, decision.Resolution.Sized)];
         string text = string.Join(" ", notes.Where(note => note is not null));
         return text.Length > 0 ? text : null;
     }
@@ -693,10 +697,9 @@ internal static class ClashOpeningTask
         bool cutsOpening = scope.Mode == ClashOpeningMode.Opening;
         List<Taken> seedBodies = [.. measured.Clashes];
         var seedKeys = new HashSet<string>(measured.PairKeys, StringComparer.Ordinal);
-        if (cutsOpening && scope.Primary.Source.BlockingPipes is null)
-        {
-            CollectOpeningZone(query, measured, settings, seedBodies, seedKeys);
-        }
+        string[] endingInside = cutsOpening && scope.Primary.Source.BlockingPipes is null
+            ? CollectOpeningZone(query, measured, settings, seedBodies, seedKeys)
+            : [];
         Box3D fitRequired = seedBodies.Count == measured.Clashes.Length
             ? measured.Required
             : ClashOpeningDecision.Union(seedBodies.Select(item => item.Cleared));
@@ -749,7 +752,7 @@ internal static class ClashOpeningTask
         }
 
         HostedOpeningFamily? openingFamily = ResolveOpeningFamily(scope, match);
-        return new PlanDecision(match, resolution, symbols, openingFamily, linked, [.. absorbed.Select(other => other.Element)]);
+        return new PlanDecision(match, resolution, symbols, openingFamily, linked, [.. absorbed.Select(other => other.Element)], endingInside);
 
         bool CheckTaskTypeAndLevel(Candidate? candidate) =>
             scope.Mode == ClashOpeningMode.Task && candidate?.Element is FamilyInstance task
@@ -796,8 +799,9 @@ internal static class ClashOpeningTask
 
     // Builds the same opening zone whether the clash started from a link task or from an MEP service:
     // Phase A pulls in nearby link tasks within reach of the seed services; Phase B pulls in co-clashing services within
-    // reach of any link task in the zone.
-    private static void CollectOpeningZone(ExistingTargetQuery query, PlanMeasurements measured, ClashOpeningSettings settings, List<Taken> seedBodies, HashSet<string> seedKeys)
+    // reach of any link task in the zone. Returns what stands in a task but does not go through the host: the task's
+    // opening is cut all the same, so the preview names it.
+    private static string[] CollectOpeningZone(ExistingTargetQuery query, PlanMeasurements measured, ClashOpeningSettings settings, List<Taken> seedBodies, HashSet<string> seedKeys)
     {
         double depthMin = measured.Host.Depth.Min - measured.Host.OverhangFeet;
         double depthMax = measured.Host.Depth.Max + measured.Host.OverhangFeet;
@@ -842,7 +846,7 @@ internal static class ClashOpeningTask
         Box3D[] taskBodies = [.. seedBodies.Where(item => item.Task is not null).Select(item => item.Body)];
         if (taskBodies.Length == 0)
         {
-            return;
+            return [];
         }
 
         double searchMargin = query.MergeGapFeet + UnitManager.MmToFoot(settings.MaxClearanceMm) + UnitManager.MmToFoot(300);
@@ -850,6 +854,7 @@ internal static class ClashOpeningTask
             with { MinZ = measured.Host.Depth.Min, MaxZ = measured.Host.Depth.Max };
         int addedServices = 0;
         List<string> unmeasured = [];
+        List<string> endingInside = [];
         foreach (ResolvedPair pair in EnumerateNearbyServices(query.Document, query.Host, query.Frame, searched, seedKeys))
         {
             if (pair.Kind == ClashOpeningServiceKind.Task)
@@ -863,6 +868,12 @@ internal static class ClashOpeningTask
                 bool inZone = false;
                 bool inOwn = false;
                 Box3D? body = ClashOpeningGeometry.MeasureBody(pair.Source, SourceContext(pair, measured.Host), out bool meetsHost, Filter);
+                if (body is { } ending && StopsShort(pair, ending, measured.Host)
+                    && ClashOpeningDecision.StandsInTask(ending, taskBodies, measured.Host.Depth, UnitManager.MmToFoot(1)))
+                {
+                    string link = pair.Source.Link is null ? "" : $" («{pair.Source.Element.Document.Title}»)";
+                    endingInside.Add($"{ElementIdHelper.GetRaw(pair.Source.Element.Id)}{link}");
+                }
                 if (body is not { } measuredBody || !inZone || (!meetsHost && !inOwn))
                 {
                     continue;
@@ -894,6 +905,12 @@ internal static class ClashOpeningTask
             _logger.LogInformation("Clash {Clash}: found {Count} co-clashing service(s) inside task zone",
                 query.Clash, addedServices);
         }
+        if (endingInside.Count > 0)
+        {
+            _logger.LogWarning("Clash {Clash}: inside a task but not through the host: {Elements}",
+                query.Clash, string.Join(", ", endingInside));
+        }
+        return [.. endingInside];
 
         bool InAnyTaskReach(ClashOpeningServiceKind kind, Box3D body, double clearanceFeet)
         {
