@@ -232,62 +232,37 @@ internal static class ClashOpeningTask
 
         using OpeningPlan plan = BuildPlan(request);
 
-        // A link is read-only: its tasks are reported or refused, never replaced by ours.
-        if (plan.Linked is { ReplacesOurs: true } linked)
+        bool blocked = plan.Linked is { Blocks: true };
+        bool standing = plan.Linked is { ReplacesOurs: true }
+            || plan is { Action: ClashOpeningActionKind.AlreadyCurrent, ExistingElement: not null };
+        // The press does only what the button promised; several clashes at once promised nothing.
+        if (!blocked && (resolveOnly ? !standing : standing && singleIssue is not null))
         {
-            ClashOpeningPreview? linkedPreview = singleIssue is null ? null : ToPreview(singleIssue, plan);
-            bool changed = !linked.Blocks && singleIssue is not null && !resolveOnly;
-            return new ClashOpeningExecutionResult(!linked.Blocks && !changed, changed ? ModelChanged : linked.Note,
-                linkedPreview, ResolveNow: !linked.Blocks && !changed && resolveOnly);
-        }
-
-        if (plan.Action == ClashOpeningActionKind.AlreadyCurrent && plan.ExistingElement is { } current)
-        {
-            if (singleIssue is not null && !resolveOnly)
-            {
-                return new ClashOpeningExecutionResult(false, ModelChanged, ToPreview(singleIssue, plan));
-            }
-            _logger.LogInformation(
-                "Clash {Clash}: opening {Mode} already current: id={Id}, host={HostId}",
-                request.Clash,
-                plan.Mode,
-                ElementIdHelper.GetRaw(current.Id),
-                ElementIdHelper.GetRaw(plan.Host.Element.Id));
-            uiDocument.Selection.SetElementIds([current.Id]);
-            uiDocument.RefreshActiveView();
-            string noun = plan.Mode == ClashOpeningMode.Opening ? "Отверстие" : "Задание";
-            ClashOpeningPreview? preview = singleIssue is null ? null : ToPreview(singleIssue, plan);
-            // Nothing is placed: the clash is resolved right away.
-            return new ClashOpeningExecutionResult(true, $"{noun} уже актуально (ID {ElementIdHelper.GetRaw(current.Id)}).", preview, ResolveNow: resolveOnly, ElementId: current.Id);
-        }
-
-        if (resolveOnly)
-        {
-            string existingText = plan.ExistingElement is { } existing
-                ? ElementIdHelper.GetRaw(existing.Id).ToString(CultureInfo.InvariantCulture)
-                : "none";
             _logger.LogWarning(
-                "Clash {Clash}: resolve-only {Mode} aborted because model changed (action={Action}, existing={Existing})",
+                "Clash {Clash}: {Mode} press aborted because model changed (resolveOnly={ResolveOnly}, action={Action}, existing={Existing})",
                 request.Clash,
                 plan.Mode,
+                resolveOnly,
                 plan.Action,
-                existingText);
+                plan.ExistingElement is { } existing ? ElementIdHelper.GetRaw(existing.Id).ToString(CultureInfo.InvariantCulture) : "none");
             return new ClashOpeningExecutionResult(false, ModelChanged, singleIssue is null ? null : ToPreview(singleIssue, plan));
         }
 
-        (ElementId id, string message) = plan.Mode == ClashOpeningMode.Opening
-            ? ExecuteOpening(document, plan)
-            : ExecuteTask(document, plan);
-
-        uiDocument.Selection.SetElementIds([id]);
-        uiDocument.RefreshActiveView();
-
-        ClashOpeningPreview? updatedPreview = singleIssue is null
-            ? null
-            : ToPreview(singleIssue, plan, ElementIdHelper.GetRaw(id));
-        return new ClashOpeningExecutionResult(true, message, updatedPreview, ElementId: id)
+        ClashAutoFixExecutionResult applied = ApplyPlan(document, plan);
+        bool succeeded = applied.Outcome != ClashAutoFixOutcome.Skipped;
+        bool placed = succeeded && applied.Outcome != ClashAutoFixOutcome.AlreadyCurrent;
+        if (applied.ElementId is { } id)
         {
-            IntersectionRemoved = plan.Mode == ClashOpeningMode.Opening,
+            uiDocument.Selection.SetElementIds([id]);
+            uiDocument.RefreshActiveView();
+        }
+
+        long? placedId = placed && applied.ElementId is { } newId ? ElementIdHelper.GetRaw(newId) : null;
+        ClashOpeningPreview? updatedPreview = singleIssue is null ? null : ToPreview(singleIssue, plan, placedId);
+        // With nothing placed, the press itself resolves the clash.
+        return new ClashOpeningExecutionResult(succeeded, applied.Message, updatedPreview, ResolveNow: succeeded && resolveOnly, ElementId: applied.ElementId)
+        {
+            IntersectionRemoved = placed && plan.Mode == ClashOpeningMode.Opening,
         };
     }
 
@@ -350,40 +325,47 @@ internal static class ClashOpeningTask
 
         using (plan)
         {
-            if (plan.Linked is { ReplacesOurs: true } linked)
-            {
-                return new ClashAutoFixExecutionResult(
-                    linked.Blocks ? ClashAutoFixOutcome.Skipped : ClashAutoFixOutcome.AlreadyCurrent,
-                    linked.Note);
-            }
-
-            if (plan.Action == ClashOpeningActionKind.AlreadyCurrent && plan.ExistingElement is { } current)
-            {
-                _logger.LogInformation(
-                    "Clash {Clash}: auto-fix {Mode} already current: id={Id}, host={HostId}",
-                    request.Clash,
-                    plan.Mode,
-                    ElementIdHelper.GetRaw(current.Id),
-                    ElementIdHelper.GetRaw(plan.Host.Element.Id));
-                string noun = plan.Mode == ClashOpeningMode.Opening ? "Отверстие" : "Задание";
-                return new ClashAutoFixExecutionResult(
-                    ClashAutoFixOutcome.AlreadyCurrent,
-                    $"{noun} уже актуально (ID {ElementIdHelper.GetRaw(current.Id)}).",
-                    current.Id);
-            }
-
-            (ElementId id, string message) = plan.Mode == ClashOpeningMode.Opening
-                ? ExecuteOpening(document, plan)
-                : ExecuteTask(document, plan);
-
-            ClashAutoFixOutcome outcome = plan.Action switch
-            {
-                ClashOpeningActionKind.Update => ClashAutoFixOutcome.Updated,
-                ClashOpeningActionKind.Merge => ClashAutoFixOutcome.Merged,
-                _ => ClashAutoFixOutcome.Created,
-            };
-            return new ClashAutoFixExecutionResult(outcome, message, id);
+            return ApplyPlan(document, plan);
         }
+    }
+
+    // The only place that applies a plan, for the press and the auto-fix alike.
+    private static ClashAutoFixExecutionResult ApplyPlan(Document document, OpeningPlan plan)
+    {
+        // A link is read-only: its tasks are reported or refused, never replaced by ours.
+        if (plan.Linked is { ReplacesOurs: true } linked)
+        {
+            return new ClashAutoFixExecutionResult(
+                linked.Blocks ? ClashAutoFixOutcome.Skipped : ClashAutoFixOutcome.AlreadyCurrent,
+                linked.Note);
+        }
+
+        if (plan.Action == ClashOpeningActionKind.AlreadyCurrent && plan.ExistingElement is { } current)
+        {
+            _logger.LogInformation(
+                "Clash {Clash}: opening {Mode} already current: id={Id}, host={HostId}",
+                plan.Clash,
+                plan.Mode,
+                ElementIdHelper.GetRaw(current.Id),
+                ElementIdHelper.GetRaw(plan.Host.Element.Id));
+            string noun = plan.Mode == ClashOpeningMode.Opening ? "Отверстие" : "Задание";
+            return new ClashAutoFixExecutionResult(
+                ClashAutoFixOutcome.AlreadyCurrent,
+                $"{noun} уже актуально (ID {ElementIdHelper.GetRaw(current.Id)}).",
+                current.Id);
+        }
+
+        (ElementId id, string message) = plan.Mode == ClashOpeningMode.Opening
+            ? ExecuteOpening(document, plan)
+            : ExecuteTask(document, plan);
+
+        ClashAutoFixOutcome outcome = plan.Action switch
+        {
+            ClashOpeningActionKind.Update => ClashAutoFixOutcome.Updated,
+            ClashOpeningActionKind.Merge => ClashAutoFixOutcome.Merged,
+            _ => ClashAutoFixOutcome.Created,
+        };
+        return new ClashAutoFixExecutionResult(outcome, message, id);
     }
 
     private static OpeningPlan BuildPlan(OpeningPlanRequest request)
