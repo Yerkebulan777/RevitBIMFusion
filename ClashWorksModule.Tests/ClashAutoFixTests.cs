@@ -119,15 +119,15 @@ public sealed class ClashAutoFixTests
     public void SummaryNamesOnlyFixedClashesThatTookASubstitute()
     {
         var summary = new ClashAutoFixSummary(3);
-        summary.Record(new ClashAutoFixStepResult(MakeIssue("Fixed", 1), ClashAutoFixOutcome.Created, "", Substituted: true));
-        summary.Record(new ClashAutoFixStepResult(MakeIssue("Untouched", 2), ClashAutoFixOutcome.Failed, "", Substituted: true));
-        summary.Record(new ClashAutoFixStepResult(MakeIssue("Left", 3), ClashAutoFixOutcome.Skipped, "", Substituted: true));
+        summary.Record(new ClashAutoFixStepResult(MakeIssue("Fixed", 1), ClashFixOutcome.Created, "", Substituted: true));
+        summary.Record(new ClashAutoFixStepResult(MakeIssue("Untouched", 2), ClashFixOutcome.Failed, "", Substituted: true));
+        summary.Record(new ClashAutoFixStepResult(MakeIssue("Left", 3), ClashFixOutcome.Skipped, "", Substituted: true));
 
         Assert.Equal(["Fixed"], summary.SubstitutedClashes);
         Assert.Contains("Проверьте замену элемента в коллизиях: Fixed.", summary.FormatSummary());
 
         var onlySubstitute = new ClashAutoFixSummary(1);
-        onlySubstitute.Record(new ClashAutoFixStepResult(MakeIssue("Fixed", 1), ClashAutoFixOutcome.Created, "", Substituted: true));
+        onlySubstitute.Record(new ClashAutoFixStepResult(MakeIssue("Fixed", 1), ClashFixOutcome.Created, "", Substituted: true));
         Assert.Equal(ClashMessageSeverity.Warning, onlySubstitute.Severity);
     }
 
@@ -135,7 +135,7 @@ public sealed class ClashAutoFixTests
     public void SummaryCountsTrimmedWalls()
     {
         var summary = new ClashAutoFixSummary(1);
-        summary.Record(new ClashAutoFixStepResult(MakeIssue("A", 1), ClashAutoFixOutcome.Trimmed, ""));
+        summary.Record(new ClashAutoFixStepResult(MakeIssue("A", 1), ClashFixOutcome.Trimmed, ""));
 
         Assert.True(summary.HasModelChanges);
         Assert.Contains("стена подрезана: 1", summary.FormatSummary());
@@ -188,7 +188,7 @@ public sealed class ClashAutoFixTests
     public void SummaryCountsJoinedWalls()
     {
         var summary = new ClashAutoFixSummary(1);
-        summary.Record(new ClashAutoFixStepResult(MakeIssue("A", 1), ClashAutoFixOutcome.Joined, ""));
+        summary.Record(new ClashAutoFixStepResult(MakeIssue("A", 1), ClashFixOutcome.Joined, ""));
 
         Assert.True(summary.HasModelChanges);
         Assert.Contains("геометрия объединена: 1", summary.FormatSummary());
@@ -394,7 +394,7 @@ public sealed class ClashAutoFixTests
         var step = Assert.IsType<ClashPaneAutoFixStep>(Assert.Single(host.RaisedRequests).Request);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step.Issue, ClashAutoFixOutcome.Skipped, "запрещено", Forbidden: true),
+            AutoFixStep = new ClashAutoFixStepResult(step.Issue, ClashFixOutcome.Skipped, "запрещено", Forbidden: true),
         });
         await vm.PendingResolution;
 
@@ -421,7 +421,7 @@ public sealed class ClashAutoFixTests
         Assert.Equal("F1", step.Issue.Name);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step.Issue, ClashAutoFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 2001),
+            AutoFixStep = new ClashAutoFixStepResult(step.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 2001),
         });
         await vm.PendingResolution;
 
@@ -508,7 +508,7 @@ public sealed class ClashAutoFixTests
         Assert.Equal("C1", step0.Issue.Name);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashAutoFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
         });
 
         // Step 1: Merged (ReadyToResolve)
@@ -517,7 +517,7 @@ public sealed class ClashAutoFixTests
         Assert.Equal("C2", step1.Issue.Name);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step1.Issue, ClashAutoFixOutcome.Merged, "ok", ReadyToResolve: true, ElementId: 1002),
+            AutoFixStep = new ClashAutoFixStepResult(step1.Issue, ClashFixOutcome.Merged, "ok", ReadyToResolve: true, ElementId: 1002),
         });
 
         // Step 2: AlreadyCurrent (ReadyToResolve)
@@ -525,7 +525,7 @@ public sealed class ClashAutoFixTests
         Assert.Equal("C3", step2.Issue.Name);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step2.Issue, ClashAutoFixOutcome.AlreadyCurrent, "ok", ReadyToResolve: true, ElementId: 1003),
+            AutoFixStep = new ClashAutoFixStepResult(step2.Issue, ClashFixOutcome.AlreadyCurrent, "ok", ReadyToResolve: true, ElementId: 1003),
         });
 
         // Step 3: Skipped
@@ -533,7 +533,7 @@ public sealed class ClashAutoFixTests
         Assert.Equal("C4", step3.Issue.Name);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step3.Issue, ClashAutoFixOutcome.Skipped, "too thin"),
+            AutoFixStep = new ClashAutoFixStepResult(step3.Issue, ClashFixOutcome.Skipped, "too thin"),
         });
 
         // Step 4: Failed
@@ -541,7 +541,7 @@ public sealed class ClashAutoFixTests
         Assert.Equal("C5", step4.Issue.Name);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step4.Issue, ClashAutoFixOutcome.Failed, "error"),
+            AutoFixStep = new ClashAutoFixStepResult(step4.Issue, ClashFixOutcome.Failed, "error"),
         });
 
         await vm.PendingResolution;
@@ -599,7 +599,7 @@ public sealed class ClashAutoFixTests
 
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashAutoFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
         });
         await vm.PendingResolution;
 
@@ -632,7 +632,7 @@ public sealed class ClashAutoFixTests
         var step0 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashAutoFixOutcome.Created, "ok", ReadyToResolve: false, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: false, ElementId: 1001),
         });
         await vm.PendingResolution;
 
@@ -660,7 +660,7 @@ public sealed class ClashAutoFixTests
         var step0 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashAutoFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
         });
         await vm.PendingResolution;
 
@@ -803,7 +803,7 @@ public sealed class ClashAutoFixTests
         vm.ApplyUpdate(new ClashPaneUpdate("stale message", null, false)
         {
             Severity = ClashMessageSeverity.Error,
-            AutoFixStep = new ClashAutoFixStepResult(c1, ClashAutoFixOutcome.Failed, "stale"),
+            AutoFixStep = new ClashAutoFixStepResult(c1, ClashFixOutcome.Failed, "stale"),
         });
 
         Assert.Equal(statusBefore, vm.StatusText);
@@ -828,7 +828,7 @@ public sealed class ClashAutoFixTests
         host.Dispatch = action => posted.Add(action);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashAutoFixOutcome.Created, "ok", ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ElementId: 1001),
         });
 
         Assert.DoesNotContain(host.RaisedRequests, r => r.Request is ClashPaneRefreshView);
@@ -862,7 +862,7 @@ public sealed class ClashAutoFixTests
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
             Severity = ClashMessageSeverity.Warning,
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashAutoFixOutcome.Skipped, "Откройте модель этого отчёта.", Aborted: true),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Skipped, "Откройте модель этого отчёта.", Aborted: true),
         });
 
         Assert.False(vm.IsAutoFixRunning);
@@ -893,7 +893,7 @@ public sealed class ClashAutoFixTests
         var step0 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashAutoFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
         });
 
         var step1 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
@@ -905,7 +905,7 @@ public sealed class ClashAutoFixTests
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
             Severity = ClashMessageSeverity.Warning,
-            AutoFixStep = new ClashAutoFixStepResult(step1.Issue, ClashAutoFixOutcome.Skipped, "Автоисправление остановлено.", Aborted: true),
+            AutoFixStep = new ClashAutoFixStepResult(step1.Issue, ClashFixOutcome.Skipped, "Автоисправление остановлено.", Aborted: true),
         });
         await vm.PendingResolution;
 
@@ -949,7 +949,7 @@ public sealed class ClashAutoFixTests
             MissingLinks = [step0.Issue.SecondElement!],
             ReplaceMissingLinks = false,
             Severity = ClashMessageSeverity.Error,
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashAutoFixOutcome.Failed, "Связь не найдена: OV."),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Failed, "Связь не найдена: OV."),
         });
 
         var nextStep = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
@@ -959,7 +959,7 @@ public sealed class ClashAutoFixTests
 
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(nextStep.Issue, ClashAutoFixOutcome.Created, "ok", ElementId: 3001),
+            AutoFixStep = new ClashAutoFixStepResult(nextStep.Issue, ClashFixOutcome.Created, "ok", ElementId: 3001),
         });
 
         Assert.False(vm.IsAutoFixRunning);
@@ -1022,7 +1022,7 @@ public sealed class ClashAutoFixTests
 
         vmB.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashAutoFixOutcome.Created, "ok", ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ElementId: 1001),
         });
 
         var step1 = Assert.IsType<ClashPaneAutoFixStep>(hostB.RaisedRequests[^1].Request);
@@ -1091,7 +1091,7 @@ public sealed class ClashAutoFixTests
         var step0 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashAutoFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Created, "ok", ReadyToResolve: true, ElementId: 1001),
         });
 
         var postedDuringSave = new List<Action>();
@@ -1099,7 +1099,7 @@ public sealed class ClashAutoFixTests
         var step1 = Assert.IsType<ClashPaneAutoFixStep>(host.RaisedRequests[^1].Request);
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
-            AutoFixStep = new ClashAutoFixStepResult(step1.Issue, ClashAutoFixOutcome.Failed, "boom"),
+            AutoFixStep = new ClashAutoFixStepResult(step1.Issue, ClashFixOutcome.Failed, "boom"),
         });
 
         // Batch resolution save is still in flight: selection preview must not be queued.

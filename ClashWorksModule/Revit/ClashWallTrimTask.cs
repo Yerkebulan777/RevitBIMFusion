@@ -18,17 +18,17 @@ internal static class ClashWallTrimTask
     }
 
     /// <param name="request">The wall to trim comes first, what cuts it second.</param>
-    public static ClashAutoFixExecutionResult Execute(ClashWallFixRequest request)
+    public static ClashFixResult Execute(ClashWallFixRequest request)
     {
         (Document document, ClashOpeningElement target, ClashOpeningElement cutter, ClashWallGroupSettings? groups, ClashOpeningSettings settings, string clash) = request;
         var wall = (Wall)target.Element;
         if (groups is not null && !ClashWallScanHandler.IsCut(groups, ClashHostKind.Wall, wall, cutter, request.ElementType))
         {
-            return Skipped("Конструкция или тип элемента не в группе «Авто».");
+            return ClashFixResult.Skipped("Конструкция или тип элемента не в группе «Авто».");
         }
         if (WallRefusal(wall, cutter) is { } refusal)
         {
-            return Skipped(refusal);
+            return ClashFixResult.Skipped(refusal);
         }
         var location = (LocationCurve)wall.Location;
         var line = (Line)location.Curve;
@@ -40,7 +40,7 @@ internal static class ClashWallTrimTask
                 ClashGeometryExtractor.ExtractElementSolidsAndMeshes(cutter.Element, cutter.ToProject);
             if (ClashWallJoinTask.Overlap(own, other) is not { } overlap)
             {
-                return Skipped("Не удалось проверить пересечение элементов.");
+                return ClashFixResult.Skipped("Не удалось проверить пересечение элементов.");
             }
 
             var pieces = new List<Solid>();
@@ -49,7 +49,7 @@ internal static class ClashWallTrimTask
                 double volume = overlap.Sum(solid => Math.Abs(solid.Volume));
                 if (volume <= ClashOpeningGeometry.MinimumIntersectionVolume)
                 {
-                    return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Пересечения уже нет.");
+                    return new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Пересечения уже нет.");
                 }
                 foreach (Solid solid in overlap.Where(item => Math.Abs(item.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume))
                 {
@@ -73,14 +73,14 @@ internal static class ClashWallTrimTask
                             clash, ElementIdHelper.GetRaw(wall.Id), UnitManager.FootToMm(wall.Width),
                             UnitManager.FootToMm(Math.Abs(piece.Volume) / frontArea), backArea / frontArea,
                             UnitManager.FootToMm(shift), pieces.Count);
-                        return Skipped("Пересечение неполное или под углом: исправьте вручную.");
+                        return ClashFixResult.Skipped("Пересечение неполное или под углом: исправьте вручную.");
                     }
 
                     Facade facade = Project([piece], origin, line.Direction);
                     if (ClashWallJoinRules.ExceedsTrim(facade.MaxU - facade.MinU, facade.MaxZ - facade.MinZ,
                             UnitManager.MmToFoot(settings.MaxTrimMm)))
                     {
-                        return Skipped(TooDeep(settings));
+                        return ClashFixResult.Skipped(TooDeep(settings));
                     }
                     shapes.Add((facade, frontArea, Bounds(Points(piece))));
                     // The longer face covers a mitred end; the shorter one would leave a sliver.
@@ -90,7 +90,7 @@ internal static class ClashWallTrimTask
                 FamilyInstance[] inserts = Inserts(document, wall);
                 if (inserts.Any(insert => Touches(insert, shapes.Select(shape => shape.Box))))
                 {
-                    return Skipped("Пересечение задевает вставку стены: исправьте вручную.");
+                    return ClashFixResult.Skipped("Пересечение задевает вставку стены: исправьте вручную.");
                 }
 
                 Facade whole = Project(own.Solids, origin, line.Direction);
@@ -102,7 +102,7 @@ internal static class ClashWallTrimTask
                 if (fit == ClashWallFit.None)
                 {
                     return IsAttached(wall)
-                        ? Skipped("Верх или низ стены присоединён: исправьте вручную.")
+                        ? ClashFixResult.Skipped("Верх или низ стены присоединён: исправьте вручную.")
                         : ClashWallProfileTask.Execute(
                             document, wall, faces, () => IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.PrismTolerance), clash);
                 }
@@ -131,12 +131,12 @@ internal static class ClashWallTrimTask
 
                 if (id is null)
                 {
-                    return Skipped(reason ?? "Revit не изменил стену.");
+                    return ClashFixResult.Skipped(reason ?? "Revit не изменил стену.");
                 }
 
                 _logger.LogInformation("Clash {Clash}: wall trimmed: wall={Wall}, fit={Fit}",
                     clash, ElementIdHelper.GetRaw(wall.Id), fit);
-                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Trimmed,
+                return new ClashFixResult(ClashFixOutcome.Trimmed,
                     fit is ClashWallFit.Top or ClashWallFit.Bottom ? "Смещение стены изменено." : "Конец стены передвинут.", id);
             }
             finally
@@ -149,10 +149,8 @@ internal static class ClashWallTrimTask
         {
             _logger.LogWarning(ex, "Clash {Clash}: wall not trimmed: {Reason}; {Details}",
                 clash, ex.Message, (ex as ClashOpeningException)?.Details);
-            return Skipped(ex is ClashOpeningException ? ex.Message : "Не удалось подрезать стену.");
+            return ClashFixResult.Skipped(ex is ClashOpeningException ? ex.Message : "Не удалось подрезать стену.");
         }
-
-        static ClashAutoFixExecutionResult Skipped(string reason) => new(ClashAutoFixOutcome.Skipped, reason);
     }
 
     /// <summary>Why a press would refuse to trim, as far as the preview can tell; null when it would not.</summary>

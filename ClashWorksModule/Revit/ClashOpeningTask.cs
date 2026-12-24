@@ -32,14 +32,18 @@ internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Messag
     public bool IntersectionRemoved { get; init; }
 }
 
-internal sealed record ClashAutoFixExecutionResult(
-    ClashAutoFixOutcome Outcome,
+/// <summary>What fixing one clash did to the model, for the press and the auto-fix alike.</summary>
+internal sealed record ClashFixResult(
+    ClashFixOutcome Outcome,
     string Message,
     ElementId? ElementId = null,
     bool NoIntersection = false,
     bool RequiresClearCheck = false,
     bool Abort = false,
-    bool Forbidden = false);
+    bool Forbidden = false)
+{
+    public static ClashFixResult Skipped(string reason) => new(ClashFixOutcome.Skipped, reason);
+}
 
 /// <summary>One clash whose task or opening is previewed.</summary>
 internal sealed record OpeningPreviewRequest(
@@ -63,6 +67,7 @@ internal static class ClashOpeningTask
     private sealed record ResolvedPair(ClashOpeningElement Host, ClashOpeningElement Source, ClashOpeningServiceKind Kind)
     {
         public string Key => ClashOpeningSearch.PairKey(Source, Host);
+        public bool HostIsFloor => Host.Element is Floor;
     }
 
     // What every step of one plan works with. The frame belongs to the plan once it is built.
@@ -141,6 +146,14 @@ internal static class ClashOpeningTask
         LinkedPlan? Linked,
         string Clash) : IDisposable
     {
+        /// <summary>The link's tasks that stand instead of ours or forbid placing; null when the plan is ours to apply.</summary>
+        public LinkedPlan? LinkedInstead => Linked is { ReplacesOurs: true } ? Linked : null;
+
+        /// <summary>Our task or opening that already fits; null when it must be placed or changed.</summary>
+        public Element? CurrentElement => Action == ClashOpeningActionKind.AlreadyCurrent ? ExistingElement : null;
+
+        public bool PlacesNothing => LinkedInstead is not null || CurrentElement is not null;
+
         public void Dispose() => Frame.Dispose();
     }
 
@@ -236,24 +249,26 @@ internal static class ClashOpeningTask
         using OpeningPlan plan = BuildPlan(request);
 
         bool blocked = plan.Linked is { Blocks: true };
-        bool standing = plan.Linked is { ReplacesOurs: true }
-            || plan is { Action: ClashOpeningActionKind.AlreadyCurrent, ExistingElement: not null };
         // The press does only what the button promised; several clashes at once promised nothing.
-        if (!blocked && (resolveOnly ? !standing : standing && singleIssue is not null))
+        bool changed = resolveOnly ? !plan.PlacesNothing : plan.PlacesNothing && singleIssue is not null;
+        if (!blocked && changed)
         {
+            string existingText = plan.ExistingElement is { } existing
+                ? ElementIdHelper.GetRaw(existing.Id).ToString(CultureInfo.InvariantCulture)
+                : "none";
             _logger.LogWarning(
                 "Clash {Clash}: {Mode} press aborted because model changed (resolveOnly={ResolveOnly}, action={Action}, existing={Existing})",
                 request.Clash,
                 plan.Mode,
                 resolveOnly,
                 plan.Action,
-                plan.ExistingElement is { } existing ? ElementIdHelper.GetRaw(existing.Id).ToString(CultureInfo.InvariantCulture) : "none");
+                existingText);
             return new ClashOpeningExecutionResult(false, ModelChanged, singleIssue is null ? null : ToPreview(singleIssue, plan));
         }
 
-        ClashAutoFixExecutionResult applied = ApplyPlan(document, plan);
-        bool succeeded = applied.Outcome != ClashAutoFixOutcome.Skipped;
-        bool placed = succeeded && applied.Outcome != ClashAutoFixOutcome.AlreadyCurrent;
+        ClashFixResult applied = ApplyPlan(document, plan);
+        bool succeeded = applied.Outcome != ClashFixOutcome.Skipped;
+        bool placed = succeeded && applied.Outcome != ClashFixOutcome.AlreadyCurrent;
         if (applied.ElementId is { } id)
         {
             uiDocument.Selection.SetElementIds([id]);
@@ -269,7 +284,7 @@ internal static class ClashOpeningTask
         };
     }
 
-    public static ClashAutoFixExecutionResult ExecuteAutoFix(
+    public static ClashFixResult ExecuteAutoFix(
         Document document,
         OpeningPlanRequest request,
         ClashWallGroupSettings? wallGroupSettings,
@@ -277,7 +292,7 @@ internal static class ClashOpeningTask
     {
         if (request.Pairs.Count != 1)
         {
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Выберите одну коллизию.");
+            return ClashFixResult.Skipped("Выберите одну коллизию.");
         }
 
         (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
@@ -289,7 +304,7 @@ internal static class ClashOpeningTask
 
         if (!IsOpeningPair(first.Element, second.Element))
         {
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Нужна коллизия стены или плиты с трубой, воздуховодом или оборудованием.");
+            return ClashFixResult.Skipped("Нужна коллизия стены или плиты с трубой, воздуховодом или оборудованием.");
         }
 
         (ClashOpeningElement host, ClashOpeningElement service) = HostFirst(first, second);
@@ -303,13 +318,13 @@ internal static class ClashOpeningTask
             };
         if (hostKind == ClashHostKind.None)
         {
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Нужна базовая стена или перекрытие этой модели.");
+            return ClashFixResult.Skipped("Нужна базовая стена или перекрытие этой модели.");
         }
         if (wallGroupSettings is not null && !ClashWallScanHandler.IsCut(wallGroupSettings, hostKind, host.Element, service, issue.ElementTypeName,
                 // With a row of the service itself, the reported type is the service's and must still match.
                 reportNamedLayer: service.FromLayer && issue.ServiceRow is null))
         {
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, "Конструкция или тип элемента не в группе «Авто».");
+            return ClashFixResult.Skipped("Конструкция или тип элемента не в группе «Авто».");
         }
 
         OpeningPlan plan;
@@ -320,7 +335,7 @@ internal static class ClashOpeningTask
         catch (ClashOpeningException ex)
         {
             _logger.LogWarning(ex, "Clash {Clash}: auto-fix skipped: {Reason}", request.Clash, ex.Message);
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Skipped, ex.Message,
+            return new ClashFixResult(ClashFixOutcome.Skipped, ex.Message,
                 NoIntersection: ex.NoIntersection,
                 Forbidden: ex.Forbidden);
         }
@@ -332,17 +347,17 @@ internal static class ClashOpeningTask
     }
 
     // The only place that applies a plan, for the press and the auto-fix alike.
-    private static ClashAutoFixExecutionResult ApplyPlan(Document document, OpeningPlan plan)
+    private static ClashFixResult ApplyPlan(Document document, OpeningPlan plan)
     {
         // A link is read-only: its tasks are reported or refused, never replaced by ours.
-        if (plan.Linked is { ReplacesOurs: true } linked)
+        if (plan.LinkedInstead is { } linked)
         {
-            return new ClashAutoFixExecutionResult(
-                linked.Blocks ? ClashAutoFixOutcome.Skipped : ClashAutoFixOutcome.AlreadyCurrent,
+            return new ClashFixResult(
+                linked.Blocks ? ClashFixOutcome.Skipped : ClashFixOutcome.AlreadyCurrent,
                 linked.Note);
         }
 
-        if (plan.Action == ClashOpeningActionKind.AlreadyCurrent && plan.ExistingElement is { } current)
+        if (plan.CurrentElement is { } current)
         {
             _logger.LogInformation(
                 "Clash {Clash}: opening {Mode} already current: id={Id}, host={HostId}",
@@ -351,8 +366,8 @@ internal static class ClashOpeningTask
                 ElementIdHelper.GetRaw(current.Id),
                 ElementIdHelper.GetRaw(plan.Host.Element.Id));
             string noun = plan.Mode == ClashOpeningMode.Opening ? "Отверстие" : "Задание";
-            return new ClashAutoFixExecutionResult(
-                ClashAutoFixOutcome.AlreadyCurrent,
+            return new ClashFixResult(
+                ClashFixOutcome.AlreadyCurrent,
                 $"{noun} уже актуально (ID {ElementIdHelper.GetRaw(current.Id)}).",
                 current.Id);
         }
@@ -361,13 +376,13 @@ internal static class ClashOpeningTask
             ? ExecuteOpening(document, plan)
             : ExecuteTask(document, plan);
 
-        ClashAutoFixOutcome outcome = plan.Action switch
+        ClashFixOutcome outcome = plan.Action switch
         {
-            ClashOpeningActionKind.Update => ClashAutoFixOutcome.Updated,
-            ClashOpeningActionKind.Merge => ClashAutoFixOutcome.Merged,
-            _ => ClashAutoFixOutcome.Created,
+            ClashOpeningActionKind.Update => ClashFixOutcome.Updated,
+            ClashOpeningActionKind.Merge => ClashFixOutcome.Merged,
+            _ => ClashFixOutcome.Created,
         };
-        return new ClashAutoFixExecutionResult(outcome, message, id);
+        return new ClashFixResult(outcome, message, id);
     }
 
     private static OpeningPlan BuildPlan(OpeningPlanRequest request)
@@ -555,7 +570,8 @@ internal static class ClashOpeningTask
         {
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
             // After the measurement, so a clash that is gone still reports no intersection.
-            var clash = new ClashOpeningFacts(pair.Kind, body, host.Depth, pair.Host.Element is Floor, ServiceAxesZ(pair));
+            double[]? serviceAxesZ = ServiceAxesZ(pair);
+            var clash = new ClashOpeningFacts(pair.Kind, body, host.Depth, pair.HostIsFloor, serviceAxesZ);
             ClashOpeningRefusal? clashRefusal = ClashOpeningRules.RefuseClash(clash, settings, UnitManager.MmToFoot(1));
             if (clashRefusal is not null)
             {
@@ -574,7 +590,7 @@ internal static class ClashOpeningTask
 
     // Read on a floor only, where a run along the slab matters.
     private static double[]? ServiceAxesZ(ResolvedPair pair) =>
-        pair.Host.Element is Floor && pair.Kind is (ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct)
+        ClashOpeningRules.CanLieAlongSlab(pair.Kind, pair.HostIsFloor)
             ? [.. pair.Source.ServiceDirections().Select(direction => direction.Z)]
             : null;
 
@@ -692,8 +708,17 @@ internal static class ClashOpeningTask
             foreach ((ClashOpeningElement source, ClashOpeningServiceKind kind) in services)
             {
                 var pair = new ResolvedPair(scope.Primary.Host, source, kind);
+                if (measured.PairKeys.Contains(pair.Key))
+                {
+                    continue;
+                }
                 // A run along the slab takes no opening and widens none.
-                if (!measured.PairKeys.Contains(pair.Key) && !ClashOpeningRules.LiesAlongSlab(kind, pair.Host.Element is Floor, ServiceAxesZ(pair)) && MeasureStanding(pair, measured.Host, searched) is { } body)
+                double[]? serviceAxesZ = ServiceAxesZ(pair);
+                if (ClashOpeningRules.LiesAlongSlab(kind, pair.HostIsFloor, serviceAxesZ))
+                {
+                    continue;
+                }
+                if (MeasureStanding(pair, measured.Host, searched) is { } body)
                 {
                     bodies.Add(body);
                     needed = needed.Union(WithClearance(body, kind, settings, measured.Host));
@@ -771,7 +796,7 @@ internal static class ClashOpeningTask
         ClashOpeningActionKind displayAction = appliedElementId.HasValue ? ClashOpeningActionKind.AlreadyCurrent : plan.Action;
         // A link's task only sizing our cut is not what gets updated or merged.
         long? existingId = appliedElementId
-            ?? (plan.Linked is { ReplacesOurs: true } linked ? linked.Id
+            ?? (plan.LinkedInstead is { } linked ? linked.Id
                 : plan.ExistingElement is { } existing ? ElementIdHelper.GetRaw(existing.Id) : null);
         string[] symbolNames = plan.Symbols.TypeNames;
 

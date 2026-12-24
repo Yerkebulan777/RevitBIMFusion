@@ -84,45 +84,30 @@ internal sealed record ClashOpeningSettings(
 
     public static ClashOpeningSettings Load(string? path = null)
     {
-        string targetPath = path ?? FilePath;
-        if (!File.Exists(targetPath))
+        if (ClashSettingsFile.Load(path ?? FilePath, RootName) is not { } root)
         {
             return new ClashOpeningSettings();
         }
 
-        try
-        {
-            XDocument document = XDocument.Load(targetPath);
-            XElement? root = document.Root;
-            if (root is null || root.Name != RootName)
-            {
-                return new ClashOpeningSettings();
-            }
-
-            var defaults = new ClashOpeningSettings();
-            var loaded = new ClashOpeningSettings(
-                PipeClearanceMm: ReadDouble(root, nameof(PipeClearanceMm), defaults.PipeClearanceMm),
-                DuctClearanceMm: ReadDouble(root, nameof(DuctClearanceMm), defaults.DuctClearanceMm),
-                TrayClearanceMm: ReadDouble(root, nameof(TrayClearanceMm), defaults.TrayClearanceMm),
-                SizeStepMm: ReadDouble(root, nameof(SizeStepMm), defaults.SizeStepMm),
-                ElevationStepMm: ReadDouble(root, nameof(ElevationStepMm), defaults.ElevationStepMm),
-                MergeGapMm: ReadDouble(root, nameof(MergeGapMm), defaults.MergeGapMm),
-                LocalHostMode: ReadMode(root, nameof(LocalHostMode), defaults.LocalHostMode),
-                WallSymbolName: root.Element(nameof(WallSymbolName))?.Value ?? defaults.WallSymbolName,
-                FloorSymbolName: root.Element(nameof(FloorSymbolName))?.Value ?? defaults.FloorSymbolName,
-                AutoFixMarkResolved: ReadBool(root, nameof(AutoFixMarkResolved), defaults.AutoFixMarkResolved),
-                MaxTrimMm: ReadDouble(root, nameof(MaxTrimMm), defaults.MaxTrimMm),
-                MaxClashDiagonalMm: ReadDouble(root, nameof(MaxClashDiagonalMm), defaults.MaxClashDiagonalMm),
-                MaxOpeningDiagonalMm: ReadDouble(root, nameof(MaxOpeningDiagonalMm), defaults.MaxOpeningDiagonalMm),
-                MaxCorrectionMm: ReadDouble(root, nameof(MaxCorrectionMm), defaults.MaxCorrectionMm),
-                MinHostThicknessMm: ReadDouble(root, nameof(MinHostThicknessMm), defaults.MinHostThicknessMm),
-                DuplicatePercent: ReadDouble(root, nameof(DuplicatePercent), defaults.DuplicatePercent));
-            return loaded.Sanitize();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
-        {
-            return new ClashOpeningSettings();
-        }
+        var defaults = new ClashOpeningSettings();
+        var loaded = new ClashOpeningSettings(
+            PipeClearanceMm: ReadDouble(root, nameof(PipeClearanceMm), defaults.PipeClearanceMm),
+            DuctClearanceMm: ReadDouble(root, nameof(DuctClearanceMm), defaults.DuctClearanceMm),
+            TrayClearanceMm: ReadDouble(root, nameof(TrayClearanceMm), defaults.TrayClearanceMm),
+            SizeStepMm: ReadDouble(root, nameof(SizeStepMm), defaults.SizeStepMm),
+            ElevationStepMm: ReadDouble(root, nameof(ElevationStepMm), defaults.ElevationStepMm),
+            MergeGapMm: ReadDouble(root, nameof(MergeGapMm), defaults.MergeGapMm),
+            LocalHostMode: ReadMode(root, nameof(LocalHostMode), defaults.LocalHostMode),
+            WallSymbolName: root.Element(nameof(WallSymbolName))?.Value ?? defaults.WallSymbolName,
+            FloorSymbolName: root.Element(nameof(FloorSymbolName))?.Value ?? defaults.FloorSymbolName,
+            AutoFixMarkResolved: ReadBool(root, nameof(AutoFixMarkResolved), defaults.AutoFixMarkResolved),
+            MaxTrimMm: ReadDouble(root, nameof(MaxTrimMm), defaults.MaxTrimMm),
+            MaxClashDiagonalMm: ReadDouble(root, nameof(MaxClashDiagonalMm), defaults.MaxClashDiagonalMm),
+            MaxOpeningDiagonalMm: ReadDouble(root, nameof(MaxOpeningDiagonalMm), defaults.MaxOpeningDiagonalMm),
+            MaxCorrectionMm: ReadDouble(root, nameof(MaxCorrectionMm), defaults.MaxCorrectionMm),
+            MinHostThicknessMm: ReadDouble(root, nameof(MinHostThicknessMm), defaults.MinHostThicknessMm),
+            DuplicatePercent: ReadDouble(root, nameof(DuplicatePercent), defaults.DuplicatePercent));
+        return loaded.Sanitize();
     }
 
     public void Save(string? path = null)

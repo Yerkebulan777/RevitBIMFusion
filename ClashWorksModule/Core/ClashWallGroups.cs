@@ -291,30 +291,15 @@ internal sealed class ClashWallGroupSettings
 
     public static ClashWallGroupSettings Load(string? path = null)
     {
-        string targetPath = path ?? FilePath;
-        if (!File.Exists(targetPath))
+        if (ClashSettingsFile.Load(path ?? FilePath, RootName) is not { } root)
         {
             return new ClashWallGroupSettings();
         }
 
-        try
-        {
-            XDocument document = XDocument.Load(targetPath);
-            XElement? root = document.Root;
-            if (root is null || root.Name != RootName)
-            {
-                return new ClashWallGroupSettings();
-            }
-
-            return new ClashWallGroupSettings(ReadRules(root), ReadRules(root.Element(FloorsElementName)),
-                ReadGroup(root, nameof(AllWalls), ClashWallGroup.None),
-                ReadGroup(root, nameof(AllFloors), ClashWallGroup.None),
-                ReadElementTypes(root.Element(ElementTypesElementName)));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
-        {
-            return new ClashWallGroupSettings();
-        }
+        return new ClashWallGroupSettings(ReadRules(root), ReadRules(root.Element(FloorsElementName)),
+            ReadGroup(root, nameof(AllWalls), ClashWallGroup.None),
+            ReadGroup(root, nameof(AllFloors), ClashWallGroup.None),
+            ReadElementTypes(root.Element(ElementTypesElementName)));
     }
 
     public void Save(string? path = null)

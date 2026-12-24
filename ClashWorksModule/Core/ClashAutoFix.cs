@@ -2,7 +2,7 @@ using System.Text;
 
 namespace ClashWorksModule.Core;
 
-internal enum ClashAutoFixOutcome
+internal enum ClashFixOutcome
 {
     Created,
     Updated,
@@ -89,7 +89,7 @@ internal sealed record ClashAutoFixPlan(
 
 internal sealed record ClashAutoFixStepResult(
     ClashIssue Issue,
-    ClashAutoFixOutcome Outcome,
+    ClashFixOutcome Outcome,
     string Message,
     bool ReadyToResolve = false,
     bool ResolutionCheckFailed = false,
@@ -132,25 +132,25 @@ internal sealed class ClashAutoFixSummary(int total)
         Processed++;
         switch (result.Outcome)
         {
-            case ClashAutoFixOutcome.Created:
+            case ClashFixOutcome.Created:
                 Created++;
                 break;
-            case ClashAutoFixOutcome.Updated:
+            case ClashFixOutcome.Updated:
                 Updated++;
                 break;
-            case ClashAutoFixOutcome.Merged:
+            case ClashFixOutcome.Merged:
                 Merged++;
                 break;
-            case ClashAutoFixOutcome.Joined:
+            case ClashFixOutcome.Joined:
                 Joined++;
                 break;
-            case ClashAutoFixOutcome.Trimmed:
+            case ClashFixOutcome.Trimmed:
                 Trimmed++;
                 break;
-            case ClashAutoFixOutcome.AlreadyCurrent:
+            case ClashFixOutcome.AlreadyCurrent:
                 AlreadyCurrent++;
                 break;
-            case ClashAutoFixOutcome.Skipped:
+            case ClashFixOutcome.Skipped:
                 Skipped++;
                 break;
             default:
@@ -158,7 +158,7 @@ internal sealed class ClashAutoFixSummary(int total)
                 break;
         }
 
-        if (result.Substituted && result.Outcome is not (ClashAutoFixOutcome.Skipped or ClashAutoFixOutcome.Failed))
+        if (result.Substituted && result.Outcome is not (ClashFixOutcome.Skipped or ClashFixOutcome.Failed))
         {
             SubstitutedClashes.Add(result.Issue.Name);
         }

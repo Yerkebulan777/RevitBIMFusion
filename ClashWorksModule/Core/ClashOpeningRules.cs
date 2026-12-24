@@ -91,6 +91,9 @@ internal static class ClashOpeningRules
 
     /// <summary>Rule 9: a pipe or duct lying along a level slab would need a slot the length of its run. Every direction is level.</summary>
     public static bool LiesAlongSlab(ClashOpeningServiceKind kind, bool hostIsFloor, double[]? serviceAxesZ) =>
-        hostIsFloor && kind is (ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct)
-        && serviceAxesZ is not null && ClashOpeningDecision.RunsAlongSlab(serviceAxesZ);
+        CanLieAlongSlab(kind, hostIsFloor) && serviceAxesZ is not null && ClashOpeningDecision.RunsAlongSlab(serviceAxesZ);
+
+    /// <summary>Whether rule 9 applies at all, so the directions of the service are worth reading.</summary>
+    public static bool CanLieAlongSlab(ClashOpeningServiceKind kind, bool hostIsFloor) =>
+        hostIsFloor && kind is (ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct);
 }

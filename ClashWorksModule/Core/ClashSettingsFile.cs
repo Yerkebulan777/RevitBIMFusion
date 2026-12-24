@@ -4,7 +4,7 @@ using System.Xml.Linq;
 
 namespace ClashWorksModule.Core;
 
-/// <summary>Where the ClashWorks settings files live and how they are written.</summary>
+/// <summary>Where the ClashWorks settings files live and how they are read and written.</summary>
 internal static class ClashSettingsFile
 {
     public static string PathOf(string fileName) => Path.Combine(
@@ -12,6 +12,25 @@ internal static class ClashSettingsFile
         "RevitBIMFusion",
         "Settings",
         fileName);
+
+    /// <summary>The root element, or null when there is no readable file with that root: the caller falls back to its defaults.</summary>
+    public static XElement? Load(string path, string rootName)
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            XElement? root = XDocument.Load(path).Root;
+            return root?.Name == rootName ? root : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
+        {
+            return null;
+        }
+    }
 
     public static void Save(XElement root, string targetPath)
     {

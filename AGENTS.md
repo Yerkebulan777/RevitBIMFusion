@@ -29,7 +29,7 @@ Four xUnit projects, one per owner. All are **`net8.0` only**, with no `#if REVI
 - `CommonUtils.Tests`, `ClashWorksModule.Tests`.
 - `OtherModules.Tests`: GeometryUtils, RevitUtils, DrawingExportModule, FamilyAutoValidator, WorkerBridge, ElementInfo.
 
-`TestSupport/` (Revit stubs, `TempDirectory`, `TestLogger`, `LoggingEnvironment`) is linked into every project. Add a test to the project of the module it checks. Run `npm test` (all four) or `dotnet test <Project>`; CI runs the solution tests on every configuration.
+`TestSupport/` (Revit stubs, `TempDirectory`, `TestLogger`, `LoggingEnvironment`, `SolutionFolder`) is linked into every project. Add a test to the project of the module it checks. Run `npm test` (all four) or `dotnet test <Project>`; CI runs the solution tests on every configuration.
 
 ## Projects
 

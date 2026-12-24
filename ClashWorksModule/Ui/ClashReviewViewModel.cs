@@ -1397,14 +1397,13 @@ internal sealed class ClashReviewViewModel : ObservableObject
         }
 
         ClashStatus status = AllActive(selected) ? ClashStatus.New : ClashStatus.Active;
-        (ClashTest Test, ClashIssue Row)[] rows = WithTests(selected
-            // Unmarking touches only active rows. Marking leaves resolved rows resolved, unless the whole clash is reopened.
-            // The outer row follows the same rule by its own status: its Status is borrowed from the layers under it.
-            .SelectMany(issue => issue.Inner
-                .Concat(new[] { issue })
-                .Where(row => status == ClashStatus.New
-                    ? row.OwnStatus == ClashStatus.Active
-                    : issue.Status == ClashStatus.Resolved || row.OwnStatus != ClashStatus.Resolved)));
+        // Unmarking touches only active rows. Marking leaves resolved rows resolved, unless the whole clash is reopened.
+        // The outer row follows the same rule by its own status: its Status is borrowed from the layers under it.
+        IEnumerable<ClashIssue> changed = selected.SelectMany(issue => issue.WithInner()
+            .Where(row => status == ClashStatus.New
+                ? row.OwnStatus == ClashStatus.Active
+                : issue.Status == ClashStatus.Resolved || row.OwnStatus != ClashStatus.Resolved));
+        (ClashTest Test, ClashIssue Row)[] rows = WithTests(changed);
         _host.OpenLog(ClashDocumentRole.Report);
         _activity.BeginStatusWrite(ClashStatusWriteKind.Button);
         UpdateActions();
@@ -1437,17 +1436,28 @@ internal sealed class ClashReviewViewModel : ObservableObject
     }
 
     // Review decisions and resolved rows stay as they are.
-    private (ClashTest Test, ClashIssue Row)[] ForbiddenRows(IEnumerable<ClashIssue> issues) => WithTests(issues
-        .Where(issue => !issue.BlocksPlacement && issue.Status != ClashStatus.Resolved)
-        .SelectMany(issue => issue.Inner.Concat(new[] { issue }))
-        .Where(row => row.HasStatusCell && row.OwnStatus != ClashStatus.Resolved && !KeepsUserChoice(row)));
+    private (ClashTest Test, ClashIssue Row)[] ForbiddenRows(IEnumerable<ClashIssue> issues)
+    {
+        IEnumerable<ClashIssue> forbidden = issues
+            .Where(issue => !issue.BlocksPlacement && issue.Status != ClashStatus.Resolved)
+            .SelectMany(issue => issue.WithInner())
+            .Where(row => row.HasStatusCell && row.OwnStatus != ClashStatus.Resolved && !KeepsUserChoice(row));
+        return WithTests(forbidden);
+    }
 
     // Rows with the test each is written under; a row of no test is left out.
-    private (ClashTest Test, ClashIssue Row)[] WithTests(IEnumerable<ClashIssue> rows) => rows
-        .Select(row => (Test: FindTest(row), Row: row))
-        .Where(pair => pair.Test is not null)
-        .Select(pair => (pair.Test!, pair.Row))
-        .ToArray();
+    private (ClashTest Test, ClashIssue Row)[] WithTests(IEnumerable<ClashIssue> rows)
+    {
+        var writes = new List<(ClashTest Test, ClashIssue Row)>();
+        foreach (ClashIssue row in rows)
+        {
+            if (FindTest(row) is { } test)
+            {
+                writes.Add((test, row));
+            }
+        }
+        return [.. writes];
+    }
 
     // The report, or a later mark over it, does not say «Исправлено» yet.
     private static bool NeedsResolvedWrite(ClashIssue row) =>
@@ -1934,7 +1944,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
         while (session.CurrentIndex < session.Candidates.Count && session.Candidates[session.CurrentIndex].IsLinkMissing)
         {
             ClashIssue missing = session.Candidates[session.CurrentIndex];
-            session.Summary.Record(new ClashAutoFixStepResult(missing, ClashAutoFixOutcome.Skipped, "Связь не найдена."));
+            session.Summary.Record(new ClashAutoFixStepResult(missing, ClashFixOutcome.Skipped, "Связь не найдена."));
             _logger.LogWarning("Clash {Clash}: auto-fix skipped because link is missing", missing.Name);
             session.CurrentIndex++;
             ProgressValue = session.CurrentIndex;
@@ -2051,10 +2061,11 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
         if (session.ToResolve.Count + session.ToActivate.Count > 0 && !_closed)
         {
-            (ClashTest Test, ClashIssue Row)[] writes = WithTests(session.ToResolve
-                .SelectMany(issue => issue.Inner.Concat(new[] { issue }))
+            IEnumerable<ClashIssue> resolved = session.ToResolve
+                .SelectMany(issue => issue.WithInner())
                 .Where(row => row.HasStatusCell && NeedsResolvedWrite(row))
-                .Distinct(new SameRow()));
+                .Distinct(new SameRow());
+            (ClashTest Test, ClashIssue Row)[] writes = WithTests(resolved);
             (ClashTest Test, ClashIssue Row)[] activations = ForbiddenRows(session.ToActivate);
             if (writes.Length + activations.Length > 0)
             {

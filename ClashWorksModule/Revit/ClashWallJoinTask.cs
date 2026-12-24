@@ -78,10 +78,10 @@ internal static class ClashWallJoinTask
     {
         (ClashOpeningElement first, ClashOpeningElement second) = request.Pairs[0];
         var wallFix = new ClashWallFixRequest(uiDocument.Document, first, second, Groups: null, request.Settings.Sanitize(), request.Clash);
-        ClashAutoFixExecutionResult result = Execute(wallFix);
-        bool succeeded = result.Outcome is not (ClashAutoFixOutcome.Skipped or ClashAutoFixOutcome.Failed);
+        ClashFixResult result = Execute(wallFix);
+        bool succeeded = result.Outcome is not (ClashFixOutcome.Skipped or ClashFixOutcome.Failed);
         // A join or a trim has written its own line already.
-        if (result.Outcome is not (ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.Trimmed))
+        if (result.Outcome is not (ClashFixOutcome.Joined or ClashFixOutcome.Trimmed))
         {
             LogLevel level = succeeded ? LogLevel.Information : LogLevel.Warning;
             _logger.Log(level, "Clash {Clash}: single wall fix outcome={Outcome}, message={Message}", request.Clash, result.Outcome, result.Message);
@@ -95,7 +95,7 @@ internal static class ClashWallJoinTask
         ClashMessageSeverity severity = ClashMessageSeverity.Info;
         if (!succeeded)
         {
-            severity = result.Outcome == ClashAutoFixOutcome.Failed ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning;
+            severity = result.Outcome == ClashFixOutcome.Failed ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning;
         }
         // After a failed rollback the wall must be checked by hand before another try.
         bool canRetry = !succeeded && !result.Abort;
@@ -106,12 +106,12 @@ internal static class ClashWallJoinTask
         };
     }
 
-    public static ClashAutoFixExecutionResult Execute(ClashWallFixRequest request)
+    public static ClashFixResult Execute(ClashWallFixRequest request)
     {
-        ClashAutoFixExecutionResult result = JoinOrTrim(request);
+        ClashFixResult result = JoinOrTrim(request);
         // The status of a construction pair is written only after every layer is verified clear, in task mode too.
         bool requiresClearCheck = result.Outcome
-            is ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.Trimmed or ClashAutoFixOutcome.AlreadyCurrent;
+            is ClashFixOutcome.Joined or ClashFixOutcome.Trimmed or ClashFixOutcome.AlreadyCurrent;
         return result with { RequiresClearCheck = requiresClearCheck };
     }
 
@@ -168,16 +168,16 @@ internal static class ClashWallJoinTask
     private static ClashOpeningPreview Preview(ClashIssue issue, string summary, bool canExecute = true, ClashMessageSeverity severity = ClashMessageSeverity.Info) =>
         new(issue, IsWall: true, summary, "Исправить стену", canExecute, [], [], severity, ClashPreviewKind.WallFix);
 
-    private static ClashAutoFixExecutionResult JoinOrTrim(ClashWallFixRequest request)
+    private static ClashFixResult JoinOrTrim(ClashWallFixRequest request)
     {
         (Document document, ClashOpeningElement first, ClashOpeningElement second, ClashWallGroupSettings? groups, ClashOpeningSettings settings, string clash) = request;
         if (IsUnchecked(first, second))
         {
-            return Skipped(UncheckedText);
+            return ClashFixResult.Skipped(UncheckedText);
         }
         if (IsStacked(first, second))
         {
-            return Skipped(StackedText);
+            return ClashFixResult.Skipped(StackedText);
         }
 
         // The wall that may change comes first.
@@ -192,11 +192,11 @@ internal static class ClashWallJoinTask
         {
             if (Measure(wall, other.Element) is not { } volumes)
             {
-                return Skipped("Не удалось проверить пересечение элементов.");
+                return ClashFixResult.Skipped("Не удалось проверить пересечение элементов.");
             }
             if (volumes.Common <= ClashOpeningGeometry.MinimumIntersectionVolume)
             {
-                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
+                return new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
             }
 
             bool joined = JoinGeometryUtils.AreElementsJoined(document, wall, other.Element);
@@ -205,7 +205,7 @@ internal static class ClashWallJoinTask
             {
                 if (ClashWallJoinRules.IsDuplicate(volumes.Common, volumes.First, volumes.Second, settings.DuplicatePercent))
                 {
-                    return Skipped(DuplicateText);
+                    return ClashFixResult.Skipped(DuplicateText);
                 }
                 bool firstCuts = ClashWallJoinRules.FirstCuts(
                     wall.Width,
@@ -218,7 +218,7 @@ internal static class ClashWallJoinTask
 
             if (groups is not null && !ClashWallJoinRules.CanJoin(Classify(groups, cutting), Classify(groups, cut)))
             {
-                return Skipped("Группы не позволяют: подрезаемая стена должна быть в «Авто», другая — не в «Пропустить».");
+                return ClashFixResult.Skipped("Группы не позволяют: подрезаемая стена должна быть в «Авто», другая — не в «Пропустить».");
             }
 
             string refusal;
@@ -228,7 +228,7 @@ internal static class ClashWallJoinTask
                 {
                     _logger.LogInformation("Clash {Clash}: joined: cutting={Cutting}, cut={Cut}",
                         clash, ElementIdHelper.GetRaw(cutting.Id), ElementIdHelper.GetRaw(cut.Id));
-                    return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Joined, "Геометрия объединена.", cut.Id);
+                    return new ClashFixResult(ClashFixOutcome.Joined, "Геометрия объединена.", cut.Id);
                 }
                 refusal = "После объединения пересечение осталось, изменение отменено.";
             }
@@ -241,18 +241,16 @@ internal static class ClashWallJoinTask
 
             var yielding = (Wall)cut;
             var cutter = new ClashOpeningElement(yielding.Id == wall.Id ? other.Element : wall);
-            ClashAutoFixExecutionResult trim = ClashWallTrimTask.Execute(request with { First = new ClashOpeningElement(yielding), Second = cutter });
-            return trim.Outcome == ClashAutoFixOutcome.Skipped
+            ClashFixResult trim = ClashWallTrimTask.Execute(request with { First = new ClashOpeningElement(yielding), Second = cutter });
+            return trim.Outcome == ClashFixOutcome.Skipped
                 ? trim with { Message = $"{refusal} {trim.Message}" }
                 : trim;
         }
         catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
         {
             _logger.LogWarning(ex, "Clash {Clash}: not joined: {Reason}", clash, ex.Message);
-            return Skipped(ex is ClashOpeningException ? ex.Message : "Не удалось объединить геометрию.");
+            return ClashFixResult.Skipped(ex is ClashOpeningException ? ex.Message : "Не удалось объединить геометрию.");
         }
-
-        static ClashAutoFixExecutionResult Skipped(string reason) => new(ClashAutoFixOutcome.Skipped, reason);
     }
 
     // True when the join removed the common volume; it is rolled back otherwise.

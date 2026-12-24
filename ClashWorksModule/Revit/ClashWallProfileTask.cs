@@ -17,27 +17,27 @@ internal static class ClashWallProfileTask
     public static bool RollbackFailed(Element element) => _failedRollbacks.Contains(element.UniqueId);
 
 #if REVIT2019
-    public static ClashAutoFixExecutionResult Execute(
+    public static ClashFixResult Execute(
         Document document, Wall wall, IReadOnlyList<PlanarFace> overlapFaces, Func<bool> isTrimmed, string clash) =>
-        new(ClashAutoFixOutcome.Skipped, "В Revit 2019 эту стену можно исправить только вручную.");
+        ClashFixResult.Skipped("В Revit 2019 эту стену можно исправить только вручную.");
 #else
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallProfileTask));
 
     /// <param name="overlapFaces">The faces of the overlap pieces on the exterior side of the wall.</param>
     /// <param name="isTrimmed">Whether the clash is gone and the wall lost the overlap volume, no more.</param>
-    public static ClashAutoFixExecutionResult Execute(
+    public static ClashFixResult Execute(
         Document document, Wall wall, IReadOnlyList<PlanarFace> overlapFaces, Func<bool> isTrimmed, string clash)
     {
         if (wall.SketchId == ElementId.InvalidElementId && !wall.CanHaveProfileSketch())
         {
-            return Skipped("Профиль стены не редактируется: исправьте вручную.");
+            return ClashFixResult.Skipped("Профиль стены не редактируется: исправьте вручную.");
         }
 
         // Not TransactionHelper.TryTransactionGroup: it drops the rollback status.
         using var group = new TransactionGroup(document, "Подрезка профиля стены");
         if (group.Start() != TransactionStatus.Started)
         {
-            return Skipped("Revit не даёт изменить модель. Повторите попытку.");
+            return ClashFixResult.Skipped("Revit не даёт изменить модель. Повторите попытку.");
         }
 
         string reason;
@@ -55,7 +55,7 @@ internal static class ClashWallProfileTask
             {
                 _logger.LogInformation("Clash {Clash}: wall profile trimmed: wall={Wall}",
                     clash, ElementIdHelper.GetRaw(wall.Id));
-                return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Trimmed, "Профиль стены изменён.", wall.Id);
+                return new ClashFixResult(ClashFixOutcome.Trimmed, "Профиль стены изменён.", wall.Id);
             }
             else
             {
@@ -72,12 +72,10 @@ internal static class ClashWallProfileTask
         if (!group.HasEnded() && group.RollBack() != TransactionStatus.RolledBack)
         {
             _failedRollbacks.Add(wall.UniqueId);
-            return new ClashAutoFixExecutionResult(ClashAutoFixOutcome.Failed,
+            return new ClashFixResult(ClashFixOutcome.Failed,
                 $"{reason} Отменить изменение не удалось: проверьте стену и отмените вручную.", Abort: true);
         }
-        return Skipped(reason);
-
-        static ClashAutoFixExecutionResult Skipped(string reason) => new(ClashAutoFixOutcome.Skipped, reason);
+        return ClashFixResult.Skipped(reason);
     }
 
     // Draws the new contour into the wall sketch; the reason it cannot, else null.

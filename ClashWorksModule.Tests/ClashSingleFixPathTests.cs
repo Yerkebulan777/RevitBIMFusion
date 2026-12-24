@@ -3,25 +3,39 @@ using Xunit;
 
 namespace ClashWorksModule.Tests;
 
-/// <summary>Кнопка и автоисправление применяют план одним кодом (ClashWorksModule/AGENTS.md).</summary>
+/// <summary>Кнопка и автоисправление исправляют коллизию одним кодом (ClashWorksModule/AGENTS.md).</summary>
 public sealed class ClashSingleFixPathTests
 {
-    // shortcut: reads the source text only; a fix written without these methods is not seen.
+    private static readonly Regex _declaration = new(@"^    (?:public|private|internal)\b.*?\b(\w+)\(");
+
+    // shortcut: reads the source text only; a second implementation written without calling these methods is not seen.
     [Theory]
-    [InlineData("ExecuteOpening", 1)]
-    [InlineData("ExecuteTask", 1)]
-    [InlineData("ApplyPlan", 2)]
-    public void PlanIsAppliedInOnePlace(string method, int calls)
+    [InlineData("ClashFocusHandler.cs", "TryResolveIssuePair", "HandleOpeningPreview, HandleOpeningExecute, HandleAutoFixStep")]
+    [InlineData("ClashOpeningTask.cs", "BuildPlan", "TryBuildPreview, Execute, ExecuteAutoFix")]
+    [InlineData("ClashOpeningTask.cs", "ApplyPlan", "Execute, ExecuteAutoFix")]
+    [InlineData("ClashOpeningTask.cs", "ExecuteOpening", "ApplyPlan")]
+    [InlineData("ClashOpeningTask.cs", "ExecuteTask", "ApplyPlan")]
+    [InlineData("ClashOpeningTask.cs", @"ClashWallJoinTask\.Execute", "ExecuteAutoFix")]
+    [InlineData("ClashWallJoinTask.cs", "Execute", "ExecuteSingle")]
+    [InlineData("ClashWallJoinTask.cs", "JoinOrTrim", "Execute")]
+    public void FixStepIsCalledOnlyFrom(string file, string method, string callers)
     {
-        DirectoryInfo root = new(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(root.FullName, "RevitBIMFusion.sln")))
+        string path = Path.Combine(SolutionFolder.Find().FullName, "ClashWorksModule", "Revit", file);
+        var call = new Regex($@"(?<![\w.]){method}\(");
+        var found = new List<string>();
+        string current = "";
+        foreach (string line in File.ReadLines(path))
         {
-            root = root.Parent ?? throw new InvalidOperationException("Solution folder not found.");
+            if (_declaration.Match(line) is { Success: true } declaration)
+            {
+                current = declaration.Groups[1].Value;
+            }
+            else if (call.IsMatch(line))
+            {
+                found.Add(current);
+            }
         }
 
-        string source = File.ReadAllText(Path.Combine(root.FullName, "ClashWorksModule", "Revit", "ClashOpeningTask.cs"));
-
-        // The declaration takes typed parameters, a call passes the two values.
-        Assert.Equal(calls, Regex.Matches(source, $@"\b{method}\(document, plan\)").Count);
+        Assert.Equal(callers, string.Join(", ", found));
     }
 }

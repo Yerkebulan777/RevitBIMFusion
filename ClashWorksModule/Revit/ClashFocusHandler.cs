@@ -203,7 +203,7 @@ internal sealed class ClashFocusHandler(
                     pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, false)
                     {
                         Severity = ClashMessageSeverity.Warning,
-                        AutoFixStep = new ClashAutoFixStepResult(autoFixStep.Issue, ClashAutoFixOutcome.Skipped, "Откройте модель этого отчёта.", Aborted: true),
+                        AutoFixStep = new ClashAutoFixStepResult(autoFixStep.Issue, ClashFixOutcome.Skipped, "Откройте модель этого отчёта.", Aborted: true),
                     };
                 }
                 else if (request is ClashFocusRequest or ClashOpeningExecuteRequest or ClashResolveRequest)
@@ -269,7 +269,7 @@ internal sealed class ClashFocusHandler(
             {
                 Severity = ClashMessageSeverity.Error,
                 AutoFixStep = request is ClashAutoFixStepRequest failedStep
-                    ? new ClashAutoFixStepResult(failedStep.Issue, ClashAutoFixOutcome.Failed, ex.Message)
+                    ? new ClashAutoFixStepResult(failedStep.Issue, ClashFixOutcome.Failed, ex.Message)
                     : null,
             };
         }
@@ -291,7 +291,7 @@ internal sealed class ClashFocusHandler(
             {
                 Severity = ClashMessageSeverity.Error,
                 AutoFixStep = request is ClashAutoFixStepRequest failedStep
-                    ? new ClashAutoFixStepResult(failedStep.Issue, ClashAutoFixOutcome.Failed, message)
+                    ? new ClashAutoFixStepResult(failedStep.Issue, ClashFixOutcome.Failed, message)
                     : null,
             };
         }
@@ -466,15 +466,19 @@ internal sealed class ClashFocusHandler(
         document.PathName,
         FilePathHelper.TryGetCentralModelPath(document, _logger));
 
+    private const string ReadOnlyText = "Модель доступна только для чтения.";
+
+    private static bool IsEditable(Document document) => !document.IsReadOnly && !document.IsFamilyDocument;
+
     private ClashHandlerUpdate Focus(UIDocument uiDocument, ClashFocusRequest focusRequest)
     {
         ClashIssue issue = focusRequest.Issue;
         Document document = uiDocument.Document;
-        if (document.IsReadOnly || document.IsFamilyDocument)
+        if (!IsEditable(document))
         {
             InvalidateFocus(document);
             _logger.LogWarning("Clash {Clash}: document {Model} is read-only or a family", issue.Name, document.Title);
-            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, true) { Severity = ClashMessageSeverity.Warning };
+            return new ClashHandlerUpdate(ReadOnlyText, null, true) { Severity = ClashMessageSeverity.Warning };
         }
 
         var (modelName, modelPath, centralPath) = GetProjectKey(document);
@@ -769,7 +773,7 @@ internal sealed class ClashFocusHandler(
     private ClashHandlerUpdate? HandleOpeningPreview(UIDocument uiDocument, ClashOpeningPreviewRequest request)
     {
         Document document = uiDocument.Document;
-        if (document.IsReadOnly || document.IsFamilyDocument)
+        if (!IsEditable(document))
         {
             _logger.LogInformation("Clash {Clash}: opening preview skipped, the document is read-only or a family", request.Issue.Name);
             return new ClashHandlerUpdate(null, null, true);
@@ -808,10 +812,10 @@ internal sealed class ClashFocusHandler(
     private ClashHandlerUpdate HandleOpeningExecute(UIDocument uiDocument, ClashOpeningExecuteRequest request)
     {
         Document document = uiDocument.Document;
-        if (document.IsReadOnly || document.IsFamilyDocument)
+        if (!IsEditable(document))
         {
             _logger.LogWarning("ClashWorks opening execute skipped: document {Model} is read-only or a family", document.Title);
-            return new ClashHandlerUpdate("Модель доступна только для чтения.", null, true) { Severity = ClashMessageSeverity.Warning };
+            return new ClashHandlerUpdate(ReadOnlyText, null, true) { Severity = ClashMessageSeverity.Warning };
         }
         // The window gates the button; this covers a zoom forgotten before Revit ran the request.
         if (!request.Issues.Any(issue => WasZoneZoomed(document, issue)))
@@ -896,19 +900,18 @@ internal sealed class ClashFocusHandler(
             return new ClashHandlerUpdate(null, null, false)
             {
                 Severity = ClashMessageSeverity.Warning,
-                AutoFixStep = new ClashAutoFixStepResult(request.Issue, ClashAutoFixOutcome.Skipped, "Автоисправление остановлено.", Aborted: true),
+                AutoFixStep = new ClashAutoFixStepResult(request.Issue, ClashFixOutcome.Skipped, "Автоисправление остановлено.", Aborted: true),
             };
         }
 
         Document document = uiDocument.Document;
-        if (document.IsReadOnly || document.IsFamilyDocument)
+        if (!IsEditable(document))
         {
-            const string readOnlyMessage = "Модель доступна только для чтения.";
             _logger.LogWarning("ClashWorks auto-fix skipped: document {Model} is read-only or a family", document.Title);
-            return new ClashHandlerUpdate(readOnlyMessage, null, false)
+            return new ClashHandlerUpdate(ReadOnlyText, null, false)
             {
                 Severity = ClashMessageSeverity.Warning,
-                AutoFixStep = new ClashAutoFixStepResult(request.Issue, ClashAutoFixOutcome.Skipped, readOnlyMessage, Aborted: true),
+                AutoFixStep = new ClashAutoFixStepResult(request.Issue, ClashFixOutcome.Skipped, ReadOnlyText, Aborted: true),
             };
         }
 
@@ -925,12 +928,12 @@ internal sealed class ClashFocusHandler(
             {
                 MissingLinks = collected.MissingLinks.Count > 0 ? collected.MissingLinks.ToArray() : null,
                 Severity = ClashMessageSeverity.Error,
-                AutoFixStep = new ClashAutoFixStepResult(request.Issue, ClashAutoFixOutcome.Failed, pairError),
+                AutoFixStep = new ClashAutoFixStepResult(request.Issue, ClashFixOutcome.Failed, pairError),
             };
         }
 
         var planRequest = new OpeningPlanRequest(document, [pair], request.OpeningSettings, request.Issue.Name);
-        ClashAutoFixExecutionResult execution = ClashOpeningTask.ExecuteAutoFix(document, planRequest, request.WallGroupSettings, request.Issue);
+        ClashFixResult execution = ClashOpeningTask.ExecuteAutoFix(document, planRequest, request.WallGroupSettings, request.Issue);
 
         // A wall join can move the clashing volume away: done only when every layer is verified clear, in task mode too.
         if (execution.NoIntersection)
@@ -938,7 +941,7 @@ internal sealed class ClashFocusHandler(
             try
             {
                 CheckLayersClear(document, request.Issue);
-                execution = new ClashAutoFixExecutionResult(ClashAutoFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
+                execution = new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
             }
             catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
             {
@@ -951,8 +954,8 @@ internal sealed class ClashFocusHandler(
         string message = collected.WithReplacements(execution.Message);
         bool canMarkResolved = request.OpeningSettings.AutoFixMarkResolved
             && request.Issue.HasStatusCell
-            && execution.Outcome is ClashAutoFixOutcome.Created or ClashAutoFixOutcome.Updated or ClashAutoFixOutcome.Merged
-                or ClashAutoFixOutcome.Joined or ClashAutoFixOutcome.Trimmed or ClashAutoFixOutcome.AlreadyCurrent;
+            && execution.Outcome is ClashFixOutcome.Created or ClashFixOutcome.Updated or ClashFixOutcome.Merged
+                or ClashFixOutcome.Joined or ClashFixOutcome.Trimmed or ClashFixOutcome.AlreadyCurrent;
         if (canMarkResolved)
         {
             if (request.OpeningSettings.LocalHostMode == ClashOpeningMode.Opening || execution.RequiresClearCheck)
@@ -977,7 +980,7 @@ internal sealed class ClashFocusHandler(
         }
 
         long? elementId = execution.ElementId is { } id ? ElementIdHelper.GetRaw(id) : null;
-        if (execution.Outcome is ClashAutoFixOutcome.Skipped or ClashAutoFixOutcome.Failed || resolutionCheckFailed)
+        if (execution.Outcome is ClashFixOutcome.Skipped or ClashFixOutcome.Failed || resolutionCheckFailed)
         {
             _logger.LogWarning("Clash {Clash}: auto-fix outcome={Outcome}, id={ElementId}, readyToResolve={Ready}, message={Message}",
                 request.Issue.Name, execution.Outcome, elementId, readyToResolve, message);
@@ -988,9 +991,9 @@ internal sealed class ClashFocusHandler(
                 request.Issue.Name, execution.Outcome, elementId, readyToResolve, message);
         }
 
-        ClashMessageSeverity severity = execution.Outcome == ClashAutoFixOutcome.Failed
+        ClashMessageSeverity severity = execution.Outcome == ClashFixOutcome.Failed
             ? ClashMessageSeverity.Error
-            : execution.Outcome == ClashAutoFixOutcome.Skipped || resolutionCheckFailed || collected.Substituted
+            : execution.Outcome == ClashFixOutcome.Skipped || resolutionCheckFailed || collected.Substituted
                 ? ClashMessageSeverity.Warning
                 : ClashMessageSeverity.Info;
         return new ClashHandlerUpdate(null, null, false)

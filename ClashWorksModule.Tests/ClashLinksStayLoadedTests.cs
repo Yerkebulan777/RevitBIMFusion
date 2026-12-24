@@ -18,11 +18,7 @@ public sealed class ClashLinksStayLoadedTests
     [Fact]
     public void ModuleNeverUnloadsLinks()
     {
-        DirectoryInfo root = new(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(root.FullName, "RevitBIMFusion.sln")))
-        {
-            root = root.Parent ?? throw new InvalidOperationException("Solution folder not found.");
-        }
+        DirectoryInfo root = SolutionFolder.Find();
 
         FileInfo[] sources = new DirectoryInfo(Path.Combine(root.FullName, "ClashWorksModule"))
             .GetFiles("*.cs", SearchOption.AllDirectories);

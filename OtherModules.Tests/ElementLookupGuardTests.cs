@@ -30,11 +30,7 @@ public sealed class ElementLookupGuardTests
     [Fact]
     public void SourcesHaveNoMisuse()
     {
-        DirectoryInfo root = new(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(root.FullName, "RevitBIMFusion.sln")))
-        {
-            root = root.Parent ?? throw new InvalidOperationException("Solution folder not found.");
-        }
+        DirectoryInfo root = SolutionFolder.Find();
 
         // The test projects are left out: the samples above are misuses on purpose.
         FileInfo[] sources = [.. root.EnumerateDirectories()

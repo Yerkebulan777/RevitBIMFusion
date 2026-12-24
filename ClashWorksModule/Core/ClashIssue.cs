@@ -226,6 +226,9 @@ internal sealed record ClashIssue(
     /// <summary>Rows of the same clash against a smaller layer of the same service; resolved together with this one.</summary>
     public IReadOnlyList<ClashIssue> Inner { get; private set; } = [];
 
+    /// <summary>The hidden layers and this row, in the order they are written to the report.</summary>
+    public IEnumerable<ClashIssue> WithInner() => Inner.Concat(new[] { this });
+
     /// <summary>The row of the pipe or duct itself when this row is its insulation or lining; null otherwise.</summary>
     public ClashIssue? ServiceRow { get; private set; }
 
