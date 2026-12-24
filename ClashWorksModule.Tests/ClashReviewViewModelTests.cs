@@ -892,6 +892,35 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public async Task ClearPreviewResolvesOnlyAfterButtonClickAndLayerCheck()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WriteReport(temp.Create(), "report.html", ("First clash", ""));
+        File.WriteAllText(report, File.ReadAllText(report).Replace("<td>Active</td>", "<td>New</td>"));
+        var (vm, host) = await ImportReportsAsync(report);
+        host.IsReportDocumentActive = true;
+        host.CanResolveResult = true;
+        ClashIssue issue = Assert.Single(vm.ProjectIssues);
+        vm.SetSelection([issue], issue);
+        host.RaisedRequests.Clear();
+
+        var preview = new ClashOpeningPanelState(issue, false, "Коллизия устранена. Элементы не пересекаются.",
+            "Создать отверстие", false, [], ClashMessageSeverity.Success);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, preview, true));
+        Assert.Equal(ClashMessageSeverity.Success, vm.OpeningSummarySeverity);
+        Assert.True(vm.ResolveCommand.CanExecute(null));
+        vm.ResolveCommand.Execute(null);
+
+        Assert.Same(issue, Assert.IsType<ClashPaneResolve>(Assert.Single(host.RaisedRequests).Request).Issue);
+        Assert.DoesNotContain("<td>Resolved</td>", File.ReadAllText(report));
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false, issue));
+        await vm.PendingResolution;
+
+        Assert.Equal(ClashStatus.Resolved, issue.Status);
+        Assert.Contains("<td>Resolved</td>", File.ReadAllText(report));
+    }
+
+    [Fact]
     public async Task ResolveWritesIntoTheSelectedReportFile()
     {
         string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
