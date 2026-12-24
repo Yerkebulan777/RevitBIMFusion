@@ -61,6 +61,16 @@ public sealed class ClashInstanceSelectionTests
     }
 
     [Theory]
+    [InlineData(true, "other")]
+    [InlineData(false, "reported")]
+    public void DifferentTypeCanReplaceReportedServiceWhenItCrossesAtPoint(bool crosses, string expected)
+    {
+        (string, bool, double)[] near = [("other", false, 1), ("reported", true, 2)];
+        Assert.Equal(expected, NearestClashInstance<string>.Substitute(near,
+            item => item == "other" && crosses, _ => true, _ => false, unusedType: false));
+    }
+
+    [Theory]
     [InlineData("valve pipe", "", "", "valve")] // an alike one that clashes wins over a nearer one
     [InlineData("duct", "pipe", "", "duct")] // a clashing one wins over a nearer clear one
     [InlineData("", "pipe", "", "pipe")] // nothing clashes: the clear one
@@ -73,7 +83,7 @@ public sealed class ClashInstanceSelectionTests
     {
         (string, bool, double)[] near = [("pipe", false, 1), ("valve", true, 3), ("twin", false, 2), ("duct", false, 2)];
         Assert.Equal(expected, NearestClashInstance<string>.Substitute(near,
-            clashing.Split(' ').Contains, clear.Split(' ').Contains, tasks.Split(' ').Contains));
+            clashing.Split(' ').Contains, clear.Split(' ').Contains, tasks.Split(' ').Contains, unusedType: true));
     }
 
     [Fact]

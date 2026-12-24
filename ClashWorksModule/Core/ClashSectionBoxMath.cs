@@ -140,11 +140,17 @@ internal sealed class NearestClashInstance<T>(double tolerance) where T : class
     // The stand-in for a reported element: one clashing at the point, an alike one first. With nothing clashing, as once
     // the opening is cut, one that stands clear, a task only when no service does. Two as near as each other leave none.
     public static T? Substitute(IReadOnlyList<(T Candidate, bool Alike, double Distance)> near, Func<T, bool> clashes,
-        Func<T, bool> standsClear, Func<T, bool> standsClearAsTask)
+        Func<T, bool> standsClear, Func<T, bool> standsClearAsTask, bool unusedType)
     {
         T? clashing = Nearest(near.Where(item => item.Alike), clashes) ?? Nearest(near, clashes);
-        return clashing ?? (near.Any(item => clashes(item.Candidate)) ? null
-            : Nearest(near, near.Any(item => standsClear(item.Candidate)) ? standsClear : standsClearAsTask));
+        if (clashing is not null || near.Any(item => clashes(item.Candidate)))
+        {
+            return clashing;
+        }
+
+        // Without a crossing, proximity alone does not identify the reported service.
+        var clear = near.Where(item => item.Alike || unusedType).ToArray();
+        return Nearest(clear, clear.Any(item => standsClear(item.Candidate)) ? standsClear : standsClearAsTask);
 
         static T? Nearest(IEnumerable<(T Candidate, bool Alike, double Distance)> items, Func<T, bool> passes) =>
             NearestPassing(items.Select(item => (item.Candidate, item.Distance)), passes);

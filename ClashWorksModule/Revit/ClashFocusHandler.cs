@@ -94,6 +94,7 @@ internal sealed class ClashFocusHandler(
         public bool AllowSubstitute { get; init; } = true;
         public List<ClashElement> MissingLinks { get; } = [];
         public int MissingInLoadedLinkCount { get; set; }
+        public LinkedClashElement? PreferredAtPoint { get; set; }
         public bool ResolvedFromType { get; set; }
         public bool HasDeletedLinkedElement { get; set; }
         public int MissingLinkItemCount { get; set; }
@@ -108,6 +109,7 @@ internal sealed class ClashFocusHandler(
             Problems.Clear();
             MissingLinks.Clear();
             MissingInLoadedLinkCount = 0;
+            PreferredAtPoint = null;
             ResolvedFromType = false;
             HasDeletedLinkedElement = false;
             MissingLinkItemCount = 0;
@@ -1152,15 +1154,19 @@ internal sealed class ClashFocusHandler(
         // Even with no neighbour to check, an unmeasurable local element must not pass.
         bool incomplete = local.Solids.Count == 0 || local.Meshes.Count != 0;
         var localBoxes = local.Solids.Select(solid => ClashGeometryBounds.FromSolid(solid)).ToArray();
+        // Verify the same candidate as the preview first. A clear candidate never clears the other neighbours.
+        var preferred = collected.PreferredAtPoint;
+        if (preferred is not null)
+        {
+            CheckCandidate(preferred.Element, preferred.Instance, preferred.Transform);
+        }
         foreach (LoadedLink link in collected.LoadedLinks!.Where(link => collected.MatchedLinkInstances.Contains(link.Instance)))
         {
             foreach ((Element element, _) in ModelElementsNear(link, point))
             {
-                using ExtractedElementGeometry other = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element, link.Transform);
-                if (other.Solids.Count != 0 || other.Meshes.Count != 0)
+                if (preferred is null || link.Instance.Id != preferred.Instance.Id || element.Id != preferred.Element.Id)
                 {
-                    CheckGeometryPair(issue, local, other,
-                        new BlockingPair(collected.LocalElements[0], element, link.Instance), localBoxes);
+                    CheckCandidate(element, link.Instance, link.Transform);
                 }
             }
         }
@@ -1169,6 +1175,16 @@ internal sealed class ClashFocusHandler(
             throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение элементов.");
         }
         _logger.LogInformation("Clash {Clash}: resolution checked, the report element is gone and nothing clashes at its point", issue.Name);
+
+        void CheckCandidate(Element element, RevitLinkInstance instance, Transform transform)
+        {
+            using var other = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(element, transform);
+            if (other.Solids.Count != 0 || other.Meshes.Count != 0)
+            {
+                CheckGeometryPair(issue, local, other,
+                    new BlockingPair(collected.LocalElements[0], element, instance), localBoxes);
+            }
+        }
     }
 
     private static Box3D ToLinkPoint(LoadedLink link, Box3D hostPoint)
@@ -1442,9 +1458,11 @@ internal sealed class ClashFocusHandler(
                         issue.Name, item.Id, ElementIdHelper.GetRaw(match.Element.Id), ElementIdHelper.GetRaw(match.Instance.Id));
                 }
             }
-            if (candidates.Count == 0 && linkLoaded && state.AllowSubstitute
-                && FindLinkedAtPoint(document, issue, state.LocalElements, matchedLinks,
-                    itemNumber == 1 ? issue.FirstElementName : issue.SecondElementName, symbols) is { } atPoint)
+            state.PreferredAtPoint = candidates.Count == 0 && linkLoaded
+                ? FindLinkedAtPoint(document, issue, state.LocalElements, matchedLinks,
+                    itemNumber == 1 ? issue.FirstElementName : issue.SecondElementName, symbols)
+                : null;
+            if (state.AllowSubstitute && state.PreferredAtPoint is { } atPoint)
             {
                 candidates.Add(atPoint);
                 state.Replacements.Add($"{issue.Name}: элемент {itemNumber} (ID {item.Id}) не найден в связи {LinkFileName(item)}, "
@@ -1527,8 +1545,7 @@ internal sealed class ClashFocusHandler(
         return instances.Match;
     }
 
-    // The report's ID leads nowhere: take the link element at the clash point that is like the reported one, by name or by size.
-    // A reported type with no instance left has nothing to be like, so whatever clashes at the point stands in for it.
+    // Name and size rank candidates. A crossing at the point can belong to a different type.
     private static LinkedClashElement? FindLinkedAtPoint(Document document, ClashIssue issue, IReadOnlyList<Element> locals, List<LoadedLink> links,
         string name, List<(LoadedLink Link, FamilySymbol Symbol)>? symbols)
     {
@@ -1539,7 +1556,7 @@ internal sealed class ClashFocusHandler(
             return null;
         }
 
-        bool typeUnused = symbols is not null && IsTypeUnused(symbols);
+        bool unusedType = symbols is not null && IsTypeUnused(symbols);
         var near = new List<(LinkedClashElement Candidate, bool Alike, double Feet)>();
         var passedOver = new List<string>();
         using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(locals[0]);
@@ -1554,14 +1571,13 @@ internal sealed class ClashFocusHandler(
                     || sizes.Any(size => ClashSectionBoxMath.SameSize(size, box, SizeToleranceFeet));
                 double feet = Math.Sqrt(linkPoint.SquaredDistanceTo(box));
                 // Insulation can clash, but no opening is made for it.
-                if ((alike || typeUnused) && element is not InsulationLiningBase)
+                if (element is not InsulationLiningBase)
                 {
                     near.Add((new LinkedClashElement(link.Instance, element, link.Transform), alike, feet));
                 }
                 else
                 {
-                    string skipped = element is InsulationLiningBase ? "insulation" : "another name and size";
-                    passedOver.Add(DescribeAtPoint(element, feet, skipped));
+                    passedOver.Add(DescribeAtPoint(element, feet, "insulation"));
                 }
             }
         }
@@ -1579,7 +1595,7 @@ internal sealed class ClashFocusHandler(
         }
 
         LinkedClashElement? taken = NearestClashInstance<LinkedClashElement>.Substitute(near, Clashes,
-            candidate => IsClear(candidate, asTask: false), candidate => IsClear(candidate, asTask: true));
+            candidate => IsClear(candidate, asTask: false), candidate => IsClear(candidate, asTask: true), unusedType);
         if (taken is null)
         {
             string reported = symbols is null ? "none"
