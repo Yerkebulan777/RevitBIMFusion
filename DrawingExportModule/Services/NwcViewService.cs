@@ -22,6 +22,7 @@ public sealed class NwcViewService(ILogger Logger)
         BuiltInCategory.OST_PipeCurves,
         BuiltInCategory.OST_FlexPipeCurves,
         BuiltInCategory.OST_DuctCurves,
+        BuiltInCategory.OST_FlexDuctCurves,
         BuiltInCategory.OST_Conduit,
         BuiltInCategory.OST_PipeFitting,
         BuiltInCategory.OST_PipeAccessory,
@@ -169,12 +170,21 @@ public sealed class NwcViewService(ILogger Logger)
             return 0;
         }
 
-        return connector.Shape switch
+        try
         {
-            ConnectorProfileType.Round => connector.Radius * 2,
-            ConnectorProfileType.Rectangular or ConnectorProfileType.Oval => Math.Max(connector.Width, connector.Height),
-            _ => 0
-        };
+            return connector.Shape switch
+            {
+                ConnectorProfileType.Round => connector.Radius * 2,
+                ConnectorProfileType.Rectangular or ConnectorProfileType.Oval => Math.Max(connector.Width, connector.Height),
+                _ => 0
+            };
+        }
+        catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+        {
+            // The API documents Width and Height for rectangular connectors only: an unreadable oval one keeps
+            // its element visible instead of cancelling the export.
+            return double.PositiveInfinity;
+        }
     }
 
     // Like RestoreSectionBox: a failure here must not turn a finished export into a failed one.
