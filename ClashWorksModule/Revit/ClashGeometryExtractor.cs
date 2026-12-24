@@ -17,7 +17,11 @@ internal readonly record struct OverlayTriangle(XYZ A, XYZ B, XYZ C, XYZ Normal)
 
 internal readonly record struct OverlaySegment(XYZ Start, XYZ End, OverlaySegmentKind Kind);
 
-internal sealed record ClashOverlayGeometry(IReadOnlyList<OverlayTriangle> Triangles, IReadOnlyList<OverlaySegment> Segments, Box3D Bounds);
+internal sealed record ClashOverlayGeometry(IReadOnlyList<OverlayTriangle> Triangles, IReadOnlyList<OverlaySegment> Segments, Box3D Bounds)
+{
+    // Intersection edges alone do not stand in for the linked element.
+    public bool DrawsLink => Triangles.Count > 0 || Segments.Any(segment => segment.Kind == OverlaySegmentKind.Link);
+}
 
 internal sealed class ExtractedElementGeometry : IDisposable
 {

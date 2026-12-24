@@ -53,7 +53,8 @@ internal static class ClashViewVisibility
     }
 
     /// <summary>Temporarily isolates the clash on the review view. Call inside a transaction, after the elements are painted.</summary>
-    public static void Isolate(View3D view, IReadOnlyList<ElementId> linkIds, bool linkDrawnByOverlay)
+    /// <returns>True when the view was isolated.</returns>
+    public static bool Isolate(View3D view, IReadOnlyList<ElementId> linkIds, bool linkDrawnByOverlay)
     {
         Document document = view.Document;
         IList<ElementId> highlighted = ClashReviewView.GetHighlightedElements(view);
@@ -62,22 +63,19 @@ internal static class ClashViewVisibility
         // With nothing painted the link alone would not show the clash.
         if (paintedIds.Length == 0)
         {
-            return;
+            return false;
         }
 
         List<ElementId> visible = ChooseIsolated(paintedIds, linkIds, linkDrawnByOverlay);
-        if (visible.Count == 0)
-        {
-            return;
-        }
-
         try
         {
             view.IsolateElementsTemporary(visible);
+            return true;
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.InvalidOperationException or Autodesk.Revit.Exceptions.ArgumentException)
         {
             _logger.LogWarning(ex, "Could not isolate the clash on view {ViewName}", view.Name);
+            return false;
         }
     }
 
@@ -98,11 +96,16 @@ internal static class ClashViewVisibility
         }
     }
 
-    // What stays on the view. An empty list leaves the view as it is.
+    // What stays on the view. A linked element cannot be isolated alone, only its whole link.
     private static List<ElementId> ChooseIsolated(IReadOnlyList<ElementId> paintedIds, IReadOnlyList<ElementId> linkIds, bool linkDrawnByOverlay)
     {
-        // TODO(human): return the ids that stay visible.
-        return [];
+        List<ElementId> visible = [.. paintedIds];
+        // The overlay stands in for the linked element; without it the link has to stay, or that side of the clash is lost.
+        if (!linkDrawnByOverlay)
+        {
+            visible.AddRange(linkIds);
+        }
+        return visible;
     }
 
     private static bool UnhideCategories(View3D view, IReadOnlyList<Element> localElements, IReadOnlyList<RevitLinkInstance> linkInstances, IReadOnlyList<Element> linkedElements, ref int unhiddenCount)

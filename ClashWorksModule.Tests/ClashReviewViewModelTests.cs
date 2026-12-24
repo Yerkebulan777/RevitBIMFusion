@@ -117,16 +117,12 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
-    public void IsolateToggleRefusedByBusyRevitIsRaisedAgainAfterTheNextUpdate()
+    public void IsolateToggleTakesThePlaceOfAQueuedPreview()
     {
         var (vm, host) = Create();
         host.RaisedRequests.Clear();
-        host.TryRaiseResult = false;
         vm.IsolateClash = true;
-        host.TryRaiseResult = true;
-        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false));
-        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false));
-        Assert.Equal(2, host.RaisedRequests.Count(raised => raised.Request is ClashPaneApplyIsolation));
+        Assert.True(Assert.Single(host.RaisedRequests).AllowSupersedePreview);
     }
 
     [Fact]

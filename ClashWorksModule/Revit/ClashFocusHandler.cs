@@ -76,7 +76,7 @@ internal sealed class ClashFocusHandler(
 
 
 
-    private sealed record PreparedPreview(View3D View, ClashVisibilityResult Visibility, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview, ClashFocusMode Mode);
+    private sealed record PreparedPreview(View3D View, ClashVisibilityResult Visibility, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview, ClashFocusMode Mode, bool Isolated);
 
 
 
@@ -146,7 +146,7 @@ internal sealed class ClashFocusHandler(
     private ClashFocusRequest? _lastFocus;
     private ClashOverlayGeometry? _lastBaseOverlay;
     // What the isolation works on; null once the overlay of that zoom is gone.
-    private (Document Document, ElementId ViewId, ElementId[] LinkIds, bool LinkDrawn)? _lastShown;
+    private (Document Document, ElementId ViewId, ElementId[] LinkIds, bool LinkDrawn, bool Isolated)? _lastShown;
 
     public ClashViewRequest? Request { get; set; }
 
@@ -692,11 +692,8 @@ internal sealed class ClashFocusHandler(
                     issue.Name, document, target, painted, visibleLinks, linkedElementList);
                 Element? secondLocal = collected.LocalElements.Count == 2 ? collected.LocalElements[1] : null;
                 ClashElementColorizer.Apply(document, target, painted, secondLocal);
-                if (IsolateClash)
-                {
-                    ClashViewVisibility.Isolate(target, linkIds, geometry.Overlay is not null);
-                }
-                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, mode), viewOrigin);
+                bool isolated = IsolateClash && ClashViewVisibility.Isolate(target, linkIds, geometry.Overlay?.DrawsLink == true);
+                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, mode, isolated), viewOrigin);
             });
 
             if (origin is not null)
@@ -717,7 +714,7 @@ internal sealed class ClashFocusHandler(
             _lastFocusedViewId = preview.View.Id;
             _lastFocus = focusRequest;
             _lastBaseOverlay = preview.Overlay;
-            _lastShown = (document, preview.View.Id, linkIds, preview.Overlay is not null);
+            _lastShown = (document, preview.View.Id, linkIds, preview.Overlay?.DrawsLink == true, preview.Isolated);
 
             ClashOverlayGeometry? sceneOverlay = ClashGeometryExtractor.WithPreviewSegments(preview.Overlay, preview.OpeningPreview?.PreviewSegments);
             if (sceneOverlay is not null)
@@ -1370,8 +1367,8 @@ internal sealed class ClashFocusHandler(
         }
 
         _lastShown = null;
-        // Unchecked means there is nothing of ours to lift: the user's own hide/isolate stays.
-        if (!IsolateClash || !shown.Document.IsValidObject || !IsEditable(shown.Document)
+        // Only what was applied is lifted, whatever the checkbox says now: the user's own hide/isolate stays.
+        if (!shown.Isolated || !shown.Document.IsValidObject || !IsEditable(shown.Document)
             || shown.ViewId.ToElementOrDefault(shown.Document) is not View3D view)
         {
             return;
@@ -1919,15 +1916,19 @@ internal sealed class ClashFocusHandler(
             return new ClashHandlerUpdate(message, null, false);
         }
 
-        TransactionHelper.CreateTransaction(document, "Изоляция коллизии", () =>
+        // Unchecking with nothing applied leaves the view alone.
+        if (IsolateClash || shown.Isolated)
         {
-            ClashViewVisibility.DisableTemporaryHideIsolate(view);
-            if (IsolateClash)
+            bool isolated = false;
+            TransactionHelper.CreateTransaction(document, "Изоляция коллизии", () =>
             {
-                ClashViewVisibility.Isolate(view, shown.LinkIds, shown.LinkDrawn);
-            }
-        });
-        uiDocument.RefreshActiveView();
+                ClashViewVisibility.DisableTemporaryHideIsolate(view);
+                isolated = IsolateClash && ClashViewVisibility.Isolate(view, shown.LinkIds, shown.LinkDrawn);
+            });
+            _lastShown = shown with { Isolated = isolated };
+            uiDocument.RefreshActiveView();
+        }
+
         return new ClashHandlerUpdate(null, null, false);
     }
 

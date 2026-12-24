@@ -112,7 +112,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private string _openingToolTip = DefaultOpeningToolTip;
     private bool _isSettingsOpen;
     private bool _isolateClash;
-    private bool _needsIsolationRetry;
     private int _localHostModeIndex;
     private bool _localHostModeEnabled = true;
     private string _pipeClearanceText = "";
@@ -328,16 +327,10 @@ internal sealed class ClashReviewViewModel : ObservableObject
             {
                 // The host keeps the value, so every later zoom honours it.
                 _host.IsolateClash = value;
-                RaiseIsolation();
+                // A background preview gives way, as to other presses; the update of this request asks for it again.
+                RaiseView(new ClashPaneApplyIsolation(), "Изоляция применится при следующем приближении.", allowSupersedePreview: true);
             }
         }
-    }
-
-    private void RaiseIsolation()
-    {
-        // A queued request is left to finish; its update raises this again.
-        _needsIsolationRetry = !_host.TryRaise(new ClashPaneApplyIsolation(), allowSupersedePreview: false);
-        UpdateProgress();
     }
 
     public int LocalHostModeIndex
@@ -527,10 +520,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
                 HandleAutoFixUpdate(session, step, update);
             }
             return;
-        }
-        if (_needsIsolationRetry)
-        {
-            RaiseIsolation();
         }
         if (update.StatusMessage is { } status)
         {
