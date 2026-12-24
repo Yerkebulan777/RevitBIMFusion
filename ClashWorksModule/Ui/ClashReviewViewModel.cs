@@ -111,6 +111,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private string _openingButtonText = "";
     private string _openingToolTip = DefaultOpeningToolTip;
     private bool _isSettingsOpen;
+    private bool _isolateClash;
+    private bool _needsIsolationRetry;
     private int _localHostModeIndex;
     private bool _localHostModeEnabled = true;
     private string _pipeClearanceText = "";
@@ -317,6 +319,27 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
     public bool IsSettingsOpen { get => _isSettingsOpen; set => Set(ref _isSettingsOpen, value); }
 
+    public bool IsolateClash
+    {
+        get => _isolateClash;
+        set
+        {
+            if (Set(ref _isolateClash, value))
+            {
+                // The host keeps the value, so every later zoom honours it.
+                _host.IsolateClash = value;
+                RaiseIsolation();
+            }
+        }
+    }
+
+    private void RaiseIsolation()
+    {
+        // A queued request is left to finish; its update raises this again.
+        _needsIsolationRetry = !_host.TryRaise(new ClashPaneApplyIsolation(), allowSupersedePreview: false);
+        UpdateProgress();
+    }
+
     public int LocalHostModeIndex
     {
         get => _localHostModeIndex;
@@ -504,6 +527,10 @@ internal sealed class ClashReviewViewModel : ObservableObject
                 HandleAutoFixUpdate(session, step, update);
             }
             return;
+        }
+        if (_needsIsolationRetry)
+        {
+            RaiseIsolation();
         }
         if (update.StatusMessage is { } status)
         {

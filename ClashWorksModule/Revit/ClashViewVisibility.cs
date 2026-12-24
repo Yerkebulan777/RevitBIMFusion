@@ -52,7 +52,36 @@ internal static class ClashViewVisibility
         return new ClashVisibilityResult(blockedByView, closedWorksets);
     }
 
-    private static void DisableTemporaryHideIsolate(View3D view)
+    /// <summary>Temporarily isolates the clash on the review view. Call inside a transaction, after the elements are painted.</summary>
+    public static void Isolate(View3D view, IReadOnlyList<ElementId> linkIds, bool linkDrawnByOverlay)
+    {
+        Document document = view.Document;
+        IList<ElementId> highlighted = ClashReviewView.GetHighlightedElements(view);
+        // A fix may have deleted a painted element, and one stale id fails the whole isolation.
+        ElementId[] paintedIds = highlighted.Where(id => id.ToElementOrDefault(document) is not null).ToArray();
+        // With nothing painted the link alone would not show the clash.
+        if (paintedIds.Length == 0)
+        {
+            return;
+        }
+
+        List<ElementId> visible = ChooseIsolated(paintedIds, linkIds, linkDrawnByOverlay);
+        if (visible.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            view.IsolateElementsTemporary(visible);
+        }
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.InvalidOperationException or Autodesk.Revit.Exceptions.ArgumentException)
+        {
+            _logger.LogWarning(ex, "Could not isolate the clash on view {ViewName}", view.Name);
+        }
+    }
+
+    public static void DisableTemporaryHideIsolate(View3D view)
     {
         if (!view.IsTemporaryHideIsolateActive())
         {
@@ -67,6 +96,13 @@ internal static class ClashViewVisibility
         {
             _logger.LogDebug(ex, "Could not disable temporary hide/isolate on view {ViewName}", view.Name);
         }
+    }
+
+    // What stays on the view. An empty list leaves the view as it is.
+    private static List<ElementId> ChooseIsolated(IReadOnlyList<ElementId> paintedIds, IReadOnlyList<ElementId> linkIds, bool linkDrawnByOverlay)
+    {
+        // TODO(human): return the ids that stay visible.
+        return [];
     }
 
     private static bool UnhideCategories(View3D view, IReadOnlyList<Element> localElements, IReadOnlyList<RevitLinkInstance> linkInstances, IReadOnlyList<Element> linkedElements, ref int unhiddenCount)

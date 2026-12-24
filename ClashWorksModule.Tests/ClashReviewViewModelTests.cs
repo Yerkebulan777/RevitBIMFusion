@@ -45,8 +45,9 @@ internal sealed class FakeHost : IClashReviewHost
     public bool TryRaise(ClashPaneRequest request, bool allowSupersedePreview)
     {
         RaisedRequests.Add((request, allowSupersedePreview));
-        return true;
+        return TryRaiseResult;
     }
+    public bool TryRaiseResult { get; set; } = true;
     public List<IReadOnlyList<ClashTest>> GroupedTests { get; } = [];
     public bool TryRaiseGrouping(IReadOnlyList<ClashTest> tests, (string ModelName, string ModelPath, string? CentralPath) projectKey)
     {
@@ -70,6 +71,7 @@ internal sealed class FakeHost : IClashReviewHost
         return true;
     }
     public void ForgetUnresolvedLinks() { }
+    public bool IsolateClash { get; set; }
     public bool ConfirmAutoFixResult { get; set; } = true;
     public Action? OnConfirmAutoFix { get; set; }
     public ClashAutoFixPlan? LastConfirmedAutoFixPlan { get; private set; }
@@ -104,6 +106,29 @@ internal sealed class FakeHost : IClashReviewHost
 
 public sealed class ClashReviewViewModelTests
 {
+    [Fact]
+    public void IsolateToggleSetsHostAndRaisesApply()
+    {
+        var (vm, host) = Create();
+        host.RaisedRequests.Clear();
+        vm.IsolateClash = true;
+        Assert.True(host.IsolateClash);
+        Assert.IsType<ClashPaneApplyIsolation>(Assert.Single(host.RaisedRequests).Request);
+    }
+
+    [Fact]
+    public void IsolateToggleRefusedByBusyRevitIsRaisedAgainAfterTheNextUpdate()
+    {
+        var (vm, host) = Create();
+        host.RaisedRequests.Clear();
+        host.TryRaiseResult = false;
+        vm.IsolateClash = true;
+        host.TryRaiseResult = true;
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false));
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false));
+        Assert.Equal(2, host.RaisedRequests.Count(raised => raised.Request is ClashPaneApplyIsolation));
+    }
+
     [Fact]
     public void FailedGroupSaveKeepsPreviousRulesAndAllowsRetry()
     {

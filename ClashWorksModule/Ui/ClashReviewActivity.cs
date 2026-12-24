@@ -191,6 +191,7 @@ internal sealed class ClashReviewActivity(Action changed)
             ClashPaneExecute => "Исправление коллизии…",
             ClashPaneAutoFixStep step => $"Автоисправление: {step.Issue.Name}…",
             ClashPaneRefreshView => "Обновление вида…",
+            ClashPaneApplyIsolation => "Изоляция вида…",
             ClashPaneClearHighlight => "Снятие подсветки…",
             ClashPaneResolve => "Проверка коллизии…",
             _ when queue.IsRequestQueued => "Выполнение операции Revit…",

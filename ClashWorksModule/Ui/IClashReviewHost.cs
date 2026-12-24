@@ -49,6 +49,9 @@ internal sealed record ClashPaneAutoFixStep(
 /// <summary>Refreshes the active view once after a batch auto-fix run modified the model.</summary>
 internal sealed record ClashPaneRefreshView : ClashPaneRequest;
 
+/// <summary>Applies or lifts the isolation on the view of the last zoom.</summary>
+internal sealed record ClashPaneApplyIsolation : ClashPaneRequest;
+
 /// <summary>Loads the report's links, or the links that the disk search still has to find.</summary>
 internal sealed record ClashPaneLoadLinks(ClashElement[][] Links, string ReportPath, string Summary) : ClashPaneRequest;
 
@@ -121,6 +124,7 @@ internal interface IClashReviewHost
     public bool TryRaiseWallScan(ClashWallScanScope scope);
     public bool TryResolve(ClashIssue issue, Func<bool> save);
     public void ForgetUnresolvedLinks();
+    public bool IsolateClash { set; }
     public bool ConfirmAutoFix(ClashAutoFixPlan plan);
     public void SaveSettings(ClashOpeningSettings settings);
     public void SaveWallGroupSettings(ClashWallGroupSettings settings);
