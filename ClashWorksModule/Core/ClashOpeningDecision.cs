@@ -11,12 +11,12 @@ internal static class ClashOpeningDecision
 
     public enum LinkedRole { None, SizesCut, Stands, Blocks }
 
-    /// <summary>Openings and tasks are only for plumbing, HVAC and equipment, not for cable trays and conduits.</summary>
+    /// <summary>Openings and tasks are only for plumbing, HVAC, equipment and the tasks of links, not for cable trays and conduits.</summary>
     public static bool TakesOpening(ClashOpeningServiceKind kind) => kind != ClashOpeningServiceKind.Tray;
 
-    /// <summary>Equipment takes an opening only when it goes through the host, not when it touches or sinks into a face.</summary>
+    /// <summary>Equipment or a link's task takes an opening only when it goes through the host, not when it touches or sinks into a face.</summary>
     public static bool StopsShort(ClashOpeningServiceKind kind, Box3D body, (double Min, double Max) depth, double tolerance) =>
-        kind == ClashOpeningServiceKind.Equipment && (body.MinZ > depth.Min + tolerance || body.MaxZ < depth.Max - tolerance);
+        kind is (ClashOpeningServiceKind.Equipment or ClashOpeningServiceKind.Task) && (body.MinZ > depth.Min + tolerance || body.MaxZ < depth.Max - tolerance);
 
     /// <summary>Whether a body has nothing between the host faces; one that only touches a face is outside.</summary>
     public static bool LiesOutside(Box3D body, (double Min, double Max) depth, double tolerance) =>

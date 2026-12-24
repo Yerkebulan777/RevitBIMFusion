@@ -90,6 +90,30 @@ public sealed class ClashOpeningRulesTests
     }
 
     [Fact]
+    public void LinkedTaskGetsAnOpeningOnlyWhenItGoesThroughAndIsNeverForbidden()
+    {
+        ClashOpeningRefusal? sunk = RefuseNewPlan(Clash(ClashOpeningServiceKind.Task, 200, 200, minZMm: 0, maxZMm: 100));
+
+        Assert.Null(RefuseNewPlan(Clash(ClashOpeningServiceKind.Task, 200, 200)));
+        Assert.Equal("Задание не проходит конструкцию насквозь. Исправьте его в связи.", sunk?.Message);
+        Assert.False(sunk?.Forbidden == true);
+    }
+
+    [Theory]
+    [InlineData(nameof(ClashOpeningServiceKind.Task), true, false)]
+    [InlineData(nameof(ClashOpeningServiceKind.Task), false, true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Pipe), false, false)] // only a task has to be a box
+    public void LinkedElementThatIsNotABoxIsNoTask(string kind, bool isBox, bool refused)
+    {
+        ClashOpeningFacts clash = Clash(Enum.Parse<ClashOpeningServiceKind>(kind), 200, 200) with { IsBox = isBox };
+
+        ClashOpeningRefusal? refusal = ClashOpeningRules.RefuseClash(clash, Settings, FeetPerMm);
+
+        Assert.Equal(refused, refusal is not null);
+        Assert.False(refusal?.Forbidden == true);
+    }
+
+    [Fact]
     public void WhatIsInPlaceIsJudgedNeitherByCategoryNorBySize()
     {
         ClashOpeningFacts tray = Clash(ClashOpeningServiceKind.Tray, 200, 200);

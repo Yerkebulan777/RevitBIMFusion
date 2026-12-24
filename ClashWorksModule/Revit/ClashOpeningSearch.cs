@@ -132,7 +132,7 @@ internal static class ClashOpeningSearch
 
     // The box of a family whose body is one cuboid along the opening axes: six faces that fill their own box.
     // Solids are taken in project coordinates: a mirrored link then yields meshes only and is skipped.
-    private static Box3D? MeasureCuboid(FamilyInstance instance, Transform toProject, Transform toOpening)
+    public static Box3D? MeasureCuboid(FamilyInstance instance, Transform toProject, Transform toOpening)
     {
         using ExtractedElementGeometry geometry = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(instance, toProject);
         Solid[] solids = [.. geometry.Solids.Where(solid => solid.Volume > ClashOpeningGeometry.MinimumIntersectionVolume)];
@@ -509,7 +509,7 @@ internal static class ClashOpeningSearch
         return slash < 0 || document.GetElement(source.Substring(0, slash)) is RevitLinkInstance link && link.GetLinkDocument() is not null;
     }
 
-    /// <summary>The pipes, ducts, trays and equipment of the model and its loaded links whose bounds reach a box given in the opening axes.</summary>
+    /// <summary>The pipes, ducts, trays, equipment and link tasks of the model and its loaded links whose bounds reach a box given in the opening axes.</summary>
     public static List<(ClashOpeningElement Source, ClashOpeningServiceKind Kind)> FindServices(Document document, Transform frame, Box3D box)
     {
         List<(ClashOpeningElement Source, ClashOpeningServiceKind Kind)> found = [];

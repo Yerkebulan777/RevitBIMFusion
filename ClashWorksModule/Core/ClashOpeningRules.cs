@@ -25,14 +25,16 @@ internal sealed record ClashOpeningRefusal(string Message, ClashOpeningRefusalKi
 
 /// <summary>
 /// One clash as it was measured, in the opening axes: X and Y lie in the opening plane, Z runs through the host, whose
-/// faces are <see cref="HostDepth"/>. A service's directions are read on a floor only, where they can matter.
+/// faces are <see cref="HostDepth"/>. A service's directions are read on a floor only, where they can matter, and
+/// <see cref="IsBox"/> for a link's task only.
 /// </summary>
 internal readonly record struct ClashOpeningFacts(
     ClashOpeningServiceKind Kind,
     Box3D Body,
     (double Min, double Max) HostDepth,
     bool HostIsFloor = false,
-    double[]? ServiceAxesZ = null);
+    double[]? ServiceAxesZ = null,
+    bool IsBox = true);
 
 /// <summary>The plan as the rules read it: its clashes, the box it asks for, and whether it places anything new.</summary>
 internal sealed record ClashOpeningPlanFacts(ClashOpeningMode Mode, IReadOnlyList<ClashOpeningFacts> Clashes, Box3D Sized, bool PlacesNew);
@@ -54,6 +56,12 @@ internal static class ClashOpeningRules
             return new ClashOpeningRefusal("Труба или воздуховод вдоль перекрытия: отверстие запрещено.", ClashOpeningRefusalKind.Forbidden);
         }
 
+        // The category alone does not make a task: a link holds other generic models too.
+        if (clash.Kind == ClashOpeningServiceKind.Task && !clash.IsBox)
+        {
+            return new ClashOpeningRefusal("Элемент связи не похож на задание: нужен один параллелепипед вдоль осей проёма.");
+        }
+
         bool takesOpening = ClashOpeningDecision.TakesOpening(clash.Kind);
         bool stopsShort = ClashOpeningDecision.StopsShort(clash.Kind, clash.Body, clash.HostDepth, feetPerMm);
         bool tooLong = ClashOpeningSizing.ExceedsDiagonal(clash.Body, settings.MaxOpeningDiagonalMm, feetPerMm);
@@ -64,7 +72,7 @@ internal static class ClashOpeningRules
 
     /// <summary>
     /// What is already in place cuts nothing new, so neither its category nor its size is judged. Otherwise rule 10 comes
-    /// first, then equipment that stops short, then the diagonal of the opening.
+    /// first, then equipment or a link's task that stops short, then the diagonal of the opening.
     /// </summary>
     public static ClashOpeningRefusal? RefusePlan(ClashOpeningPlanFacts plan, ClashOpeningSettings settings, double feetPerMm)
     {
@@ -76,7 +84,13 @@ internal static class ClashOpeningRules
         {
             return new ClashOpeningRefusal("Отверстия только для ВК, ОВ и оборудования.", ClashOpeningRefusalKind.Forbidden);
         }
-        if (plan.Clashes.Any(clash => ClashOpeningDecision.StopsShort(clash.Kind, clash.Body, clash.HostDepth, feetPerMm)))
+        ClashOpeningFacts[] stoppingShort = [.. plan.Clashes.Where(clash => ClashOpeningDecision.StopsShort(clash.Kind, clash.Body, clash.HostDepth, feetPerMm))];
+        if (stoppingShort.Any(clash => clash.Kind == ClashOpeningServiceKind.Task))
+        {
+            // The link can still be corrected, so the clash is not closed as «Активн.».
+            return new ClashOpeningRefusal("Задание не проходит конструкцию насквозь. Исправьте его в связи.");
+        }
+        if (stoppingShort.Length > 0)
         {
             return new ClashOpeningRefusal("Оборудование не проходит конструкцию насквозь: отверстие запрещено.", ClashOpeningRefusalKind.Forbidden);
         }

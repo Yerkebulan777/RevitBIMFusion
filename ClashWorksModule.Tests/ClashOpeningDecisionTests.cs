@@ -23,8 +23,9 @@ public sealed class ClashOpeningDecisionTests
     [InlineData(nameof(ClashOpeningServiceKind.Pipe), true)]
     [InlineData(nameof(ClashOpeningServiceKind.Duct), true)]
     [InlineData(nameof(ClashOpeningServiceKind.Equipment), true)]
+    [InlineData(nameof(ClashOpeningServiceKind.Task), true)]
     [InlineData(nameof(ClashOpeningServiceKind.Tray), false)]
-    public void OnlyPlumbingHvacAndEquipmentTakeOpenings(string kind, bool expected) =>
+    public void TraysAloneTakeNoOpening(string kind, bool expected) =>
         Assert.Equal(expected, ClashOpeningDecision.TakesOpening(Enum.Parse<ClashOpeningServiceKind>(kind)));
 
     // The host faces are at Z -10 and 10.
@@ -34,6 +35,8 @@ public sealed class ClashOpeningDecisionTests
     [InlineData(nameof(ClashOpeningServiceKind.Equipment), 9, 500, true)] // touches a face
     [InlineData(nameof(ClashOpeningServiceKind.Equipment), -500, 5, true)] // sunk into the other face
     [InlineData(nameof(ClashOpeningServiceKind.Equipment), -5, 5, true)] // buried
+    [InlineData(nameof(ClashOpeningServiceKind.Task), -10, 10, false)]
+    [InlineData(nameof(ClashOpeningServiceKind.Task), 9, 500, true)] // a slab task brushing a wall
     [InlineData(nameof(ClashOpeningServiceKind.Pipe), 9, 500, false)]
     public void EquipmentStopsShortUnlessItGoesThrough(string kind, double minZ, double maxZ, bool expected) =>
         Assert.Equal(expected, ClashOpeningDecision.StopsShort(Enum.Parse<ClashOpeningServiceKind>(kind),

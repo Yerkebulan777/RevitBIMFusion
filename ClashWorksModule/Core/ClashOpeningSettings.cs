@@ -16,6 +16,9 @@ internal enum ClashOpeningServiceKind
     Duct,
     Tray,
     Equipment,
+
+    /// <summary>An opening task drawn in a link: the opening is made to its size.</summary>
+    Task,
 }
 
 internal enum ClashOpeningActionKind
@@ -51,6 +54,7 @@ internal sealed record ClashOpeningSettings(
     {
         ClashOpeningServiceKind.Duct or ClashOpeningServiceKind.Equipment => DuctClearanceMm,
         ClashOpeningServiceKind.Tray => TrayClearanceMm,
+        ClashOpeningServiceKind.Task => 0,
         _ => PipeClearanceMm,
     };
 

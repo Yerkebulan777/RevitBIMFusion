@@ -1466,6 +1466,7 @@ internal sealed class ClashFocusHandler(
 
         bool typeUnused = symbols is not null && IsTypeUnused(symbols);
         var near = new List<(LinkedClashElement Candidate, bool Alike, double Feet)>();
+        var passedOver = new List<string>();
         using ExtractedElementGeometry local = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(locals[0]);
         foreach (LoadedLink link in links)
         {
@@ -1477,26 +1478,51 @@ internal sealed class ClashFocusHandler(
                 // Insulation can clash, but no opening is made for it.
                 bool alike = (name.Length > 0 && string.Equals(element.Name, name, StringComparison.OrdinalIgnoreCase))
                     || sizes.Any(size => ClashSectionBoxMath.SameSize(size, box, SizeToleranceFeet));
+                double feet = Math.Sqrt(linkPoint.SquaredDistanceTo(box));
                 if ((alike || typeUnused) && element is not InsulationLiningBase)
                 {
-                    near.Add((new LinkedClashElement(link.Instance, element, link.Transform), alike, Math.Sqrt(linkPoint.SquaredDistanceTo(box))));
+                    near.Add((new LinkedClashElement(link.Instance, element, link.Transform), alike, feet));
+                }
+                else
+                {
+                    passedOver.Add(DescribeAtPoint(element, feet, element is InsulationLiningBase ? "insulation" : "another name and size"));
                 }
             }
         }
 
         // Both searches below ask about alike elements: the solids of each are compared once.
-        var met = new Dictionary<LinkedClashElement, bool>();
-        bool Clashes(LinkedClashElement candidate) => met.TryGetValue(candidate, out bool known)
-            ? known
-            : met[candidate] = ClashesAtPoint(local, candidate.Element, candidate.Transform, point);
+        // The value is why the element was rejected, null when it clashes at the point.
+        var met = new Dictionary<LinkedClashElement, string?>();
+        bool Clashes(LinkedClashElement candidate)
+        {
+            if (!met.TryGetValue(candidate, out string? rejection))
+            {
+                met[candidate] = rejection = RejectionAtPoint(local, candidate.Element, candidate.Transform, point);
+            }
+            return rejection is null;
+        }
 
         // An alike element wins: another one clashing at the same point must not tie it out.
-        return NearestClashInstance<LinkedClashElement>.NearestPassing(near.Where(item => item.Alike).Select(item => (item.Candidate, item.Feet)), Clashes)
+        LinkedClashElement? taken = NearestClashInstance<LinkedClashElement>.NearestPassing(near.Where(item => item.Alike).Select(item => (item.Candidate, item.Feet)), Clashes)
             ?? NearestClashInstance<LinkedClashElement>.NearestPassing(near.Select(item => (item.Candidate, item.Feet)), Clashes);
+        if (taken is null)
+        {
+            string reported = symbols is null ? "none"
+                : string.Join(", ", symbols.Select(item => $"{ElementIdHelper.GetRaw(item.Symbol.Id)} ({item.Symbol.FamilyName}: {item.Symbol.Name})"));
+            IEnumerable<string> rejected = near.Select(item => DescribeAtPoint(item.Candidate.Element, item.Feet,
+                !met.TryGetValue(item.Candidate, out string? rejection) ? "not compared" : rejection ?? "clashes, but another one is as near"));
+            _logger.LogInformation("Clash {Clash}: nothing taken at the clash point {Point} (mm), reported type={Type}, within {Reach} mm: [{Seen}]",
+                issue.Name, ClashGeometryBounds.DescribeMm(point), reported, InstanceToleranceMm, string.Join("; ", rejected.Concat(passedOver)));
+        }
+        return taken;
     }
 
+    private static string DescribeAtPoint(Element element, double feet, string reason) =>
+        $"{ElementIdHelper.GetRaw(element.Id)} ({element.Category?.Name}, {element.Name}, type {ElementIdHelper.GetRaw(element.GetTypeId())}, {UnitManager.FootToMm(feet):F0} mm): {reason}";
+
     // A box around a sloped run holds points metres away from it, so the solids have to meet at the clash point.
-    private static bool ClashesAtPoint(ExtractedElementGeometry local, Element candidate, Transform toHost, Box3D point)
+    // Null when they do, otherwise why the element is rejected.
+    private static string? RejectionAtPoint(ExtractedElementGeometry local, Element candidate, Transform toHost, Box3D point)
     {
         using ExtractedElementGeometry other = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(candidate, toHost);
         List<Solid> overlaps = ClashGeometryExtractor.TryComputeSolidIntersections(local.Solids, other.Solids).Solids;
@@ -1504,7 +1530,10 @@ internal sealed class ClashFocusHandler(
         bool met = overlaps.Any(overlap => ClashGeometryBounds.FromSolid(overlap) is { } bounds
             && point.SquaredDistanceTo(bounds) <= InstanceToleranceFeet * InstanceToleranceFeet);
         overlaps.ForEach(overlap => overlap.Dispose());
-        return met;
+        return met ? null
+            : other.Solids.Count == 0 ? "no solids"
+            : overlaps.Count == 0 ? "does not intersect the local element"
+            : "intersects away from the point";
     }
 
     private static Box3D? SymbolBox(FamilySymbol symbol)

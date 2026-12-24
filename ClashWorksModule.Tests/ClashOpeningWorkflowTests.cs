@@ -15,6 +15,7 @@ public sealed class ClashOpeningWorkflowTests
         Assert.Equal(50, defaults.GetClearanceMm(ClashOpeningServiceKind.Pipe));
         Assert.Equal(50, defaults.GetClearanceMm(ClashOpeningServiceKind.Duct));
         Assert.Equal(50, defaults.GetClearanceMm(ClashOpeningServiceKind.Tray));
+        Assert.Equal(0, defaults.GetClearanceMm(ClashOpeningServiceKind.Task)); // its size is the opening asked for
 
         ClashOpeningSettings taskOnly = defaults with { LocalHostMode = ClashOpeningMode.Task };
         Assert.Equal(ClashOpeningMode.Task, taskOnly.ResolveMode(hostIsLocal: true));

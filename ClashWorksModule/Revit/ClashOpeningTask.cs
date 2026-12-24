@@ -166,6 +166,8 @@ internal static class ClashOpeningTask
     // A task in a wall or slab reaches 100 mm beyond each face of its host.
     private const double OverhangMm = 100;
 
+    private const string NotAnOpeningPair = "Нужна коллизия стены или плиты с трубой, воздуховодом, оборудованием или заданием из связи.";
+
     private const string ModelChanged = "Модель изменилась. Проверьте расчёт и нажмите ещё раз.";
 
     // The task family shipped in the plugin's Families folder: one family for walls and slabs, loaded on placement.
@@ -310,7 +312,7 @@ internal static class ClashOpeningTask
 
         if (!IsOpeningPair(first.Element, second.Element))
         {
-            return ClashFixResult.Skipped("Нужна коллизия стены или плиты с трубой, воздуховодом или оборудованием.");
+            return ClashFixResult.Skipped(NotAnOpeningPair);
         }
 
         (ClashOpeningElement host, ClashOpeningElement service) = HostFirst(first, second);
@@ -499,7 +501,7 @@ internal static class ClashOpeningTask
             (ClashOpeningElement host, ClashOpeningElement source) = HostFirst(first, second);
             if (host.Element is not (Wall or Floor) || !ClashOpeningGeometry.TryGetServiceKind(source.Element, out ClashOpeningServiceKind kind))
             {
-                throw new ClashOpeningException("Нужна коллизия стены или плиты с трубой, воздуховодом или оборудованием.");
+                throw new ClashOpeningException(NotAnOpeningPair);
             }
             if (resolved.Count > 0 && !string.Equals(resolved[0].Host.Key, host.Key, StringComparison.Ordinal))
             {
@@ -577,7 +579,8 @@ internal static class ClashOpeningTask
             Box3D body = ClashOpeningGeometry.MeasureSource(pair.Source, SourceContext(pair, host));
             // After the measurement, so a clash that is gone still reports no intersection.
             double[]? serviceAxesZ = ServiceAxesZ(pair);
-            var clash = new ClashOpeningFacts(pair.Kind, body, host.Depth, pair.HostIsFloor, serviceAxesZ);
+            var clash = new ClashOpeningFacts(pair.Kind, body, host.Depth, pair.HostIsFloor, serviceAxesZ,
+                IsBox: pair.Kind != ClashOpeningServiceKind.Task || IsTaskBox(pair.Source, host.Frame));
             ClashOpeningRefusal? clashRefusal = ClashOpeningRules.RefuseClash(clash, settings, UnitManager.MmToFoot(1));
             if (clashRefusal is not null)
             {
@@ -589,6 +592,14 @@ internal static class ClashOpeningTask
             combined = combined is { } current ? current.Union(singleRequired) : singleRequired;
         }
         return (combined!.Value, [.. bodies], maxClearanceMm);
+    }
+
+    // The same tests that find the tasks of links around a service.
+    private static bool IsTaskBox(ClashOpeningElement source, Transform frame)
+    {
+        using Transform toOpening = frame.Inverse;
+        return source is { Element: FamilyInstance { DesignOption: not { IsPrimary: false } } family, ToProject: { } toProject }
+            && ClashOpeningSearch.MeasureCuboid(family, toProject, toOpening) is not null;
     }
 
     private static bool StopsShort(ResolvedPair pair, Box3D body, HostContext host) =>
@@ -715,6 +726,11 @@ internal static class ClashOpeningTask
             {
                 var pair = new ResolvedPair(scope.Primary.Host, source, kind);
                 if (measured.PairKeys.Contains(pair.Key))
+                {
+                    continue;
+                }
+                // Only a task this opening was made for counts: any other generic model near it asks for nothing.
+                if (kind == ClashOpeningServiceKind.Task && !keys.Contains(pair.Key))
                 {
                     continue;
                 }
