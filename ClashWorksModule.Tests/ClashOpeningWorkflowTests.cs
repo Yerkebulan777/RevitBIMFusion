@@ -22,6 +22,15 @@ public sealed class ClashOpeningWorkflowTests
         Assert.Equal(ClashOpeningMode.Task, taskOnly.ResolveMode(hostIsLocal: false));
     }
 
+    [Theory]
+    [InlineData(150, 450)]
+    [InlineData(200, 600)]
+    [InlineData(0, 0)]
+    public void IsolatedViewKeepsLocalElementsWithinThreeMergeGaps(double mergeGapMm, double expectedRadiusMm)
+    {
+        Assert.Equal(expectedRadiusMm, new ClashOpeningSettings(MergeGapMm: mergeGapMm).IsolationRadiusMm);
+    }
+
     [Fact]
     public void SettingsRoundTripAndSanitizeOutOfRangeValues()
     {

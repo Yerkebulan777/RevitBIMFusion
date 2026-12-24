@@ -76,7 +76,7 @@ internal sealed class ClashFocusHandler(
 
 
 
-    private sealed record PreparedPreview(View3D View, ClashVisibilityResult Visibility, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview, ClashFocusMode Mode, bool Isolated);
+    private sealed record PreparedPreview(View3D View, ClashVisibilityResult Visibility, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview, ClashFocusMode Mode, ClashIsolationScope Isolation, bool Isolated);
 
 
 
@@ -146,7 +146,7 @@ internal sealed class ClashFocusHandler(
     private ClashFocusRequest? _lastFocus;
     private ClashOverlayGeometry? _lastBaseOverlay;
     // What the isolation works on; null once the overlay of that zoom is gone.
-    private (Document Document, ElementId ViewId, ElementId[] LinkIds, bool LinkDrawn, bool Isolated)? _lastShown;
+    private (Document Document, ElementId ViewId, ClashIsolationScope Isolation, bool Isolated)? _lastShown;
 
     public ClashViewRequest? Request { get; set; }
 
@@ -692,8 +692,14 @@ internal sealed class ClashFocusHandler(
                     issue.Name, document, target, painted, visibleLinks, linkedElementList);
                 Element? secondLocal = collected.LocalElements.Count == 2 ? collected.LocalElements[1] : null;
                 ClashElementColorizer.Apply(document, target, painted, secondLocal);
-                bool isolated = IsolateClash && ClashViewVisibility.Isolate(target, linkIds, geometry.Overlay?.DrawsLink == true);
-                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, mode, isolated), viewOrigin);
+                var isolation = new ClashIsolationScope(
+                    clashPoint,
+                    UnitManager.MmToFoot(focusRequest.OpeningSettings.IsolationRadiusMm),
+                    linkIds,
+                    geometry.Overlay?.DrawsLink == true);
+                // The checkbox is available at the clash zone zoom only; at the first zoom of a clash the value is kept for the zone.
+                bool isolated = IsolateClash && mode == ClashFocusMode.ClashZone && ClashViewVisibility.Isolate(target, isolation);
+                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, mode, isolation, isolated), viewOrigin);
             });
 
             if (origin is not null)
@@ -714,7 +720,7 @@ internal sealed class ClashFocusHandler(
             _lastFocusedViewId = preview.View.Id;
             _lastFocus = focusRequest;
             _lastBaseOverlay = preview.Overlay;
-            _lastShown = (document, preview.View.Id, linkIds, preview.Overlay?.DrawsLink == true, preview.Isolated);
+            _lastShown = (document, preview.View.Id, preview.Isolation, preview.Isolated);
 
             ClashOverlayGeometry? sceneOverlay = ClashGeometryExtractor.WithPreviewSegments(preview.Overlay, preview.OpeningPreview?.PreviewSegments);
             if (sceneOverlay is not null)
@@ -1180,30 +1186,6 @@ internal sealed class ClashFocusHandler(
         return new Box3D(point.X, point.Y, point.Z, point.X, point.Y, point.Z);
     }
 
-    // Model elements of the link whose bounds come within reach of the clash point; the bounds are in link coordinates.
-    private static IEnumerable<(Element Element, Box3D Bounds)> ModelElementsNear(LoadedLink link, Box3D point)
-    {
-        Box3D linkPoint = ToLinkPoint(link, point);
-        var center = new XYZ(linkPoint.MinX, linkPoint.MinY, linkPoint.MinZ);
-        var reach = new XYZ(InstanceToleranceFeet, InstanceToleranceFeet, InstanceToleranceFeet);
-        using var outline = new Outline(center - reach, center + reach);
-        using var atPoint = new BoundingBoxIntersectsFilter(outline);
-        using var collector = new FilteredElementCollector(link.Document);
-        foreach (Element element in collector.WhereElementIsNotElementType().WherePasses(atPoint))
-        {
-            if (element.Category?.CategoryType != CategoryType.Model
-                || element is RevitLinkInstance or SpatialElement
-                || ClashGeometryExtractor.TryGetHostBox(element) is not { } box)
-            {
-                continue;
-            }
-            if (linkPoint.SquaredDistanceTo(box) <= InstanceToleranceFeet * InstanceToleranceFeet)
-            {
-                yield return (element, box);
-            }
-        }
-    }
-
     private static void CheckGeometryPair(ClashIssue issue, ExtractedElementGeometry first, ExtractedElementGeometry second, BlockingPair pair)
     {
         if (first.Solids.Count == 0 || second.Solids.Count == 0 || first.Meshes.Count != 0 || second.Meshes.Count != 0)
@@ -1608,7 +1590,7 @@ internal sealed class ClashFocusHandler(
             Box3D linkPoint = ToLinkPoint(link, point);
             Box3D[] sizes = symbols?.Where(item => ReferenceEquals(item.Link.Instance, link.Instance))
                 .Select(item => SymbolBox(item.Symbol)).OfType<Box3D>().ToArray() ?? [];
-            foreach ((Element element, Box3D box) in ModelElementsNear(link, point))
+            foreach ((Element element, Box3D box) in ClashNeighbourSearch.ModelElementsNear(link.Document, linkPoint, InstanceToleranceFeet))
             {
                 var candidate = new LinkedClashElement(link.Instance, element, link.Transform);
                 neighbours.Add(candidate);
@@ -1923,7 +1905,7 @@ internal sealed class ClashFocusHandler(
             TransactionHelper.CreateTransaction(document, "Изоляция коллизии", () =>
             {
                 ClashViewVisibility.DisableTemporaryHideIsolate(view);
-                isolated = IsolateClash && ClashViewVisibility.Isolate(view, shown.LinkIds, shown.LinkDrawn);
+                isolated = IsolateClash && ClashViewVisibility.Isolate(view, shown.Isolation);
             });
             _lastShown = shown with { Isolated = isolated };
             uiDocument.RefreshActiveView();

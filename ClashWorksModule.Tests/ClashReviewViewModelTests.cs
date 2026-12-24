@@ -126,6 +126,29 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public void IsolateCheckboxWaitsForTheZoneZoomOfASelectedClash()
+    {
+        var (vm, host) = Create();
+        ClashIssue issue = Issue("A");
+        host.WasZoneZoomedResult = false;
+        vm.SetSelection([issue], issue);
+        Assert.False(vm.IsolateClashEnabled);
+
+        host.WasZoneZoomedResult = true;
+        var names = new List<string?>();
+        vm.PropertyChanged += (_, e) => names.Add(e.PropertyName);
+        vm.SetSelection([issue], issue);
+        Assert.True(vm.IsolateClashEnabled);
+        Assert.Contains(nameof(ClashReviewViewModel.IsolateClashEnabled), names);
+
+        // Another row or none switches the checkbox off; its value stays for the next zoom.
+        vm.IsolateClash = true;
+        vm.SetSelection([], null);
+        Assert.False(vm.IsolateClashEnabled);
+        Assert.True(vm.IsolateClash);
+    }
+
+    [Fact]
     public void FailedGroupSaveKeepsPreviousRulesAndAllowsRetry()
     {
         var (vm, host) = Create();

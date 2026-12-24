@@ -52,6 +52,9 @@ internal sealed record ClashOpeningSettings(
 
     public double MaxClearanceMm => Math.Max(PipeClearanceMm, Math.Max(DuctClearanceMm, TrayClearanceMm));
 
+    /// <summary>How far from the clash point an isolated view keeps the local elements: three merge gaps.</summary>
+    public double IsolationRadiusMm => MergeGapMm * 3;
+
     public double GetClearanceMm(ClashOpeningServiceKind kind) => kind switch
     {
         ClashOpeningServiceKind.Duct or ClashOpeningServiceKind.Equipment => DuctClearanceMm,

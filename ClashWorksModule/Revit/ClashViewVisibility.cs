@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using ClashWorksModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
@@ -6,6 +7,9 @@ using RevitUtils.Helpers;
 namespace ClashWorksModule.Revit;
 
 internal readonly record struct ClashVisibilityResult(bool BlockedByView, string[] ClosedWorksets);
+
+// What an isolated view keeps of one zoom: the local elements within the radius of the clash point, and the links.
+internal readonly record struct ClashIsolationScope(Box3D? ClashPoint, double RadiusFeet, IReadOnlyList<ElementId> LinkIds, bool LinkDrawn);
 
 internal static class ClashViewVisibility
 {
@@ -54,7 +58,7 @@ internal static class ClashViewVisibility
 
     /// <summary>Temporarily isolates the clash on the review view. Call inside a transaction, after the elements are painted.</summary>
     /// <returns>True when the view was isolated.</returns>
-    public static bool Isolate(View3D view, IReadOnlyList<ElementId> linkIds, bool linkDrawnByOverlay)
+    public static bool Isolate(View3D view, ClashIsolationScope scope)
     {
         Document document = view.Document;
         IList<ElementId> highlighted = ClashReviewView.GetHighlightedElements(view);
@@ -66,10 +70,13 @@ internal static class ClashViewVisibility
             return false;
         }
 
-        List<ElementId> visible = ChooseIsolated(paintedIds, linkIds, linkDrawnByOverlay);
+        List<ElementId> clash = ChooseIsolated(paintedIds, scope.LinkIds, scope.LinkDrawn);
+        List<ElementId> around = scope.ClashPoint is { } point
+            ? [.. ClashNeighbourSearch.ModelElementsNear(document, point, scope.RadiusFeet).Select(item => item.Element.Id).Except(clash)]
+            : [];
         try
         {
-            view.IsolateElementsTemporary(visible);
+            view.IsolateElementsTemporary([.. around, .. clash]);
             return true;
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.InvalidOperationException or Autodesk.Revit.Exceptions.ArgumentException)
@@ -96,7 +103,7 @@ internal static class ClashViewVisibility
         }
     }
 
-    // What stays on the view. A linked element cannot be isolated alone, only its whole link.
+    // The clash itself. A linked element cannot be isolated alone, only its whole link.
     private static List<ElementId> ChooseIsolated(IReadOnlyList<ElementId> paintedIds, IReadOnlyList<ElementId> linkIds, bool linkDrawnByOverlay)
     {
         List<ElementId> visible = [.. paintedIds];

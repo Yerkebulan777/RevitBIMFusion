@@ -31,6 +31,32 @@ internal static class ClashNeighbourSearch
         return walk.Neighbours;
     }
 
+    // The outline only narrows the search, the distance decides; padded, it is a box even at a reach of zero.
+    private const double OutlinePaddingFeet = 0.01;
+
+    // Model elements of the document whose bounds come within reach of the point; the point and the bounds are in the document's coordinates.
+    internal static IEnumerable<(Element Element, Box3D Bounds)> ModelElementsNear(Document document, Box3D point, double reach)
+    {
+        var center = new XYZ(point.MinX, point.MinY, point.MinZ);
+        var extent = new XYZ(reach + OutlinePaddingFeet, reach + OutlinePaddingFeet, reach + OutlinePaddingFeet);
+        using var outline = new Outline(center - extent, center + extent);
+        using var atPoint = new BoundingBoxIntersectsFilter(outline);
+        using var collector = new FilteredElementCollector(document);
+        foreach (Element element in collector.WhereElementIsNotElementType().WherePasses(atPoint))
+        {
+            if (element.Category?.CategoryType != CategoryType.Model
+                || element is RevitLinkInstance or SpatialElement
+                || ClashGeometryExtractor.TryGetHostBox(element) is not { } box)
+            {
+                continue;
+            }
+            if (point.SquaredDistanceTo(box) <= reach * reach)
+            {
+                yield return (element, box);
+            }
+        }
+    }
+
     private static bool IsGeometryError(Exception ex) =>
         ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException or ArgumentException;
 

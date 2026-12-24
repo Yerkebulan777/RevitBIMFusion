@@ -112,6 +112,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private string _openingToolTip = DefaultOpeningToolTip;
     private bool _isSettingsOpen;
     private bool _isolateClash;
+    private bool _isolateClashEnabled;
     private int _localHostModeIndex;
     private bool _localHostModeEnabled = true;
     private string _pipeClearanceText = "";
@@ -317,6 +318,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
     public string OpeningToolTip { get => _openingToolTip; private set => Set(ref _openingToolTip, value); }
 
     public bool IsSettingsOpen { get => _isSettingsOpen; set => Set(ref _isSettingsOpen, value); }
+
+    /// <summary>The checkbox is off until the clash zone of a selected row is zoomed, like the correction buttons.</summary>
+    public bool IsolateClashEnabled { get => _isolateClashEnabled; private set => Set(ref _isolateClashEnabled, value); }
 
     public bool IsolateClash
     {
@@ -1248,6 +1252,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
         }
 
         bool editableDocument = _host.IsReportDocumentEditable;
+        IsolateClashEnabled = IsAnyZoneZoomed(selected);
         _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue) && !_activity.IsWritingStatus && _activity.AutoFix is null;
         _activeEnabled = _reportPath is not null && !_activity.IsWritingStatus && _activity.AutoFix is null && IsAnyZoneZoomed(selected) && selected.All(issue =>
             issue.HasStatusCell && !issue.HasReviewDecision
