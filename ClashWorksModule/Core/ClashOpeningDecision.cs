@@ -99,6 +99,21 @@ internal static class ClashOpeningDecision
     }
 
     /// <summary>
+    /// The box to cut when links hold tasks: a task's size is final, so a service it covers asks for nothing more.
+    /// With a body no task covers, our own box is kept as well. Depth always stays that of <paramref name="required"/>.
+    /// </summary>
+    public static Box3D SizeByTasks<T>(Box3D required, LinkedMatch<T> links, int bodies)
+    {
+        if (links.Tasks.Count == 0)
+        {
+            return required;
+        }
+        Box3D tasks = links.Tasks.Skip(1).Aggregate(links.Tasks[0].Box, (box, task) => box.Union(task.Box))
+            with { MinZ = required.MinZ, MaxZ = required.MaxZ };
+        return links.Covered == bodies ? tasks : required.Union(tasks);
+    }
+
+    /// <summary>
     /// What a link's tasks do to the plan. <paramref name="hasOwn"/>: our model already holds a task or opening that
     /// comes before them.
     /// </summary>

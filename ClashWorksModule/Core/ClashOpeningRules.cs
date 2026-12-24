@@ -46,8 +46,8 @@ internal sealed record ClashOpeningPlanFacts(ClashOpeningMode Mode, IReadOnlyLis
 internal static class ClashOpeningRules
 {
     /// <summary>
-    /// Rule 9 before the clash diagonal, and the diagonal only for a service that would take an opening: a tray (rule 10)
-    /// and equipment that stops short keep the refusal the plan names for them instead of one about their size.
+    /// Rule 9, then a link's element that is no box, then the clash diagonal, the last only for what would take an opening:
+    /// a tray (rule 10), and equipment or a link's task that stops short, keep the refusal the plan names for them.
     /// </summary>
     public static ClashOpeningRefusal? RefuseClash(ClashOpeningFacts clash, ClashOpeningSettings settings, double feetPerMm)
     {
@@ -82,7 +82,7 @@ internal static class ClashOpeningRules
         }
         if (plan.Clashes.Any(clash => !ClashOpeningDecision.TakesOpening(clash.Kind)))
         {
-            return new ClashOpeningRefusal("Отверстия только для ВК, ОВ и оборудования.", ClashOpeningRefusalKind.Forbidden);
+            return new ClashOpeningRefusal("Отверстия только для ВК, ОВ, оборудования и заданий из связи.", ClashOpeningRefusalKind.Forbidden);
         }
         ClashOpeningFacts[] stoppingShort = [.. plan.Clashes.Where(clash => ClashOpeningDecision.StopsShort(clash.Kind, clash.Body, clash.HostDepth, feetPerMm))];
         if (stoppingShort.Any(clash => clash.Kind == ClashOpeningServiceKind.Task))

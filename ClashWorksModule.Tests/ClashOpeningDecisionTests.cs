@@ -94,6 +94,20 @@ public sealed class ClashOpeningDecisionTests
         Assert.Null(match.TooSmall);
     }
 
+    // The pipe with its clearance is X 0..45; the task's size is final, so it wins over that clearance.
+    [Theory]
+    [InlineData(1, 1, 5, 40)] // the task covers everything: its size alone
+    [InlineData(1, 2, 0, 45)] // something no task covers keeps our box as well
+    public void LinkedTaskSizeIsNotWidenedByAServiceItCovers(int covered, int bodies, double minX, double maxX)
+    {
+        var task = new Box3D(5, 0, -12, 40, 30, 12);
+        var links = new ClashOpeningDecision.LinkedMatch<string>([("task", task)], covered, null);
+
+        Box3D sized = ClashOpeningDecision.SizeByTasks(Required, links, bodies);
+
+        Assert.Equal(new Box3D(minX, 0, -10, maxX, 30, 10), sized);
+    }
+
     [Theory]
     [InlineData(1, 1, false, false, false, nameof(ClashOpeningDecision.LinkedRole.Stands))]
     [InlineData(1, 2, false, false, false, nameof(ClashOpeningDecision.LinkedRole.Blocks))]

@@ -8,7 +8,7 @@ public sealed class ClashOpeningRulesTests
 {
     private const double FeetPerMm = 1 / 304.8;
     private const string AlongSlab = "Труба или воздуховод вдоль перекрытия: отверстие запрещено.";
-    private const string WrongCategory = "Отверстия только для ВК, ОВ и оборудования.";
+    private const string WrongCategory = "Отверстия только для ВК, ОВ, оборудования и заданий из связи.";
     private const string StopsShortText = "Оборудование не проходит конструкцию насквозь: отверстие запрещено.";
 
     private static readonly ClashOpeningSettings Settings = new();

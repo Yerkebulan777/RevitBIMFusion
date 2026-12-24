@@ -1461,6 +1461,8 @@ internal sealed class ClashFocusHandler(
             || ClashGeometryExtractor.TryGetHostBox(locals[0]) is not { } anchor
             || ToInternalPoint(document, issue.PointMeters, anchor) is not { } point)
         {
+            _logger.LogInformation("Clash {Clash}: clash point not searched: no usable point or not exactly one local element (local={Local})",
+                issue.Name, locals.Count);
             return null;
         }
 
@@ -1485,7 +1487,8 @@ internal sealed class ClashFocusHandler(
                 }
                 else
                 {
-                    passedOver.Add(DescribeAtPoint(element, feet, element is InsulationLiningBase ? "insulation" : "another name and size"));
+                    string skipped = element is InsulationLiningBase ? "insulation" : "another name and size";
+                    passedOver.Add(DescribeAtPoint(element, feet, skipped));
                 }
             }
         }
@@ -1509,12 +1512,15 @@ internal sealed class ClashFocusHandler(
         {
             string reported = symbols is null ? "none"
                 : string.Join(", ", symbols.Select(item => $"{ElementIdHelper.GetRaw(item.Symbol.Id)} ({item.Symbol.FamilyName}: {item.Symbol.Name})"));
-            IEnumerable<string> rejected = near.Select(item => DescribeAtPoint(item.Candidate.Element, item.Feet,
-                !met.TryGetValue(item.Candidate, out string? rejection) ? "not compared" : rejection ?? "clashes, but another one is as near"));
+            IEnumerable<string> rejected = near.Select(item => DescribeAtPoint(item.Candidate.Element, item.Feet, Verdict(item.Candidate)));
             _logger.LogInformation("Clash {Clash}: nothing taken at the clash point {Point} (mm), reported type={Type}, within {Reach} mm: [{Seen}]",
                 issue.Name, ClashGeometryBounds.DescribeMm(point), reported, InstanceToleranceMm, string.Join("; ", rejected.Concat(passedOver)));
         }
         return taken;
+
+        string Verdict(LinkedClashElement candidate) => met.TryGetValue(candidate, out string? rejection)
+            ? rejection ?? "clashes, but another one is as near"
+            : "not compared";
     }
 
     private static string DescribeAtPoint(Element element, double feet, string reason) =>
@@ -1530,10 +1536,16 @@ internal sealed class ClashFocusHandler(
         bool met = overlaps.Any(overlap => ClashGeometryBounds.FromSolid(overlap) is { } bounds
             && point.SquaredDistanceTo(bounds) <= InstanceToleranceFeet * InstanceToleranceFeet);
         overlaps.ForEach(overlap => overlap.Dispose());
-        return met ? null
-            : other.Solids.Count == 0 ? "no solids"
-            : overlaps.Count == 0 ? "does not intersect the local element"
-            : "intersects away from the point";
+        if (met)
+        {
+            return null;
+        }
+        if (local.Solids.Count == 0 || other.Solids.Count == 0)
+        {
+            return local.Solids.Count == 0 ? "the local element has no solids" : "no solids";
+        }
+        // A failed boolean leaves no overlap either; its error is in the debug log only.
+        return overlaps.Count == 0 ? "no intersection found with the local element" : "intersects away from the point";
     }
 
     private static Box3D? SymbolBox(FamilySymbol symbol)

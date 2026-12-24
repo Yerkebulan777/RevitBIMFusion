@@ -159,12 +159,12 @@ internal static class ClashOpeningGeometry
                 return true;
             // The bundled opening task is equipment too; real equipment has connectors.
             case (long)BuiltInCategory.OST_MechanicalEquipment
-                when element is FamilyInstance { MEPModel.ConnectorManager.Connectors.Size: > 0 }:
+                when HasConnectors(element):
                 kind = ClashOpeningServiceKind.Equipment;
                 return true;
             // Without connectors it is a task of the link. Those of this model are our own tasks and openings.
             case (long)BuiltInCategory.OST_MechanicalEquipment or (long)BuiltInCategory.OST_GenericModel
-                when element.Document.IsLinked && element is not FamilyInstance { MEPModel.ConnectorManager.Connectors.Size: > 0 }:
+                when element.Document.IsLinked && !HasConnectors(element):
                 kind = ClashOpeningServiceKind.Task;
                 return true;
             default:
@@ -172,6 +172,9 @@ internal static class ClashOpeningGeometry
                 return false;
         }
     }
+
+    public static bool HasConnectors(Element element) =>
+        element is FamilyInstance { MEPModel.ConnectorManager.Connectors.Size: > 0 };
 
     public static Transform CreateFrame(ClashOpeningElement host, ClashOpeningElement source)
     {

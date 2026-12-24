@@ -106,7 +106,7 @@ internal static class ClashOpeningSearch
                 {
                     searchTrace.Add($"{id} ({family}): secondary design option");
                 }
-                else if (candidate.MEPModel?.ConnectorManager?.Connectors.Size > 0)
+                else if (ClashOpeningGeometry.HasConnectors(candidate))
                 {
                     searchTrace.Add($"{id} ({family}): has connectors");
                 }
