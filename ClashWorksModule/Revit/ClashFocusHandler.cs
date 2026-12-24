@@ -943,17 +943,12 @@ internal sealed class ClashFocusHandler(
         ClashFixResult execution = ClashOpeningTask.ExecuteAutoFix(document, planRequest, request.WallGroupSettings, request.Issue);
 
         // A wall join can move the clashing volume away: done only when every layer is verified clear, in task mode too.
-        if (execution.NoIntersection)
+        bool layersChecked = execution.NoIntersection;
+        if (layersChecked)
         {
-            try
-            {
-                CheckLayersClear(document, request.Issue);
-                execution = new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
-            }
-            catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
-            {
-                _logger.LogWarning(ex, "Clash {Clash}: auto-fix could not confirm that the elements are clear", request.Issue.Name);
-            }
+            execution = ResolutionBlocker(document, request.Issue) is { } blocker
+                ? ClashFixResult.Skipped(blocker)
+                : new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
         }
 
         bool readyToResolve = false;
@@ -965,25 +960,13 @@ internal sealed class ClashFocusHandler(
                 or ClashFixOutcome.Joined or ClashFixOutcome.Trimmed or ClashFixOutcome.AlreadyCurrent;
         if (canMarkResolved)
         {
-            if (request.OpeningSettings.LocalHostMode == ClashOpeningMode.Opening || execution.RequiresClearCheck)
+            bool needsCheck = !layersChecked && (request.OpeningSettings.LocalHostMode == ClashOpeningMode.Opening || execution.RequiresClearCheck);
+            if (needsCheck && ResolutionBlocker(document, request.Issue) is { } reason)
             {
-                try
-                {
-                    CheckLayersClear(document, request.Issue);
-                    readyToResolve = true;
-                }
-                catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
-                {
-                    resolutionCheckFailed = true;
-                    string reason = ex is ClashOpeningException ? ex.Message : "Не удалось проверить пересечение элементов.";
-                    message = $"{message} Статус не изменён: {reason}";
-                    _logger.LogWarning(ex, "Clash {Clash}: auto-fix resolution check failed: {Reason}", request.Issue.Name, ex.Message);
-                }
+                resolutionCheckFailed = true;
+                message = $"{message} Статус не изменён: {reason}";
             }
-            else
-            {
-                readyToResolve = true;
-            }
+            readyToResolve = !resolutionCheckFailed;
         }
 
         long? elementId = execution.ElementId is { } id ? ElementIdHelper.GetRaw(id) : null;
@@ -1022,6 +1005,20 @@ internal sealed class ClashFocusHandler(
         CheckLayersClear(request.Document, request.Issue);
 
         return new ClashHandlerUpdate(null, null, false, request.Issue);
+    }
+
+    internal static string? ResolutionBlocker(Document document, ClashIssue issue)
+    {
+        try
+        {
+            CheckLayersClear(document, issue);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            _logger.LogWarning(ex, "Clash {Clash}: resolution check failed: {Reason}", issue.Name, ex.Message);
+            return ex is ClashOpeningException ? ex.Message : "Не удалось проверить пересечение элементов.";
+        }
     }
 
     // Throws unless the clash and every layer merged under it are clear.
@@ -1104,6 +1101,7 @@ internal sealed class ClashFocusHandler(
             throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение элементов.");
         }
 
+        Box3D[] localBoxes = SolidBounds(issue, local);
         foreach (LoadedLink link in collected.LoadedLinks!.Where(link => collected.MatchedLinkInstances.Contains(link.Instance)))
         {
             foreach ((Element element, _) in ModelElementsNear(link, point))
@@ -1112,7 +1110,7 @@ internal sealed class ClashFocusHandler(
                 if (other.Solids.Count != 0 || other.Meshes.Count != 0)
                 {
                     CheckGeometryPair(issue, local, other,
-                        $"«{element.Name}» (ID {ElementIdHelper.GetRaw(element.Id)}) из связи {Path.GetFileName(link.ModelPath)}");
+                        $"«{element.Name}» (ID {ElementIdHelper.GetRaw(element.Id)}) из связи {Path.GetFileName(link.ModelPath)}", localBoxes);
                 }
             }
         }
@@ -1150,7 +1148,12 @@ internal sealed class ClashFocusHandler(
         }
     }
 
-    private static void CheckGeometryPair(ClashIssue issue, ExtractedElementGeometry first, ExtractedElementGeometry second, string? blocker = null)
+    private static Box3D[] SolidBounds(ClashIssue issue, ExtractedElementGeometry geometry) =>
+        geometry.Solids.Select(solid => ClashGeometryBounds.FromSolid(solid)
+            ?? throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось измерить элементы.")).ToArray();
+
+    private static void CheckGeometryPair(ClashIssue issue, ExtractedElementGeometry first, ExtractedElementGeometry second,
+        string? blocker = null, Box3D[]? firstBoxes = null)
     {
         string checkedPair = blocker is null ? "элементов" : $"с {blocker}";
         if (first.Solids.Count == 0 || second.Solids.Count == 0 || first.Meshes.Count != 0 || second.Meshes.Count != 0)
@@ -1158,8 +1161,8 @@ internal sealed class ClashFocusHandler(
             throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение {checkedPair}.");
         }
 
-        Box3D[] firstBoxes = first.Solids.Select(RequireBounds).ToArray();
-        Box3D[] secondBoxes = second.Solids.Select(RequireBounds).ToArray();
+        firstBoxes ??= SolidBounds(issue, first);
+        Box3D[] secondBoxes = SolidBounds(issue, second);
         for (int i = 0; i < first.Solids.Count; i++)
         {
             for (int j = 0; j < second.Solids.Count; j++)
@@ -1187,9 +1190,6 @@ internal sealed class ClashFocusHandler(
                 }
             }
         }
-
-        Box3D RequireBounds(Solid solid) => ClashGeometryBounds.FromSolid(solid)
-            ?? throw new ClashOpeningException($"Коллизия {issue.Name}: не удалось измерить элементы.");
     }
 
     private static (ClashOpeningElement First, ClashOpeningElement Second)? TryResolveIssuePair(Document document, ClashIssue issue, CollectedClashElements collected, out string error)

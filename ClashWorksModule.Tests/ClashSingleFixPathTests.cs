@@ -10,6 +10,8 @@ public sealed class ClashSingleFixPathTests
 
     // shortcut: reads the source text only; a second implementation written without calling these methods is not seen.
     [Theory]
+    [InlineData("ClashOpeningTask.cs", @"ClashFocusHandler\.ResolutionBlocker", "TryBuildPreview")]
+    [InlineData("ClashFocusHandler.cs", "CheckLayersClear", "HandleOpeningExecute, CheckResolution, ResolutionBlocker")]
     [InlineData("ClashFocusHandler.cs", "TryResolveIssuePair", "HandleOpeningPreview, HandleOpeningExecute, HandleAutoFixStep")]
     [InlineData("ClashOpeningTask.cs", "BuildPlan", "TryBuildPreview, Execute, ExecuteAutoFix")]
     [InlineData("ClashOpeningTask.cs", "ApplyPlan", "Execute, ExecuteAutoFix")]
