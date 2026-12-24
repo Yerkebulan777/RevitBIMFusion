@@ -429,20 +429,21 @@ internal static class ClashOpeningGeometry
             {
                 try
                 {
-                    using Solid above = BooleanOperationsUtils.CutWithHalfSpace(solid, lower);
-                    if (above.Faces.Size == 0)
+                    // Revit returns null, not an empty solid, when nothing is left on the kept side; its documentation does not say so.
+                    using Solid? above = BooleanOperationsUtils.CutWithHalfSpace(solid, lower);
+                    if (above is null || above.Faces.Size == 0)
                     {
                         continue;
                     }
 
-                    Solid clipped = BooleanOperationsUtils.CutWithHalfSpace(above, upper);
-                    if (clipped.Faces.Size > 0)
+                    Solid? clipped = BooleanOperationsUtils.CutWithHalfSpace(above, upper);
+                    if (clipped?.Faces.Size > 0)
                     {
                         clippedSolids.Add(clipped);
                     }
                     else
                     {
-                        clipped.Dispose();
+                        clipped?.Dispose();
                     }
                 }
                 catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)

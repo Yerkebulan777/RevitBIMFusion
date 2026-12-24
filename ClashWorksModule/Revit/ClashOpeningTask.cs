@@ -205,6 +205,12 @@ internal static class ClashOpeningTask
             _logger.LogWarning(ex, "Clash {Clash}: opening preview unavailable: {Reason}", request.Issue.Name, ex.Message);
             return UnavailablePreview(request, ex);
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            // The clash is still shown and zoomed when only its opening cannot be calculated.
+            _logger.LogError(ex, "Clash {Clash}: opening preview failed", request.Issue.Name);
+            return UnavailablePreview(request, new ClashOpeningException("Не удалось рассчитать отверстие. Подробности в журнале."));
+        }
     }
 
     private static bool IsOpeningPair(Element first, Element second) =>

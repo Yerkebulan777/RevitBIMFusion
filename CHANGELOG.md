@@ -98,6 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **ClashWorks** no longer fails on a pipe or duct when it or its insulation lies wholly outside the wall or slab: the opening is measured from what is inside. If the opening cannot be calculated for an unexpected reason, the clash is still shown and zoomed, and the log names it. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** suggests opening a report again when it cannot be read, as Navisworks may still be writing it.
 - **ClashWorks** shows the new snapshot after a Navisworks re-export that keeps the file name; WPF could show the cached old one.
 - **ClashWorks** removes the outline of the clashing volume right after an opening is cut or a wall is fixed; it used to stay until the next zoom.
