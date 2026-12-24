@@ -98,13 +98,44 @@ internal static class ClashWallTrimTask
                     ? ClashWallJoinRules.Fit(whole.Sides, shapes[0].Facade.Sides, shapes[0].Area,
                         document.Application.ShortCurveTolerance)
                     : ClashWallFit.None;
+                double maxTrim = UnitManager.MmToFoot(settings.MaxTrimMm);
+                if (shapes.Count == 0)
+                {
+                    return ClashFixResult.Skipped("Не удалось измерить пересечение.");
+                }
+                Facade strip = shapes[0].Facade;
+                double height = fit == ClashWallFit.Bottom ? strip.MaxZ - whole.MinZ : whole.MaxZ - strip.MinZ;
+                double length = fit == ClashWallFit.Start ? strip.MaxU : line.Length - strip.MinU;
+                if (fit != ClashWallFit.None && !ClashWallJoinRules.WithinTrimLimit(fit, length, height, maxTrim))
+                {
+                    return ClashFixResult.Skipped(TooDeep(settings));
+                }
+
+                XYZ end = line.GetEndPoint(1);
+                XYZ direction = line.Direction;
+                bool PositionPreserved()
+                {
+                    if (wall.Location is not LocationCurve { Curve: Line current }
+                        || !current.Direction.IsAlmostEqualTo(direction))
+                    {
+                        return false;
+                    }
+                    XYZ startDelta = current.GetEndPoint(0) - origin;
+                    XYZ endDelta = end - current.GetEndPoint(1);
+                    return Allowed(startDelta, ClashWallFit.Start) && Allowed(endDelta, ClashWallFit.End);
+                }
+
+                bool Allowed(XYZ delta, ClashWallFit side) =>
+                    delta.IsZeroLength() || (fit == side && delta.GetLength() <= maxTrim
+                        && delta.Normalize().IsAlmostEqualTo(direction));
+
                 double expected = own.Solids.Sum(solid => Math.Abs(solid.Volume)) - volume;
-                if (fit == ClashWallFit.None)
+                if (fit is ClashWallFit.None or ClashWallFit.Bottom)
                 {
                     return IsAttached(wall)
                         ? ClashFixResult.Skipped("Верх или низ стены присоединён: исправьте вручную.")
                         : ClashWallProfileTask.Execute(
-                            document, wall, faces, () => IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.PrismTolerance), clash);
+                            document, wall, faces, () => PositionPreserved() && IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.PrismTolerance), clash);
                 }
 
                 string? reason = null;
@@ -120,7 +151,7 @@ internal static class ClashWallTrimTask
                             return null;
                         }
                         document.Regenerate();
-                        if (IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.SizeTolerance))
+                        if (PositionPreserved() && IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.SizeTolerance))
                         {
                             return wall.Id;
                         }
@@ -137,7 +168,7 @@ internal static class ClashWallTrimTask
                 _logger.LogInformation("Clash {Clash}: wall trimmed: wall={Wall}, fit={Fit}",
                     clash, ElementIdHelper.GetRaw(wall.Id), fit);
                 return new ClashFixResult(ClashFixOutcome.Trimmed,
-                    fit is ClashWallFit.Top or ClashWallFit.Bottom ? "Смещение стены изменено." : "Конец стены передвинут.", id);
+                    fit == ClashWallFit.Top ? "Высота стены уменьшена." : "Стена укорочена.", id);
             }
             finally
             {
@@ -231,31 +262,23 @@ internal static class ClashWallTrimTask
                 overlap.MinZ - whole.MaxZ);
             return null;
         }
-        if (fit == ClashWallFit.Bottom)
+        if (fit is not (ClashWallFit.Start or ClashWallFit.End))
         {
-            if (wall.get_Parameter(BuiltInParameter.WALL_BOTTOM_IS_ATTACHED).AsInteger() != 0)
-            {
-                return "Низ стены присоединён: исправьте вручную.";
-            }
-            double raise = overlap.MaxZ - whole.MinZ;
-            Add(wall, BuiltInParameter.WALL_BASE_OFFSET, raise);
-            if (!hasTopLevel)
-            {
-                Add(wall, BuiltInParameter.WALL_USER_HEIGHT_PARAM, -raise);
-            }
-            return null;
+            return "Подрезка возможна только по профилю.";
         }
 
         var before = inserts.Select(insert => (insert.Location as LocationPoint)?.Point).ToArray();
         int end = fit == ClashWallFit.Start ? 0 : 1;
+        var line = (Line)location.Curve;
+        XYZ start = line.GetEndPoint(0);
+        XYZ finish = line.GetEndPoint(1);
+        XYZ direction = line.Direction;
         WallUtils.DisallowWallJoinAtEnd(wall, end);
         document.Regenerate();
 
-        var line = (Line)location.Curve;
-        XYZ start = line.GetEndPoint(0);
         location.Curve = fit == ClashWallFit.Start
-            ? Line.CreateBound(start + (line.Direction * Math.Max(0, overlap.MaxU)), line.GetEndPoint(1))
-            : Line.CreateBound(start, start + (line.Direction * Math.Min(line.Length, overlap.MinU)));
+            ? Line.CreateBound(start + (direction * overlap.MaxU), finish)
+            : Line.CreateBound(start, start + (direction * overlap.MinU));
         document.Regenerate();
 
         bool moved = inserts.Select(insert => (insert.Location as LocationPoint)?.Point)

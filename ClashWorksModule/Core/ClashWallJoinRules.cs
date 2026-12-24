@@ -1,6 +1,6 @@
 namespace ClashWorksModule.Core;
 
-/// <summary>The wall parameter that removes a clash: an offset or an end of the location line.</summary>
+/// <summary>The edge covered by a rectangular overlap. The bottom is trimmed by profile only.</summary>
 internal enum ClashWallFit
 {
     None,
@@ -81,6 +81,14 @@ internal static class ClashWallJoinRules
 
     /// <summary>The depth of a trim is the smaller facade side of an overlap piece.</summary>
     public static bool ExceedsTrim(double du, double dz, double max) => Math.Min(du, dz) > max + LengthTolerance;
+
+    public static bool WithinTrimLimit(ClashWallFit fit, double length, double height, double max) =>
+        fit switch
+        {
+            ClashWallFit.Start or ClashWallFit.End => length >= 0 && length <= max,
+            ClashWallFit.Top or ClashWallFit.Bottom => height >= 0 && height <= max,
+            _ => !ExceedsTrim(length, height, max),
+        };
 
     /// <summary>Only a wall in «Авто» may lose volume, and a skipped wall is never touched.</summary>
     public static bool CanJoin(ClashWallGroup cutting, ClashWallGroup cut) =>
