@@ -70,12 +70,12 @@ public sealed class NwcViewService(ILogger Logger)
         return ExportCleaned(doc, view, request, fileFormat, exportView);
     }
 
-    // Templates are left out: they cannot be opened as views.
+    // Templates cannot be opened as views; the ClashWorks view looks like a candidate but the export never takes it.
     private static string Describe3DViews(Document doc)
     {
         using FilteredElementCollector views = doc.CollectElements().OfClass<View3D>();
         string names = string.Join(", ", views.Cast<View3D>()
-            .Where(view => !view.IsTemplate)
+            .Where(view => !view.IsTemplate && view.Name != NavisworksViewSelector.ServiceViewName)
             .OrderBy(view => view.Name, StringComparer.OrdinalIgnoreCase)
             .Select(view => view.IsPerspective ? $"'{view.Name}' (perspective)" : $"'{view.Name}'"));
         return names.Length == 0 ? "none" : names;
