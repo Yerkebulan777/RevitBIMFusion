@@ -54,7 +54,8 @@ public sealed class NwcViewService(ILogger Logger)
         if (ViewHelper.FindNavisworksView(doc) is not { } view)
         {
             return ExportResult.Failure(
-                $"No 3D view with 'Navisworks' in its name (templates and perspective views do not count); {exportName} export cancelled.");
+                $"No 3D view with 'Navisworks' in its name (templates and perspective views do not count); {exportName} export cancelled. "
+                + $"3D views in the model: {Describe3DViews(doc)}.");
         }
 
         Logger.LogInformation("3D export source view {ViewId}: {ViewName}", view.Id, view.Name);
@@ -67,6 +68,17 @@ public sealed class NwcViewService(ILogger Logger)
         }
 
         return ExportCleaned(doc, view, request, fileFormat, exportView);
+    }
+
+    // Templates are left out: they cannot be opened as views.
+    private static string Describe3DViews(Document doc)
+    {
+        using FilteredElementCollector views = doc.CollectElements().OfClass<View3D>();
+        string names = string.Join(", ", views.Cast<View3D>()
+            .Where(view => !view.IsTemplate)
+            .OrderBy(view => view.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(view => view.IsPerspective ? $"'{view.Name}' (perspective)" : $"'{view.Name}'"));
+        return names.Length == 0 ? "none" : names;
     }
 
     private ExportResult ExportCleaned(Document doc, View3D sourceView, ExportRequest request, string fileFormat, Action<View3D, string?, string> exportView)
