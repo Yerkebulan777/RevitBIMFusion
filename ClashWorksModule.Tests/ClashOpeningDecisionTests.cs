@@ -777,7 +777,7 @@ public sealed class ClashOpeningDecisionTests
     public void TaskBelongsToTheHostItsMiddleIsIn(double minZ, double maxZ, bool expected) =>
         Assert.Equal(expected, ClashOpeningSizing.IsCentredInDepth(new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10)));
 
-    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, MergeGap: 50, MaxCorrection: 150, Wall);
+    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, MergeGap: 50, MaxExcess: 150, Wall);
 
     private static ClashOpeningDecision.Resolution PlanWall(
         Box3D? box = null, bool tagged = false, bool needsCorrection = false, Box3D? needed = null)

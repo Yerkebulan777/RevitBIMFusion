@@ -573,6 +573,19 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal(75, saved.PipeClearanceMm);
     }
 
+    [Theory]
+    [InlineData("2,25")]
+    [InlineData("2.25")]
+    public void SettingsExcessFactorKeepsItsFractionWithEitherSeparator(string typed)
+    {
+        var (vm, host) = Create();
+        vm.MaxExcessFactorText = typed;
+
+        vm.CommitSettingsCommand.Execute(null);
+
+        Assert.Equal(2.25, Assert.Single(host.Saved).MaxExcessFactor);
+    }
+
     [Fact]
     public void SelectionBlockedRowsAreHandedBackToTheGrid()
     {

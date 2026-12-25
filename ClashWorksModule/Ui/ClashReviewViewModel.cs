@@ -29,7 +29,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     // The tooltip while the opening button only marks the report entry: a press resolves the clash.
     private const string ResolvedInPlaceToolTip = "Уже сделано: нажмите, чтобы отметить «Исправлено»";
     private const string ImportFailedStatus = "Не удалось загрузить отчёт. Подробности в журнале.";
-    private const string SettingsRangeMessage = "Допустимо: от 0 до 10000 мм, шаг размера от 1 мм, дубликат 50–100 %.";
+    private const string SettingsRangeMessage = "Допустимо: от 0 до 10000, шаг размера от 1 мм, дубликат 50–100 %.";
     private const string ZoneZoomToolTip = "Откройте строку ещё раз, чтобы приблизить коллизию";
     private const string IsolateToolTipText = "Оставить на виде элементы открытой коллизии и локальные элементы в радиусе трёх «Порогов объединения» от точки коллизии";
     private const string MarkActiveText = "Сделать активной";
@@ -1631,7 +1631,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             MergeGapText = FormatMm(_openingSettings.MergeGapMm);
             MaxTrimText = FormatMm(_openingSettings.MaxTrimMm);
             MaxOpeningDiagonalText = FormatMm(_openingSettings.MaxOpeningDiagonalMm);
-            MaxExcessFactorText = FormatMm(_openingSettings.MaxExcessFactor);
+            MaxExcessFactorText = _openingSettings.MaxExcessFactor.ToString("0.###", CultureInfo.CurrentCulture);
             MinHostThicknessText = FormatMm(_openingSettings.MinHostThicknessMm);
             DuplicatePercentText = FormatMm(_openingSettings.DuplicatePercent);
             AutoFixMarkResolved = _openingSettings.AutoFixMarkResolved;
@@ -1671,7 +1671,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             || !TryReadLength(MergeGapText, out double mergeGap)
             || !TryReadLength(MaxTrimText, out double maxTrim)
             || !TryReadLength(MaxOpeningDiagonalText, out double maxOpening)
-            || !TryReadLength(MaxExcessFactorText, out double maxExcessFactor)
+            || !TryReadFactor(MaxExcessFactorText, out double maxExcessFactor)
             || !TryReadLength(MinHostThicknessText, out double minHost)
             || !TryReadLength(DuplicatePercentText, out double duplicate)
             || duplicate is < 50 or > 100
@@ -1731,6 +1731,11 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
     private static bool TryReadLength(string text, out double value) =>
         double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out value)
+        && value is >= 0 and <= 10_000;
+
+    // A factor is typed with a fraction: a comma and a dot both mean the decimal separator.
+    private static bool TryReadFactor(string text, out double value) =>
+        double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
         && value is >= 0 and <= 10_000;
 
     private static string FormatMm(double value) =>

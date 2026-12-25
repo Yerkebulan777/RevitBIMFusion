@@ -289,7 +289,7 @@ internal static class ClashOpeningDecision
     public readonly record struct Requirements(
         Box3D Required,
         double MergeGap,
-        double MaxCorrection,
+        double MaxExcess,
         Sizing Sizing);
 
     /// <summary><c>Absorbed</c>: the other tasks or openings the planned one takes in; they are deleted on execution.</summary>
@@ -427,7 +427,7 @@ internal static class ClashOpeningDecision
         Box3D sized = Size(required, input.Sizing);
         double extraX = Math.Max(sized.MinX - box.MinX, box.MaxX - sized.MaxX);
         double extraY = Math.Max(sized.MinY - box.MinY, box.MaxY - sized.MaxY);
-        bool oversized = Math.Max(extraX, extraY) > input.MaxCorrection + ClashOpeningSizing.Tolerance;
+        bool oversized = Math.Max(extraX, extraY) > input.MaxExcess + ClashOpeningSizing.Tolerance;
         return (oversized ? box.Union(needed) : needed, oversized);
     }
 

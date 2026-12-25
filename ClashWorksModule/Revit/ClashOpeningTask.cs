@@ -521,7 +521,7 @@ internal static class ClashOpeningTask
             return null;
         }
         string? oversized = decision.Resolution.LeftOversized
-            ? $"Размер не уменьшается: избыток больше {maxExcessMm} мм."
+            ? $"Размер не уменьшается: избыток больше {maxExcessMm:0.#} мм."
             : null;
         string? unloaded = measured.UnloadedLinks.Length > 0 && (decision.Match is not null || decision.Absorbed.Length > 0)
             ? $"Не загружены связи секции: {string.Join(", ", measured.UnloadedLinks)}. Размер не уменьшается."

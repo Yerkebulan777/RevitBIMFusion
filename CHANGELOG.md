@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- **ClashWorks**: the excess an existing opening may have and still be made smaller is set as a multiple of the largest clearance (3 by default, 150 mm at 50 mm) instead of millimetres. A previously saved millimetre value is not carried over. [ClashWorks](Docs/ClashWorks.md).
-
 ### Added
 
 - **ClashWorks** has an **Изолировать** checkbox next to the **Настройки** button: the 3D view keeps only the open clash and the local elements within three merge thresholds (450 mm by default) of the clash point, temporarily; the linked element stays as the green overlay. The checkbox is enabled and the isolation applied only after the clash zone zoom, like the correction buttons, and its value is kept for the next clash. [ClashWorks](Docs/ClashWorks.md).
@@ -54,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **ClashWorks**: the excess an existing opening may have and still be made smaller is set as a multiple of the largest clearance (3 by default, 150 mm at 50 mm) instead of millimetres. A previously saved millimetre value is not carried over. [ClashWorks](Docs/ClashWorks.md).
 - The third version number of the MSI and its DLLs is the git commit count (`0.5.4112`); only `major.minor` is edited by hand.
 - **ClashWorks** looks for a missing link first in the folders of the section its model name points to (`VK01` → `III_4_VK`), then in every subfolder of that section, instead of the RVT folders of all sections. A model stored under another section is no longer found when the project has its own section folder. Revit `_backup` folders are skipped. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** reads a report into memory at once and parses it there: the file is busy only during the read itself, and Navisworks can re-export it while it is parsed. [ClashWorks](Docs/ClashWorks.md).
