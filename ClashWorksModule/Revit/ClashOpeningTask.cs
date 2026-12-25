@@ -496,7 +496,7 @@ internal static class ClashOpeningTask
                 decision.Symbols,
                 decision.Match?.Element,
                 decision.Absorbed,
-                DescribeWarnings(measured, decision, settings.MaxExcessMm),
+                DescribeWarnings(measured, decision, settings.GetMaxExcessMm(measured.Kinds)),
                 decision.OpeningFamily,
                 decision.Linked,
                 scope.Clash,
@@ -725,7 +725,7 @@ internal static class ClashOpeningTask
             : ClashOpeningDecision.Union(seedBodies.Select(item => item.Cleared));
         (ClashOpeningDecision.LinkedMatch<LinkedTask> links, Box3D needed) = Fit(seedBodies, query, fitRequired);
         query = query with { Required = needed };
-        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, UnitManager.MmToFoot(settings.MaxExcessMm), sizing);
+        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, UnitManager.MmToFoot(settings.GetMaxExcessMm(measured.Kinds)), sizing);
 
         // The type a task gets, found or new: the choice saved for this host kind, else the model's discipline.
         SymbolChoice symbols = choice.TypeNames.Length > 0

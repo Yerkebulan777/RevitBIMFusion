@@ -52,8 +52,13 @@ internal sealed record ClashOpeningSettings(
 
     public double MaxClearanceMm => Math.Max(PipeClearanceMm, Math.Max(DuctClearanceMm, TrayClearanceMm));
 
-    /// <summary>How much larger than needed, per side, an existing opening may be and still be made smaller.</summary>
-    public double MaxExcessMm => MaxExcessFactor * MaxClearanceMm;
+    /// <summary>How much larger than needed, per side, an existing opening may be and still be made smaller.
+    /// Counted from the clearance of the services in the clash; a link task has none of its own, then the largest one.</summary>
+    public double GetMaxExcessMm(IReadOnlyCollection<ClashOpeningServiceKind> kinds)
+    {
+        double[] clearances = [.. kinds.Where(kind => kind != ClashOpeningServiceKind.Task).Select(GetClearanceMm)];
+        return MaxExcessFactor * (clearances.Length > 0 ? clearances.Max() : MaxClearanceMm);
+    }
 
     /// <summary>How far from the clash point an isolated view keeps the local elements: three merge gaps.</summary>
     public double IsolationRadiusMm => MergeGapMm * 3;

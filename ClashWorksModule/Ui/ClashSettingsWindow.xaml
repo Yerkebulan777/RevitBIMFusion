@@ -213,7 +213,7 @@
                                  Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
 
                         <TextBlock Grid.Row="7" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Избыток, × зазор" />
-                        <TextBox Grid.Row="7" Grid.Column="4" ToolTip="Отверстие не уменьшается, если лишнее с любой стороны больше: это число × наибольший зазор"
+                        <TextBox Grid.Row="7" Grid.Column="4" ToolTip="Отверстие не уменьшается, если лишнее с любой стороны больше: это число × зазор коммуникации"
                                  Text="{Binding MaxExcessFactorText, UpdateSourceTrigger=PropertyChanged}" />
 
                         <TextBlock Grid.Row="8" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Мин. толщина" />
