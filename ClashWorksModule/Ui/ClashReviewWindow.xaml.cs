@@ -40,8 +40,7 @@ public sealed partial class ClashReviewWindow : Window
     private readonly ClashReviewHost _host;
     private readonly ClashReviewViewModel _viewModel;
     private readonly List<(string Property, ListSortDirection Direction)> _columnSorts = [];
-    private ClashWallGroupsWindow? _wallGroupsWindow;
-    private ClashLimitsWindow? _limitsWindow;
+    private ClashSettingsWindow? _settingsWindow;
 
     // Also retries selection checks that could not be queued while Revit was busy.
     private readonly DispatcherTimer _progressTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
@@ -56,7 +55,6 @@ public sealed partial class ClashReviewWindow : Window
         _viewModel.PreviewChanged += ShowPreview;
         _viewModel.DeselectRequested += DeselectIssues;
         _viewModel.SelectIssueRequested += SelectIssue;
-        _viewModel.WallGroupsWindowRequested += OpenWallGroupsWindow;
         _viewModel.WallScanUpdated += OnWallScanUpdated;
         _viewModel.VisibleIssueSource = () => Issues.Items.OfType<ClashIssue>();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -84,8 +82,7 @@ public sealed partial class ClashReviewWindow : Window
     {
         base.OnClosed(e);
         _open = null;
-        _wallGroupsWindow?.Close();
-        _limitsWindow?.Close();
+        _settingsWindow?.Close();
         _progressTimer.Stop();
         _viewModel.Close();
         _host.Dispose();
@@ -101,55 +98,49 @@ public sealed partial class ClashReviewWindow : Window
         window.Activate();
     }
 
-    private void OpenWallGroupsWindow()
+    private void OpenSettingsWindow(object sender, RoutedEventArgs args)
     {
-        if (_wallGroupsWindow is { } existing)
+        if (_settingsWindow is { } existing)
         {
             BringToFront(existing);
             return;
         }
 
-        ClashWallGroupsWindow window = null!;
-        var viewModel = new ClashWallGroupsViewModel(
+        var wallGroups = new ClashWallGroupsViewModel(
             _viewModel.WallGroupSettings,
             _viewModel.InitialWallScanForWindow,
             _viewModel.CountReportWallClashes(),
             onRefreshFromModel: () => _viewModel.RequestWallScan(),
-            onSave: settings =>
-            {
-                if (_viewModel.ApplyWallGroupSettings(settings))
-                {
-                    window?.Close();
-                }
-                else if (window?.DataContext is ClashWallGroupsViewModel groups)
-                {
-                    groups.ShowSaveError(_viewModel.StatusText);
-                }
-            },
-            onCancel: () => window?.Close());
+            onSave: SaveWallGroups,
+            onCancel: RevertWallGroups);
 
-        window = new ClashWallGroupsWindow(viewModel) { Owner = this };
-        window.Closed += (_, _) => _wallGroupsWindow = null;
-        _wallGroupsWindow = window;
+        var window = new ClashSettingsWindow(_viewModel, wallGroups) { Owner = this };
+        window.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow = window;
         window.Show();
     }
 
-    private void OpenLimitsWindow(object sender, RoutedEventArgs args)
+    private void SaveWallGroups(ClashWallGroupSettings settings)
     {
-        if (_limitsWindow is { } existing)
+        if (_settingsWindow is not { } window)
         {
-            BringToFront(existing);
             return;
         }
 
-        var window = new ClashLimitsWindow(_viewModel) { Owner = this };
-        window.Closed += (_, _) => _limitsWindow = null;
-        _limitsWindow = window;
-        window.Show();
+        if (_viewModel.ApplyWallGroupSettings(settings))
+        {
+            window.WallGroups.AcceptSaved();
+        }
+        else
+        {
+            window.WallGroups.ShowSaveError(_viewModel.StatusText);
+        }
     }
 
+    private void RevertWallGroups() => _settingsWindow?.WallGroups.Revert();
+
     private void OnWallScanUpdated(ClashWallScanSnapshot? snapshot, IReadOnlyDictionary<ClashGroupKey, int>? clashCounts, bool isScanning) =>
-        (_wallGroupsWindow?.DataContext as ClashWallGroupsViewModel)?.UpdateFromScan(snapshot, clashCounts, isScanning);
+        _settingsWindow?.WallGroups.UpdateFromScan(snapshot, clashCounts, isScanning);
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -177,9 +168,9 @@ public sealed partial class ClashReviewWindow : Window
     private void OnIssueSelectionChanged(object sender, SelectionChangedEventArgs args) =>
         _viewModel.SetSelection(Issues.SelectedItems.OfType<ClashIssue>().ToArray(), Issues.SelectedItem as ClashIssue);
 
-    private void OnAutoFixOpened(object sender, RoutedEventArgs args) => _viewModel.IsSettingsOpen = false;
+    private void OnAutoFixOpened(object sender, RoutedEventArgs args) => _viewModel.IsFixPanelOpen = false;
 
-    private void OnSettingsOpened(object sender, RoutedEventArgs args) => AutoFixPanelToggle.IsChecked = false;
+    private void OnFixPanelOpened(object sender, RoutedEventArgs args) => AutoFixPanelToggle.IsChecked = false;
 
     // The grid's source is the report's issues; the view model decides which rows pass the filters.
     private void ShowProjectIssues()

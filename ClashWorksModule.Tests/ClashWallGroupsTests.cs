@@ -579,4 +579,50 @@ public sealed class ClashWallGroupsTests
 
         Assert.All([service, first, second], row => Assert.Equal("Сталь", ClashWallScanSnapshot.FindElementType(row, key)));
     }
+
+    [Fact]
+    public void HasUnsavedChangesTracksEditsAcceptSavedAndRevert()
+    {
+        var scan = ClashWallScanSnapshot.Build("Model", [(1, ClashHostKind.Wall, "ПМ-1")]);
+        var counts = new Dictionary<ClashGroupKey, int> { [new(ClashHostKind.Wall, "ПМ")] = 2 };
+        ClashWallGroupSettings? saved = null;
+        var vm = new ClashWallGroupsViewModel(
+            new ClashWallGroupSettings(),
+            scan,
+            counts,
+            () => { },
+            settings => saved = settings,
+            () => { });
+
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.False(vm.CancelCommand.CanExecute(null));
+
+        ClashWallGroupRow row = Assert.Single(vm.Rows);
+        row.SetCutCommand.Execute(null);
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.True(vm.SaveCommand.CanExecute(null));
+        Assert.True(vm.CancelCommand.CanExecute(null));
+        Assert.Equal(ClashWallGroup.Cut, row.Group);
+
+        vm.Revert();
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.False(vm.CancelCommand.CanExecute(null));
+        Assert.Equal(ClashWallGroup.Manual, Assert.Single(vm.Rows).Group);
+
+        Assert.Single(vm.Rows).SetSkipCommand.Execute(null);
+        Assert.True(vm.HasUnsavedChanges);
+        vm.SaveCommand.Execute(null);
+        Assert.NotNull(saved);
+        Assert.Equal(["ПМ"], saved!.SkipPrefixes);
+        vm.AcceptSaved();
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.False(vm.CancelCommand.CanExecute(null));
+
+        Assert.Single(vm.Rows).SetCutCommand.Execute(null);
+        vm.Revert();
+        Assert.Equal(ClashWallGroup.Skip, Assert.Single(vm.Rows).Group);
+    }
 }

@@ -22,6 +22,9 @@ internal sealed record ClashLinkRow(string Name, string StateText, ClashMessageS
 internal sealed class ClashReviewViewModel : ObservableObject
 {
     private const string AutoSymbolLabel = "Авто";
+    private const string DefaultSymbolLabel = "Тип семейства";
+    private const string DefaultSymbolToolTip = "Выберите одну коллизию в режиме задания, чтобы выбрать тип семейства («Авто» — по разделу модели)";
+    private const string ActiveSymbolToolTip = "Тип задания для выбранной конструкции («Авто» — по разделу модели)";
     private const string DefaultOpeningToolTip = "Для пересечения со стеной или плитой";
     // The tooltip while the opening button only marks the report entry: a press resolves the clash.
     private const string ResolvedInPlaceToolTip = "Уже сделано: нажмите, чтобы отметить «Исправлено»";
@@ -111,7 +114,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private ClashMessageSeverity _openingSummarySeverity;
     private string _openingButtonText = "";
     private string _openingToolTip = DefaultOpeningToolTip;
-    private bool _isSettingsOpen;
+    private bool _isFixPanelOpen;
     private bool _isolateClash;
     private bool _isolateClashEnabled;
     private string _isolateToolTip = IsolateToolTipText + " " + ZoneZoomToolTip;
@@ -133,6 +136,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private string[] _symbolChoices = [AutoSymbolLabel];
     private string? _selectedSymbol = AutoSymbolLabel;
     private bool _symbolChoiceEnabled;
+    private string _symbolChoiceLabel = DefaultSymbolLabel;
+    private string _symbolChoiceToolTip = DefaultSymbolToolTip;
 
     public ClashReviewViewModel(
         IClashReviewHost host,
@@ -151,7 +156,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
         _autoFixCommand = new RelayCommand(StartAutoFix, () => _autoFixEnabled);
         _cancelAutoFixCommand = new RelayCommand(CancelAutoFix, () => _isAutoFixRunning && !_isAutoFixCancelling);
         OpenReportCommand = new RelayCommand(OpenReport);
-        OpenWallGroupsCommand = new RelayCommand(OpenWallGroups);
         FocusCommand = new RelayCommand(FocusIssue);
         ResolveCommand = _resolveCommand;
         OpeningCommand = _openingCommand;
@@ -184,9 +188,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
     /// <summary>Moves the grid's selection to this clash.</summary>
     public event Action<ClashIssue>? SelectIssueRequested;
 
-    /// <summary>Asks the view to open or activate the non-modal wall groups window.</summary>
-    public event Action? WallGroupsWindowRequested;
-
     /// <summary>Notifies the open wall groups window when scan results, clash counts, or scan state change.</summary>
     public event Action<ClashWallScanSnapshot?, IReadOnlyDictionary<ClashGroupKey, int>?, bool>? WallScanUpdated;
 
@@ -197,7 +198,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private ClashQueueState Queue => new(_host.IsRequestQueued, _host.CanSupersedePending, _host.QueuedRequest, _host.IsGroupingPending, _host.IsWallScanPending);
 
     public ICommand OpenReportCommand { get; }
-    public ICommand OpenWallGroupsCommand { get; }
     public ICommand FocusCommand { get; }
     public ICommand ResolveCommand { get; }
     public ICommand OpeningCommand { get; }
@@ -319,7 +319,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     public string OpeningButtonText { get => _openingButtonText; private set => Set(ref _openingButtonText, value); }
     public string OpeningToolTip { get => _openingToolTip; private set => Set(ref _openingToolTip, value); }
 
-    public bool IsSettingsOpen { get => _isSettingsOpen; set => Set(ref _isSettingsOpen, value); }
+    public bool IsFixPanelOpen { get => _isFixPanelOpen; set => Set(ref _isFixPanelOpen, value); }
 
     /// <summary>The checkbox is off until the clash zone of a selected row is zoomed, like the correction buttons.</summary>
     public bool IsolateClashEnabled { get => _isolateClashEnabled; private set => Set(ref _isolateClashEnabled, value); }
@@ -376,6 +376,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
     public string[] SymbolChoices { get => _symbolChoices; private set => Set(ref _symbolChoices, value); }
     public bool SymbolChoiceEnabled { get => _symbolChoiceEnabled; private set => Set(ref _symbolChoiceEnabled, value); }
+    public string SymbolChoiceLabel { get => _symbolChoiceLabel; private set => Set(ref _symbolChoiceLabel, value); }
+    public string SymbolChoiceToolTip { get => _symbolChoiceToolTip; private set => Set(ref _symbolChoiceToolTip, value); }
 
     public string? SelectedSymbol
     {
@@ -966,36 +968,30 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private void NotifyWallScan(bool? pending = null) =>
         WallScanUpdated?.Invoke(InitialWallScanForWindow, CountReportWallClashes(), pending ?? _host.IsWallScanPending);
 
-    private void OpenWallGroups()
-    {
-        WallGroupsWindowRequested?.Invoke();
-        RequestWallScan();
-    }
-
-    internal void RequestWallScan()
+    internal bool RequestWallScan()
     {
         if (_closed)
         {
-            return;
+            return false;
         }
         if (_activity.AutoFix is not null || _activity.IsWritingBatch)
         {
             SetStatus("Идёт автоисправление. Обновите марки после него.", ClashMessageSeverity.Warning);
             NotifyWallScan(false);
-            return;
+            return false;
         }
 
         if (!_host.HasActiveDocument)
         {
             SetStatus("Сначала откройте модель Revit.", ClashMessageSeverity.Warning);
             NotifyWallScan(false);
-            return;
+            return false;
         }
 
         if (!_host.IsReportDocumentActive || _projectKey is not { } key || _currentReport is not { } report)
         {
             NotifyWallScan(false);
-            return;
+            return false;
         }
 
         report.HasCurrentWallScan = false;
@@ -1006,6 +1002,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
         }
         NotifyWallScan(accepted);
         UpdateProgress();
+        return accepted;
     }
 
     internal bool ApplyWallGroupSettings(ClashWallGroupSettings updated)
@@ -1575,11 +1572,15 @@ internal sealed class ClashReviewViewModel : ObservableObject
                 SymbolChoices = [AutoSymbolLabel];
                 SetSelectedSymbol(AutoSymbolLabel);
                 SymbolChoiceEnabled = false;
+                SymbolChoiceLabel = DefaultSymbolLabel;
+                SymbolChoiceToolTip = DefaultSymbolToolTip;
                 return;
             }
 
             SymbolChoices = [AutoSymbolLabel, .. preview.AvailableSymbols];
             SymbolChoiceEnabled = true;
+            SymbolChoiceLabel = preview.IsWall ? "Тип семейства (стена)" : "Тип семейства (перекрытие)";
+            SymbolChoiceToolTip = ActiveSymbolToolTip;
             string preferred = _openingSettings.GetPreferredSymbolName(preview.IsWall);
             string? matched = string.IsNullOrWhiteSpace(preferred)
                 ? null

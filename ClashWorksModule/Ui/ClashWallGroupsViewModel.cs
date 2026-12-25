@@ -58,13 +58,16 @@ internal sealed class ClashWallGroupRow(
 internal sealed class ClashWallGroupsViewModel : ObservableObject
 {
     private readonly Action _onRefreshFromModel;
-    private readonly ClashWallGroupSettings _initialSettings;
+    private readonly RelayCommand _saveCommand;
+    private readonly RelayCommand _cancelCommand;
     private readonly HashSet<ClashGroupKey> _editedKeys = new();
 
+    private ClashWallGroupSettings _savedSettings;
     private ClashWallGroupSettings _settings;
     private ClashWallScanSnapshot? _snapshot;
     private IReadOnlyDictionary<ClashGroupKey, int>? _clashCounts;
     private bool _isScanning;
+    private bool _hasUnsavedChanges;
     private string _summaryText = "";
     private ClashWallGroupRow? _selectedRow;
 
@@ -76,14 +79,16 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
         Action<ClashWallGroupSettings> onSave,
         Action onCancel)
     {
-        _initialSettings = initialSettings;
+        _savedSettings = initialSettings;
         _settings = initialSettings;
         _snapshot = initialSnapshot;
         _clashCounts = clashCounts;
         _onRefreshFromModel = onRefreshFromModel;
         RefreshFromModelCommand = new RelayCommand(RefreshFromModel, () => !_isScanning && _clashCounts is not null);
-        SaveCommand = new RelayCommand(() => onSave(_settings));
-        CancelCommand = new RelayCommand(onCancel);
+        _saveCommand = new RelayCommand(() => onSave(_settings), () => _hasUnsavedChanges);
+        _cancelCommand = new RelayCommand(onCancel, () => _hasUnsavedChanges);
+        SaveCommand = _saveCommand;
+        CancelCommand = _cancelCommand;
 
         RebuildRows();
         UpdateSummary();
@@ -101,6 +106,12 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
     {
         get => _summaryText;
         private set => Set(ref _summaryText, value);
+    }
+
+    public bool HasUnsavedChanges
+    {
+        get => _hasUnsavedChanges;
+        private set => Set(ref _hasUnsavedChanges, value);
     }
 
     public RelayCommand RefreshFromModelCommand { get; }
@@ -129,6 +140,35 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
 
     internal void ShowSaveError(string message) => SummaryText = message;
 
+    internal void AcceptSaved()
+    {
+        _savedSettings = _settings;
+        _editedKeys.Clear();
+        SetUnsavedChanges(false);
+        UpdateSummary();
+    }
+
+    internal void Revert()
+    {
+        _settings = _savedSettings;
+        _editedKeys.Clear();
+        SetUnsavedChanges(false);
+        RebuildRows();
+        UpdateSummary();
+    }
+
+    private void SetUnsavedChanges(bool value)
+    {
+        if (HasUnsavedChanges == value)
+        {
+            return;
+        }
+
+        HasUnsavedChanges = value;
+        _saveCommand.RaiseCanExecuteChanged();
+        _cancelCommand.RaiseCanExecuteChanged();
+    }
+
     private void RefreshFromModel()
     {
         if (!RefreshFromModelCommand.CanExecute(null))
@@ -144,8 +184,15 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
 
     private void OnRowGroupChanged(ClashWallGroupRow row, ClashWallGroup group)
     {
+        ClashWallGroupSettings updated = _settings.WithGroup(row.Key, group);
+        if (ReferenceEquals(updated, _settings))
+        {
+            return;
+        }
+
         _editedKeys.Add(row.Key);
-        _settings = _settings.WithGroup(row.Key, group);
+        _settings = updated;
+        SetUnsavedChanges(true);
         row.Show(_settings.Classify(row.Key));
         UpdateSummary();
     }
@@ -153,23 +200,23 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
     // Keep saved rows visible even when their unsaved group changes to Manual.
     private IEnumerable<ClashGroupKey> SavedKeys()
     {
-        foreach (ClashGroupKey key in _initialSettings.ElementTypeKeys)
+        foreach (ClashGroupKey key in _savedSettings.ElementTypeKeys)
         {
             yield return key;
         }
-        foreach (string prefix in _initialSettings.CutPrefixes.Concat(_initialSettings.SkipPrefixes))
+        foreach (string prefix in _savedSettings.CutPrefixes.Concat(_savedSettings.SkipPrefixes))
         {
             yield return new(ClashHostKind.Wall, prefix);
         }
-        foreach (string prefix in _initialSettings.FloorCutPrefixes.Concat(_initialSettings.FloorSkipPrefixes))
+        foreach (string prefix in _savedSettings.FloorCutPrefixes.Concat(_savedSettings.FloorSkipPrefixes))
         {
             yield return new(ClashHostKind.Floor, prefix);
         }
-        if (_initialSettings.EmptyPrefixGroup != ClashWallGroup.Manual)
+        if (_savedSettings.EmptyPrefixGroup != ClashWallGroup.Manual)
         {
             yield return new(ClashHostKind.Wall, "");
         }
-        if (_initialSettings.FloorEmptyPrefixGroup != ClashWallGroup.Manual)
+        if (_savedSettings.FloorEmptyPrefixGroup != ClashWallGroup.Manual)
         {
             yield return new(ClashHostKind.Floor, "");
         }

@@ -228,15 +228,13 @@
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
                 Visibility="{Binding IsChecked, ElementName=AutoFixPanelToggle, Converter={StaticResource BoolToVisibility}}">
             <DockPanel>
-                <DockPanel DockPanel.Dock="Top">
-                    <Button DockPanel.Dock="Right" Height="28" Padding="8,0" Margin="8,0,0,0"
-                            Command="{Binding OpenWallGroupsCommand}" Content="Группы конструкций…"
-                            ToolTip="Выбрать стены и перекрытия для автоисправления" />
-                    <Button DockPanel.Dock="Right" Height="28" Padding="8,0" Margin="8,0,0,0"
-                            Click="OpenLimitsWindow" Content="Пороги…"
-                            ToolTip="Зазоры, округление и ограничения для автоисправления" />
-                    <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"
-                               ToolTip="Режим можно изменить в разделе «Исправить»">
+                <Button DockPanel.Dock="Right" VerticalAlignment="Center" Height="32" Padding="12,0" Margin="12,0,0,0"
+                        FontWeight="SemiBold" Command="{Binding AutoFixCommand}" Content="Запустить…"
+                        ToolTipService.ShowOnDisabled="True"
+                        ToolTip="Нужны отчёт и его модель. Перед запуском появится подтверждение." />
+                <StackPanel>
+                    <TextBlock FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"
+                               ToolTip="Режим меняется в окне «Настройки»">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Text" Value="Вырезание отверстий" />
@@ -248,87 +246,39 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                </DockPanel>
-                <TextBlock DockPanel.Dock="Top" Margin="0,4,0,0" TextWrapping="Wrap"
-                           Text="{Binding WallGroupsSummaryText}">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding HasUnassignedWallPrefixes}" Value="True">
-                                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-                <TextBlock DockPanel.Dock="Top" Margin="0,4,0,10" TextWrapping="Wrap"
-                           Text="Обрабатывает всю группу «Авто» в отчёте, без учёта фильтров и выделения." />
-                <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="Firebrick" TextWrapping="Wrap"
-                           Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}"
-                           Text="Откройте «Пороги…» и проверьте значения." />
-                <Button DockPanel.Dock="Right" Height="32" Padding="12,0" FontWeight="SemiBold"
-                        Command="{Binding AutoFixCommand}" Content="Запустить…"
-                        ToolTipService.ShowOnDisabled="True"
-                        ToolTip="Нужны отчёт и его модель. Перед запуском появится подтверждение." />
-                <CheckBox VerticalAlignment="Center" Margin="0,0,8,0"
-                          IsChecked="{Binding AutoFixMarkResolved, Mode=TwoWay}"
-                          Content="Помечать решёнными в отчёте"
-                          ToolTip="Записывать «Исправлено» в отчёт. Пересечение проверяется для отверстий, объединения и подрезки" />
+                    <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="{Binding WallGroupsSummaryText}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasUnassignedWallPrefixes}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="Обрабатывает всю группу «Авто» в отчёте, без учёта фильтров и выделения." />
+                </StackPanel>
             </DockPanel>
         </Border>
 
-        <Border Grid.Row="4" Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVisibility}}"
-                Margin="0,8,0,0" Padding="12" Background="#F7F9FB" CornerRadius="5"
+        <Border Grid.Row="4" Visibility="{Binding IsFixPanelOpen, Converter={StaticResource BoolToVisibility}}"
+                Margin="0,8,0,0" Padding="8" Background="#F7F9FB" CornerRadius="5"
                 BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
-            <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                    <Button DockPanel.Dock="Right" Height="28" Padding="8,0" Margin="8,0,0,0"
-                            Click="OpenLimitsWindow" Content="Пороги…"
-                            ToolTip="Зазоры, округление и ограничения. Окно можно не закрывать." />
-                    <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="Настройки исправления" />
-                </DockPanel>
-                <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="0,10,0,0" MinHeight="40">
-                    <Button Tag="&#xE91B;" FontWeight="SemiBold" Margin="0,0,4,0" Padding="4,0"
-                            Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
-                            ToolTipService.ShowOnDisabled="True" ToolTip="{Binding OpeningToolTip}" />
-                    <Button Tag="&#xE769;" Margin="4,0,0,0" Padding="4,0"
-                            Command="{Binding ActiveCommand}" Content="{Binding ActiveButtonText}"
-                            ToolTipService.ShowOnDisabled="True"
-                            ToolTip="«Активн.» запрещает исправлять коллизию и записывается в отчёт. Сначала откройте строку ещё раз" />
-                    <Button Tag="&#xE73E;" Margin="4,0,0,0" Padding="4,0"
-                            Command="{Binding ResolveCommand}" Content="Пометить решённым"
-                            ToolTipService.ShowOnDisabled="True" ToolTip="Откройте строку ещё раз, чтобы приблизить коллизию" />
-                </UniformGrid>
-                <TextBlock DockPanel.Dock="Bottom" Margin="0,4,0,0" Foreground="Firebrick" FontSize="11" TextWrapping="Wrap"
-                           Text="{Binding SettingsErrorText}"
-                           Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
-                               Text="Локальная конструкция" />
-                    <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}"
-                              IsEnabled="{Binding LocalHostModeEnabled}" ToolTipService.ShowOnDisabled="True"
-                              ToolTip="Коммуникации: отверстие или задание. Стены: объединение или подрезка.">
-                        <ComboBoxItem Content="Отверстие" />
-                        <ComboBoxItem Content="Задание" />
-                        <!-- Shown by the view model for a wall pair; never offered in the open list. -->
-                        <ComboBoxItem Content="Подрезка" IsEnabled="False" Visibility="Collapsed" />
-                    </ComboBox>
-                    <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
-                               Text="Тип семейства" />
-                    <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
-                              ItemsSource="{Binding SymbolChoices}" SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
-                              IsEnabled="{Binding SymbolChoiceEnabled}"
-                              ToolTip="Тип задания («Авто» — по разделу модели)" />
-                </Grid>
-            </DockPanel>
+            <UniformGrid Rows="1" MinHeight="40">
+                <Button Tag="&#xE91B;" FontWeight="SemiBold" Margin="0,0,4,0" Padding="4,0"
+                        Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
+                        ToolTipService.ShowOnDisabled="True" ToolTip="{Binding OpeningToolTip}" />
+                <Button Tag="&#xE769;" Margin="4,0,0,0" Padding="4,0"
+                        Command="{Binding ActiveCommand}" Content="{Binding ActiveButtonText}"
+                        ToolTipService.ShowOnDisabled="True"
+                        ToolTip="«Активн.» запрещает исправлять коллизию и записывается в отчёт. Сначала откройте строку ещё раз" />
+                <Button Tag="&#xE73E;" Margin="4,0,0,0" Padding="4,0"
+                        Command="{Binding ResolveCommand}" Content="Пометить решённым"
+                        ToolTipService.ShowOnDisabled="True" ToolTip="Откройте строку ещё раз, чтобы приблизить коллизию" />
+            </UniformGrid>
         </Border>
 
         <Grid Grid.Column="1" Grid.Row="2" Grid.RowSpan="3" Margin="12,0,0,0">
@@ -388,17 +338,17 @@
             <StackPanel Grid.Row="2" Margin="0,8,0,0">
                 <UniformGrid Columns="2" Height="38">
                     <ToggleButton Margin="0,0,4,0" Padding="6,0" FontSize="13"
-                                  Checked="OnSettingsOpened" IsChecked="{Binding IsSettingsOpen, Mode=TwoWay}">
+                                  Checked="OnFixPanelOpened" IsChecked="{Binding IsFixPanelOpen, Mode=TwoWay}">
                         <ToggleButton.Style>
                             <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
                                 <Setter Property="Content" Value="Исправить" />
                                 <Setter Property="Tag" Value="&#xE90F;" />
-                                <Setter Property="ToolTip" Value="Открыть настройки исправления" />
+                                <Setter Property="ToolTip" Value="Панель ручного исправления" />
                                 <Style.Triggers>
                                     <Trigger Property="IsChecked" Value="True">
                                         <Setter Property="Content" Value="Скрыть" />
                                         <Setter Property="Tag" Value="&#xE711;" />
-                                        <Setter Property="ToolTip" Value="Закрыть настройки исправления" />
+                                        <Setter Property="ToolTip" Value="Скрыть панель исправления" />
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>
@@ -466,8 +416,16 @@
             </ScrollViewer>
         </Grid>
 
-        <Button Grid.Row="5" HorizontalAlignment="Left" Height="38" Margin="0,8,0,0" Padding="8,0"
-                Tag="&#xE8E5;" Command="{Binding OpenReportCommand}" Content="{Binding ReportButtonText}" />
+        <DockPanel Grid.Row="5" Grid.Column="0" Margin="0,8,0,0">
+            <Button DockPanel.Dock="Left" Height="38" Padding="8,0"
+                    Tag="&#xE8E5;" Command="{Binding OpenReportCommand}" Content="{Binding ReportButtonText}" />
+            <TextBlock VerticalAlignment="Center" Margin="12,0,0,0" Foreground="Firebrick" FontSize="11" TextWrapping="Wrap"
+                       Text="Проверьте значения в окне «Настройки»."
+                       Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
+        </DockPanel>
+        <Button Grid.Row="5" Grid.Column="1" HorizontalAlignment="Right" Height="38" Margin="12,8,0,0" Padding="12,0"
+                Tag="&#xE713;" Click="OpenSettingsWindow" Content="Настройки"
+                ToolTip="Режим, семейство, пороги и группы конструкций" />
         </Grid>
 
         <!-- Kept outside the main Grid so "Остановить" stays clickable while ProgressActive disables the controls above. -->

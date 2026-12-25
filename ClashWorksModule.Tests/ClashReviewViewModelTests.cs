@@ -1915,7 +1915,7 @@ public sealed class ClashReviewViewModelTests
     {
         var (vm, host) = Create();
         host.HasActiveDocument = true;
-        vm.OpenWallGroupsCommand.Execute(null);
+        Assert.False(vm.RequestWallScan());
         Assert.Equal(0, host.WallScanRequests);
         Assert.Null(vm.CountReportWallClashes());
     }
@@ -2005,23 +2005,48 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
-    public async Task OpenWallGroupsRequestsWindowAndShowsScanningProgress()
+    public async Task RequestWallScanQueuesScanAndReportsAcceptance()
     {
         using var temp = new TempDirectory();
         var (vm, host) = await ImportReportsAsync(WriteReport(temp.Create(), "scan.html", ("First", "")));
         host.IsReportDocumentActive = true;
         host.HasActiveDocument = true;
-        int opened = 0;
-        vm.WallGroupsWindowRequested += () => opened++;
 
-        vm.OpenWallGroupsCommand.Execute(null);
-        Assert.Equal(1, opened);
-        Assert.Equal(1, host.WallScanRequests);
+        host.TryRaiseWallScanResult = false;
+        Assert.False(vm.RequestWallScan());
+
+        host.TryRaiseWallScanResult = true;
+        Assert.True(vm.RequestWallScan());
+        Assert.Equal(2, host.WallScanRequests);
 
         host.IsWallScanPending = true;
         vm.UpdateProgress();
         Assert.True(vm.ProgressActive);
         Assert.Equal("Сканирование стен и перекрытий…", vm.ProgressText);
+    }
+
+    [Fact]
+    public void SymbolChoiceShowsTargetKindAndDisabledHint()
+    {
+        var (vm, host) = Create();
+        host.IsReportDocumentEditable = true;
+        ClashIssue issue = Issue("A");
+
+        Assert.Equal("Тип семейства", vm.SymbolChoiceLabel);
+        Assert.False(vm.SymbolChoiceEnabled);
+        Assert.Contains("коллизию", vm.SymbolChoiceToolTip);
+
+        vm.SetSelection([issue], issue);
+        vm.ApplyUpdate(new ClashPaneUpdate(null,
+            new ClashOpeningPanelState(issue, IsWall: true, "Стена", "Создать задание", true, ["Тип А"]),
+            UpdateOpeningPreview: true));
+        Assert.True(vm.SymbolChoiceEnabled);
+        Assert.Equal("Тип семейства (стена)", vm.SymbolChoiceLabel);
+
+        vm.ApplyUpdate(new ClashPaneUpdate(null,
+            new ClashOpeningPanelState(issue, IsWall: false, "Перекрытие", "Создать задание", true, ["Тип Б"]),
+            UpdateOpeningPreview: true));
+        Assert.Equal("Тип семейства (перекрытие)", vm.SymbolChoiceLabel);
     }
 
     [Fact]

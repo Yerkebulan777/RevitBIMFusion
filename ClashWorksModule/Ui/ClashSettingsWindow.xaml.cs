@@ -6,20 +6,25 @@ using System.Windows.Threading;
 
 namespace ClashWorksModule.Ui;
 
-/// <summary>The limits of a fix, edited beside the review: it shares the review window's view model, so a change recalculates the selected clash.</summary>
-public sealed partial class ClashLimitsWindow : Window
+/// <summary>The review's shared settings window: parameters and thresholds share the review view model, construction groups use their own.</summary>
+public sealed partial class ClashSettingsWindow : Window
 {
     private readonly ClashReviewViewModel _viewModel;
 
     // Applies a value once typing pauses: applied only on leaving the window, it would grey the fix button under the click.
     private readonly DispatcherTimer _typingPause = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    private bool _wallScanRequested;
 
-    internal ClashLimitsWindow(ClashReviewViewModel viewModel)
+    internal ClashSettingsWindow(ClashReviewViewModel viewModel, ClashWallGroupsViewModel wallGroups)
     {
         InitializeComponent();
         DataContext = _viewModel = viewModel;
+        WallGroups = wallGroups;
+        WallGroupsContent.DataContext = wallGroups;
         _typingPause.Tick += (_, _) => Commit();
     }
+
+    internal ClashWallGroupsViewModel WallGroups { get; }
 
     // A text box keeps its logical focus when the user clicks another window, so LostFocus alone would miss the value.
     protected override void OnDeactivated(EventArgs e)
@@ -33,6 +38,24 @@ public sealed partial class ClashLimitsWindow : Window
         base.OnClosing(e);
         _typingPause.Stop();
         _viewModel.CommitOrRestoreSettings();
+    }
+
+    private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        // DataGrid.SelectionChanged bubbles up to the TabControl.
+        if (!ReferenceEquals(args.Source, Tabs))
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(Tabs.SelectedItem, ParametersTab))
+        {
+            Commit();
+        }
+        if (ReferenceEquals(Tabs.SelectedItem, WallGroupsTab) && !_wallScanRequested)
+        {
+            _wallScanRequested = _viewModel.RequestWallScan();
+        }
     }
 
     private void OnLimitLostFocus(object sender, RoutedEventArgs args) => Commit();
