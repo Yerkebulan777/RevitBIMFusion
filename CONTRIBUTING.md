@@ -59,10 +59,10 @@ To go back to the cloud runner, delete `CI_RUNNER`. On one runner, the R19/R23/R
 
 ## Release Versioning & Process
 
-The version is SemVer 2.0.0 in [Directory.Version.props](Directory.Version.props): `VersionPrefix`, `VersionSuffix`, `AssemblyVersion` and `FileVersion`.
+The version is SemVer 2.0.0. `major.minor` and the suffix come from [Directory.Version.props](Directory.Version.props) (`VersionPrefix`, `VersionSuffix`). In an MSI build, `Z` is the git commit count, so it needs the full history; other builds keep `0` from the file.
 
-1. Update `Directory.Version.props`.
-2. Rename `[Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`.
+1. For a new major or minor version, update `Directory.Version.props`.
+2. Rename `[Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`. `Z` is `git rev-list --count HEAD` plus 1 (the release commit).
 3. Run the tests and builds:
    ```powershell
    npm test
@@ -70,15 +70,18 @@ The version is SemVer 2.0.0 in [Directory.Version.props](Directory.Version.props
    dotnet build RevitBIMFusion.sln -c "Debug.R23"
    dotnet build RevitBIMFusion.sln -c "Debug.R26"
    ```
-4. Build a signed MSI for each Revit year. See [Installer/AGENTS.md](Installer/AGENTS.md).
+4. Commit, so the MSI gets the release number:
+   ```powershell
+   git commit -am "chore(release): vX.Y.Z"
+   ```
+5. Build a signed MSI for each Revit year. See [Installer/AGENTS.md](Installer/AGENTS.md).
    ```powershell
    foreach ($c in 'Release.R19','Release.R23','Release.R24','Release.R25','Release.R26') {
      dotnet build RevitBIMFusion.sln -c $c -p:SignThumbprint=<thumbprint>
    }
    ```
-5. Commit, tag and push:
+6. Tag and push:
    ```powershell
-   git commit -am "chore(release): vX.Y.Z"
    git tag -a vX.Y.Z -m "Release vX.Y.Z"
    git push origin master --tags
    ```

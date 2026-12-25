@@ -62,7 +62,15 @@
     <Target Name="BuildMsi"
             AfterTargets="Build"
             Condition="$(Configuration.StartsWith('Release.R')) AND '$(BuildMsi)' == 'true'">
-        <Exec Command="dotnet build &quot;$(RepoRoot)Installer\RevitBIMFusion.Installer.wixproj&quot; -c $(Configuration) -p:SignThumbprint=$(SignThumbprint) -p:SignPfxPath=&quot;$(SignPfxPath)&quot; -p:SignPfxPassword=$(SignPfxPassword)"
+        <!-- WHY: patch = commit count, so every commit yields a newer MSI.
+             shortcut: needs full git history, a shallow clone would count too low; fetch-depth 0 if CI ever releases. -->
+        <Exec Command="git rev-list --count HEAD" WorkingDirectory="$(RepoRoot)" ConsoleToMSBuild="true">
+            <Output TaskParameter="ConsoleOutput" PropertyName="CommitCount" />
+        </Exec>
+        <PropertyGroup>
+            <MsiVersion>$([System.Version]::Parse('$(VersionPrefix)').ToString(2)).$(CommitCount)</MsiVersion>
+        </PropertyGroup>
+        <Exec Command="dotnet build &quot;$(RepoRoot)Installer\RevitBIMFusion.Installer.wixproj&quot; -c $(Configuration) -p:VersionPrefix=$(MsiVersion) -p:SignThumbprint=$(SignThumbprint) -p:SignPfxPath=&quot;$(SignPfxPath)&quot; -p:SignPfxPassword=$(SignPfxPassword)"
               WorkingDirectory="$(RepoRoot)" />
     </Target>
 

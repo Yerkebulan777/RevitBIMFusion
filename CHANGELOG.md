@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The third version number of the MSI and its DLLs is the git commit count (`0.5.4112`); only `major.minor` is edited by hand.
 - **ClashWorks** looks for a missing link first in the folders of the section its model name points to (`VK01` → `III_4_VK`), then in every subfolder of that section, instead of the RVT folders of all sections. A model stored under another section is no longer found when the project has its own section folder. Revit `_backup` folders are skipped. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** reads a report into memory at once and parses it there: the file is busy only during the read itself, and Navisworks can re-export it while it is parsed. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** internals, with no change of behaviour: the refusals of the opening rules are decided in one place over measured facts (`ClashOpeningRules`), in the same order for the preview, the press and the auto-fix; statuses are written into the report by one status writer, whose failed writes get one log line each; and what the review window waits for is owned by one module, so its busy checks and its progress line cannot disagree. [ClashWorks](Docs/ClashWorks.md).

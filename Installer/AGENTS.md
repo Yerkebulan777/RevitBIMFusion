@@ -1,6 +1,6 @@
 # Installer
 
-При сборке хоста в `Release.Rxx` создаётся один русскоязычный per-user MSI для выбранного года Revit в `Output/ru-RU/`. Отключить упаковку можно свойством `-p:BuildMsi=false`. Версия берётся из [Directory.Version.props](../Directory.Version.props).
+При сборке хоста в `Release.Rxx` создаётся один русскоязычный per-user MSI для выбранного года Revit в `Output/ru-RU/`. Отключить упаковку можно свойством `-p:BuildMsi=false`. `major.minor` и суффикс берутся из [Directory.Version.props](../Directory.Version.props), третье число — это `git rev-list --count HEAD` (нужна полная история git). Незакоммиченные правки номер не меняют. Прямая сборка `wixproj`, минуя хост, оставляет `0.5.0`.
 
 - [Генератор WixSharp](Generator/Program.cs) адаптирован из [Nice3point RevitTemplates](https://github.com/Nice3point/RevitTemplates/tree/d703757a01e2cde2eb5392cd59666e6b0e78cf6/source/Nice3point.Revit.Templates/Nice3point.Revit.AddIn.Solution/installer). WiX SDK компилирует сгенерированную разметку и [правила обслуживания установки](Maintenance.wxs).
 - Сборка публикует файлы в `obj/payload/<year>/`. В MSI два встроенных CAB: сначала файлы надстройки, затем `.addin`. Путь установки совпадает с F5: `%APPDATA%\Autodesk\Revit\Addins\<year>\`.
