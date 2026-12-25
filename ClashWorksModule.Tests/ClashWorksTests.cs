@@ -705,6 +705,14 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
+    public void RecognizesOnlyPersonalDefaultViews()
+    {
+        Assert.True(NavisworksViewSelector.IsPersonalView("{3D - user}"));
+        Assert.False(NavisworksViewSelector.IsPersonalView("{3D}"));
+        Assert.False(NavisworksViewSelector.IsPersonalView("3D_Navisworks"));
+    }
+
+    [Fact]
     public void ComputesFocusSectionBoxFromSolidOverlapAabbOverlapClearanceOrFallback()
     {
         var wall = new Box3D(0, 0, 0, 20, 0.3, 3);

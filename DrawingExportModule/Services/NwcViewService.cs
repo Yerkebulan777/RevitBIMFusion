@@ -50,15 +50,20 @@ public sealed class NwcViewService(ILogger Logger)
         Document doc, ExportRequest request, string exportName, string fileFormat,
         Action<View3D, string?, string> exportView)
     {
-        // Checked first: without the view the export stops before anything in the model is changed.
-        if (ViewHelper.FindNavisworksView(doc) is not { } view)
+        // Checked first: without a view or a view template the export stops before anything in the model is changed.
+        if ((ViewHelper.FindNavisworksView(doc) ?? CreateViewFromTemplate(doc)) is not { } view)
         {
+            // A perspective view holding the name blocks the new view and is not in the list below.
+            string blocker = ViewHelper.Find3DView(doc, NavisworksViewSelector.PreferredViewName) is { IsPerspective: true }
+                ? $"'{NavisworksViewSelector.PreferredViewName}' is a perspective view; rename it. "
+                : string.Empty;
             return ExportResult.Failure(
-                $"No 3D view with 'Navisworks' in its name (templates and perspective views do not count); {exportName} export cancelled. "
-                + $"3D views in the model: {Describe3DViews(doc)}.");
+                $"No 3D view with 'Navisworks' in its name (perspective views do not count) and none could be created from a 3D view template with 'Navisworks' in its name (see the log); {exportName} export cancelled. "
+                + $"{blocker}3D views that can be renamed: {Describe3DViews(doc)}.");
         }
 
         Logger.LogInformation("3D export source view {ViewId}: {ViewName}", view.Id, view.Name);
+        AssignViewTemplate(doc, view);
 
         // Outdated next to the Navisworks view; ClashWorks copies that view again when it next needs one.
         // Kept while it is active or owned by a colleague: the export does not read it.
@@ -70,12 +75,63 @@ public sealed class NwcViewService(ILogger Logger)
         return ExportCleaned(doc, view, request, fileFormat, exportView);
     }
 
-    // Only views worth renaming: no perspective, no ClashWorks view, no personal "{3D - user}" view Revit makes per colleague.
+    // Kept in the model for the next export and ClashWorks; a worker run does not save it and creates it again.
+    private View3D? CreateViewFromTemplate(Document doc)
+    {
+        if (ViewHelper.FindNavisworksViewTemplate(doc) is not { } template)
+        {
+            return null;
+        }
+
+        try
+        {
+            View3D created = TransactionHelper.CreateTransaction(doc, "Create Navisworks view", () =>
+            {
+                View3D view = ViewHelper.CreateIsometric3DView(doc, NavisworksViewSelector.PreferredViewName);
+                view.ViewTemplateId = template.Id;
+                return view;
+            }, Logger, rollbackOnError: true);
+            Logger.LogInformation("3D view {ViewName} created from template {TemplateName}", created.Name, template.Name);
+            return created;
+        }
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+        {
+            Logger.LogWarning(ex, "Failed to create a 3D view from template {TemplateName}", template.Name);
+            return null;
+        }
+    }
+
+    // Every Navisworks view gets the template. One that cannot take it (a colleague owns it) is exported as it is.
+    private void AssignViewTemplate(Document doc, View3D view)
+    {
+        if (ViewHelper.FindNavisworksViewTemplate(doc) is not { } template || view.ViewTemplateId == template.Id)
+        {
+            return;
+        }
+
+        try
+        {
+            if (TransactionHelper.CreateTransaction(doc, "Assign Navisworks view template",
+                () => { view.ViewTemplateId = template.Id; }, Logger, rollbackOnError: true))
+            {
+                Logger.LogInformation("Template {TemplateName} assigned to 3D view {ViewName}", template.Name, view.Name);
+                return;
+            }
+
+            Logger.LogWarning("Template {TemplateName} not assigned to 3D view {ViewName}", template.Name, view.Name);
+        }
+        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+        {
+            Logger.LogWarning(ex, "Template {TemplateName} not assigned to 3D view {ViewName}", template.Name, view.Name);
+        }
+    }
+
+    // Only views worth renaming:no perspective, no ClashWorks view, no personal "{3D - user}" view Revit makes per colleague.
     private static string Describe3DViews(Document doc)
     {
         string names = string.Join(", ", ViewHelper.Get3DViews(doc)
             .Where(view => !view.IsPerspective && view.Name != NavisworksViewSelector.ServiceViewName
-                && !view.Name.StartsWith("{3D -", StringComparison.Ordinal))
+                && !NavisworksViewSelector.IsPersonalView(view.Name))
             .OrderBy(view => view.Name, StringComparer.OrdinalIgnoreCase)
             .Select(view => $"'{view.Name}'"));
         return names.Length == 0 ? "none" : names;
@@ -118,7 +174,7 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    // Only the copy is edited: the user's view stays as set up and free for colleagues in a workshared model.
+    // Export settings go on a copy: apart from the assigned template the user's view stays as set up.
     // Nothing of the user's view may cut the export: a view collector skips what a box or temporary isolation hides.
     private View3D? CreateExportCopy(Document doc, View3D sourceView)
     {

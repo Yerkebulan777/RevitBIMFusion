@@ -13,11 +13,11 @@ public static class ViewHelper
             ? phaseId
             : null;
 
-    /// <summary>The model's 3D views without view templates.</summary>
-    public static IReadOnlyList<View3D> Get3DViews(Document document)
+    /// <summary>The model's 3D views, or only its 3D view templates when <paramref name="templates"/> is set.</summary>
+    public static IReadOnlyList<View3D> Get3DViews(Document document, bool templates = false)
     {
         using FilteredElementCollector views = document.CollectElements().OfClass<View3D>();
-        return views.Cast<View3D>().Where(view => !view.IsTemplate).ToArray();
+        return views.Cast<View3D>().Where(view => view.IsTemplate == templates).ToArray();
     }
 
     public static View3D? Find3DView(Document document, string viewName) =>
@@ -83,6 +83,10 @@ public static class ViewHelper
     /// <summary>The user's Navisworks view that the 3D exports and the ClashWorks review view are copied from.</summary>
     public static View3D? FindNavisworksView(Document document) =>
         NavisworksViewSelector.Select(Get3DViews(document).Where(view => !view.IsPerspective), view => view.Name);
+
+    /// <summary>The 3D view template with Navisworks in its name that the 3D exports assign to the Navisworks view.</summary>
+    public static View3D? FindNavisworksViewTemplate(Document document) =>
+        NavisworksViewSelector.Select(Get3DViews(document, templates: true), view => view.Name);
 
     /// <summary>
     /// Returns the ClashWorks review view, building it in the caller's active transaction:

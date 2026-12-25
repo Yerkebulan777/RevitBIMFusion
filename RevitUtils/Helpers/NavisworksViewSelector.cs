@@ -3,10 +3,13 @@ namespace RevitUtils.Helpers;
 public static class NavisworksViewSelector
 {
     public const string ServiceViewName = "3DNavisView";
-    private const string PreferredViewName = "3D_Navisworks";
+    public const string PreferredViewName = "3D_Navisworks";
     private const string ViewNameKeyword = "Navisworks";
 
-    /// <summary>Picks the Navisworks view that the 3D exports and the ClashWorks view are copied from: the preferred name, else any name with the keyword.</summary>
+    /// <summary>Revit's default 3D view of one colleague in a workshared model, "{3D - user}".</summary>
+    public static bool IsPersonalView(string name) => name.StartsWith("{3D -", StringComparison.Ordinal);
+
+    /// <summary>Picks the Navisworks view or view template: the preferred name, else any name with the keyword.</summary>
     public static T? Select<T>(IEnumerable<T> views, Func<T, string> getName) where T : class
     {
         T? otherNavisworksView = null;
