@@ -88,8 +88,13 @@ public static class ViewHelper
         return view;
     }
 
+    /// <summary>The user's Navisworks view that the 3D exports and the ClashWorks review view are copied from.</summary>
+    public static View3D? FindNavisworksView(Document document) =>
+        Find3DView(document, views => NavisworksViewSelector.Select(
+            views.Where(view => !view.IsPerspective), view => view.Name));
+
     /// <summary>
-    /// Returns the view shared by ClashWorks and the 3D exports, building it in the caller's active transaction:
+    /// Returns the ClashWorks review view, building it in the caller's active transaction:
     /// a copy of a Navisworks view without its view template, else a new isometric view.
     /// </summary>
     /// <returns>Origin says how the view was built; <see langword="null"/> when it already existed.</returns>
@@ -101,8 +106,7 @@ public static class ViewHelper
             return (existing, null);
         }
 
-        View3D? source = Find3DView(document, views => NavisworksViewSelector.Select(
-            views.Where(view => !view.IsPerspective), view => view.Name));
+        View3D? source = FindNavisworksView(document);
         View3D created;
         string origin;
         if (source is not null && source.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))

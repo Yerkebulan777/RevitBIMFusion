@@ -50,22 +50,26 @@ public sealed class NwcViewService(ILogger Logger)
         Document doc, ExportRequest request, string exportName, string fileFormat,
         Action<View3D, string?, string> exportView)
     {
-        (View3D? view, bool wasCreated) = PrepareForExport(doc);
-        if (view is null)
+        // Checked first: without the view the export stops before anything in the model is changed.
+        if (ViewHelper.FindNavisworksView(doc) is not { } view)
         {
-            return ExportResult.Failure($"Cannot create 3D view for {exportName} export.");
+            return ExportResult.Failure(
+                $"No 3D view with 'Navisworks' in its name (templates and perspective views do not count); {exportName} export cancelled.");
         }
 
-        ExportResult result = ExportCleaned(doc, view, request, fileFormat, exportView);
-        if (wasCreated && !result.IsSuccess)
+        Logger.LogInformation("3D export source view {ViewId}: {ViewName}", view.Id, view.Name);
+
+        // Outdated next to the Navisworks view; ClashWorks copies that view again when it next needs one.
+        // Kept while it is active or owned by a colleague: the export does not read it.
+        if (ViewHelper.Find3DView(doc, NavisworksViewSelector.ServiceViewName) is { } outdated)
         {
-            DeleteView(doc, view);
+            DeleteView(doc, outdated);
         }
 
-        return result;
+        return ExportCleaned(doc, view, request, fileFormat, exportView);
     }
 
-    private ExportResult ExportCleaned(Document doc, View3D serviceView, ExportRequest request, string fileFormat, Action<View3D, string?, string> exportView)
+    private ExportResult ExportCleaned(Document doc, View3D sourceView, ExportRequest request, string fileFormat, Action<View3D, string?, string> exportView)
     {
         ImportCleanupHelper.DeleteImports(doc, Logger);
         if (ImportCleanupHelper.HasImportedDwgInstances(doc))
@@ -73,17 +77,16 @@ public sealed class NwcViewService(ILogger Logger)
             return ExportResult.Failure($"Imported DWG files could not be removed; {fileFormat} export cancelled.");
         }
 
-        if (CreateExportCopy(doc, serviceView) is not { } exportCopy)
+        if (CreateExportCopy(doc, sourceView) is not { } exportCopy)
         {
-            return ExportResult.Failure($"The 3D service view could not be copied; {fileFormat} export cancelled.");
+            return ExportResult.Failure($"The 3D view could not be copied; {fileFormat} export cancelled.");
         }
 
         try
         {
-            // ClashWorks keeps them hidden too. Not required for the export: a colleague may own the shared view.
-            _ = HideElements(doc, exportCopy, serviceView, IsServiceElement);
+            ConfigureView(doc, exportCopy);
 
-            if (!HideElements(doc, exportCopy, exportCopy, element => IsServiceElement(element) || IsSmallRun(element)))
+            if (!HideElements(doc, exportCopy, element => IsServiceElement(element) || IsSmallRun(element)))
             {
                 return ExportResult.Failure($"Service elements and small pipes could not be hidden; {fileFormat} export cancelled.");
             }
@@ -105,35 +108,37 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    // Editing the shared view would lock it for colleagues until this user synchronizes.
+    // Only the copy is edited: the user's view stays as set up and free for colleagues in a workshared model.
     // The section box ClashWorks leaves goes off: a view collector skips what it cuts off, and no export may be cut by it.
-    private View3D? CreateExportCopy(Document doc, View3D serviceView)
+    private View3D? CreateExportCopy(Document doc, View3D sourceView)
     {
         try
         {
             return TransactionHelper.CreateTransaction(doc, "Copy 3D view for export", () =>
             {
-                View3D copy = serviceView.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(doc);
+                View3D copy = sourceView.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(doc);
+                // A view template would lock the settings that the export changes.
+                copy.ViewTemplateId = ElementId.InvalidElementId;
                 copy.IsSectionBoxActive = false;
                 return copy;
             }, Logger);
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
-            Logger.LogWarning(ex, "Failed to copy 3D service view {ViewId}", serviceView.Id);
+            Logger.LogWarning(ex, "Failed to copy 3D view {ViewId}", sourceView.Id);
             return null;
         }
     }
 
-    // Elements come from the export copy, which has no section box, and are hidden in the target view.
-    private bool HideElements(Document doc, View3D exportCopy, View3D targetView, Func<Element, bool> shouldHide)
+    // The export copy has no section box, so its collector returns the cut off elements too.
+    private bool HideElements(Document doc, View3D view, Func<Element, bool> shouldHide)
     {
         try
         {
-            using FilteredElementCollector viewCollector = doc.CollectElements(exportCopy.Id);
+            using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
             var elementsToHide = viewCollector
                 .WhereElementIsNotElementType()
-                .Where(e => shouldHide(e) && e.CanBeHidden(targetView) && !e.IsHidden(targetView))
+                .Where(e => shouldHide(e) && e.CanBeHidden(view) && !e.IsHidden(view))
                 .Select(e => e.Id)
                 .ToList();
 
@@ -142,19 +147,19 @@ public sealed class NwcViewService(ILogger Logger)
                 return true;
             }
 
-            // Rolls back on an error: otherwise a view owned by a colleague could stop the export with a Revit dialog.
+            // Rolls back on an error instead of stopping the export with a Revit dialog.
             if (!TransactionHelper.CreateTransaction(doc, "Hide elements for 3D export",
-                () => targetView.HideElements(elementsToHide), Logger, rollbackOnError: true))
+                () => view.HideElements(elementsToHide), Logger, rollbackOnError: true))
             {
                 return false;
             }
 
-            Logger.LogDebug("Hidden in 3D view {ViewId}: {Count}", targetView.Id, elementsToHide.Count);
+            Logger.LogDebug("Hidden in 3D view {ViewId}: {Count}", view.Id, elementsToHide.Count);
             return true;
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
-            Logger.LogWarning(ex, "Failed to hide elements in 3D view {ViewId}", targetView.Id);
+            Logger.LogWarning(ex, "Failed to hide elements in 3D view {ViewId}", view.Id);
             return false;
         }
     }
@@ -203,18 +208,6 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    public (View3D? View, bool WasCreated) PrepareForExport(Document doc)
-    {
-        (View3D? view, bool wasCreated) = FindOrCreateView(doc);
-
-        if (view is not null)
-        {
-            ConfigureView(doc, view);
-        }
-
-        return (view, wasCreated);
-    }
-
     private void DeleteView(Document doc, View3D view)
     {
         if (!view.IsValidObject)
@@ -224,7 +217,7 @@ public sealed class NwcViewService(ILogger Logger)
 
         try
         {
-            if (!TransactionHelper.CreateTransaction(doc, "Clean up 3D export view", () => { _ = doc.Delete(view.Id); }, logger: null))
+            if (!TransactionHelper.CreateTransaction(doc, "Clean up 3D export view", () => { _ = doc.Delete(view.Id); }, logger: null, rollbackOnError: true))
             {
                 throw new InvalidOperationException("Clean up 3D export view transaction did not complete");
             }
@@ -232,29 +225,6 @@ public sealed class NwcViewService(ILogger Logger)
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
             Logger.LogError(ex, "3D view cleanup failed");
-        }
-    }
-
-    private (View3D? view, bool wasCreated) FindOrCreateView(Document doc)
-    {
-        // Looked up first so that an existing view costs no transaction.
-        if (ViewHelper.Find3DView(doc, NavisworksViewSelector.ServiceViewName) is { } existing)
-        {
-            Logger.LogDebug("3D view reused: {ViewId}", existing.Id);
-            return (existing, false);
-        }
-
-        try
-        {
-            (View3D created, string? origin) = TransactionHelper.CreateTransaction(
-                doc, "Create 3D export view", () => ViewHelper.GetOrCreateNavisworksView(doc), logger: null);
-            Logger.LogInformation("3D export view {ViewId}: {Origin}", created.Id, origin);
-            return (created, origin is not null);
-        }
-        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
-        {
-            Logger.LogWarning(ex, "3D view create failed");
-            return (null, false);
         }
     }
 
