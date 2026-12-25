@@ -8,6 +8,7 @@ namespace DrawingExportModule.Core;
 public sealed record ExportRequest
 {
     public required ExportType ExportType { get; init; }
+    public required string SourceRvtPath { get; init; }
     public required string RevitFileName { get; init; }
     public required string BaseDirectory { get; init; }
     public required string? RelativeSubfolder { get; init; }
@@ -21,16 +22,9 @@ public sealed record ExportRequest
 
     internal const string DwgSearchPattern = "*.dwg";
 
-    public string? OutputFilePath
-    {
-        get
-        {
-            string[] extensions = FileOutputExtensions;
-            return extensions.Length == 0
-                ? null
-                : Path.Combine(ExportDirectory, $"{RevitFileName}{extensions[0]}");
-        }
-    }
+    public string? OutputFilePath => FileOutputExtension is string extension
+        ? Path.Combine(ExportDirectory, RevitFileName + extension)
+        : null;
 
     private string ExportDirectoryPath
     {
@@ -53,25 +47,29 @@ public sealed record ExportRequest
 
     internal const string DataFopExtension = ".txt";
 
-    private string[] FileOutputExtensions => ExportType switch
+    private string? FileOutputExtension => ExportType switch
     {
-        ExportType.Pdf => [".pdf"],
-        ExportType.Nwc => [".nwc"],
-        ExportType.Ifc => [".ifc"],
-        ExportType.Data => [".md", DataFopExtension],
-        ExportType.Vrpack => [".fbx"],
-        _ => [],
+        ExportType.Pdf => ".pdf",
+        ExportType.Nwc => ".nwc",
+        ExportType.Ifc => ".ifc",
+        ExportType.Data => ".md",
+        ExportType.Vrpack => ".fbx",
+        _ => null,
     };
 
     public static ExportRequest FromRevitPath(string revitFilePath, ExportType exportType, string? revitUsername)
     {
-        string baseDirectory = DirectoryLocator.GetBaseDirectory(revitFilePath, out string sectionName, out string? subfolder);
-        string revitFileName = Path.GetFileNameWithoutExtension(revitFilePath).TrimUserNameSuffix(revitUsername);
+        string sourcePath = exportType == ExportType.Nwc
+            ? NwcSourcePath.RequireOriginal(revitFilePath)
+            : revitFilePath;
+        string baseDirectory = DirectoryLocator.GetBaseDirectory(sourcePath, out string sectionName, out string? subfolder);
+        string revitFileName = Path.GetFileNameWithoutExtension(sourcePath).TrimUserNameSuffix(revitUsername);
 
         return new ExportRequest
         {
             IsColorEnabled = sectionName is not "STR",
             RevitFileName = revitFileName,
+            SourceRvtPath = exportType == ExportType.Nwc ? LinkFileSearch.ToUncPath(sourcePath) : sourcePath,
             BaseDirectory = baseDirectory,
             RelativeSubfolder = subfolder,
             SectionName = sectionName,
@@ -81,7 +79,9 @@ public sealed record ExportRequest
 
     public static ExportRequest FromDocument(Document doc, ExportType exportType)
     {
-        string path = FilePathHelper.GetCentralModelPath(doc);
+        string path = exportType == ExportType.Nwc && doc.IsDetached
+            ? NwcSourceDocuments.GetOpenedPath(doc)
+            : FilePathHelper.GetCentralModelPath(doc);
         return FromRevitPath(path, exportType, doc.Application.Username) with { StandardPrinterOnly = true };
     }
 };

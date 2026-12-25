@@ -35,6 +35,7 @@
         <Compile Include="..\CommonUtils\FileSystem\FileValidator.cs" Link="CommonUtils\FileSystem\FileValidator.cs" />
         <Compile Include="..\CommonUtils\FileSystem\PathValidator.cs" Link="CommonUtils\FileSystem\PathValidator.cs" />
         <Compile Include="..\CommonUtils\Helpers\NaturalStringComparer.cs" Link="CommonUtils\Helpers\NaturalStringComparer.cs" />
+        <Compile Include="..\DrawingExportModule\Core\NwcSourcePath.cs" Link="DrawingExportModule\Core\NwcSourcePath.cs" />
         <Compile Include="..\DrawingExportModule\Models\SharedParameterDefinition.cs" Link="DrawingExportModule\Models\SharedParameterDefinition.cs" />
         <Compile Include="..\DrawingExportModule\Processors\Pdf24SheetPrinter.cs" Link="DrawingExportModule\Processors\Pdf24SheetPrinter.cs" />
         <Compile Include="..\DrawingExportModule\Services\FamilyTypeDataCategoryReader.cs" Link="DrawingExportModule\Services\FamilyTypeDataCategoryReader.cs" />

@@ -2,6 +2,7 @@ using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 using ClashWorksModule.Ui;
 using CommonUtils.Logging;
+using DrawingExportModule.Core;
 using DrawingExportModule.Services;
 using Microsoft.Extensions.Logging;
 using Nice3point.Revit.Toolkit.External;
@@ -55,6 +56,11 @@ public sealed class Application : ExternalApplication
                 logger.LogCritical("REVITBIMFUSION_TASK_FILE is set but cannot be read; closing Revit");
                 ShutdownLoggingAndKillInHeadless();
                 return;
+            }
+
+            if (!isHeadless)
+            {
+                NwcSourceDocuments.Subscribe(Application.ControlledApplication);
             }
 
             LogManager.DiscardCleanStartupLog();
@@ -176,6 +182,7 @@ public sealed class Application : ExternalApplication
     public override void OnShutdown()
     {
         // The clash window unsubscribes from UIApplication events when it closes; do that while the application is still valid.
+        NwcSourceDocuments.Unsubscribe(Application.ControlledApplication);
         ClashReviewWindow.CloseOpenWindow();
 #if REVIT2023
         RestoreStartupWebView2Core();

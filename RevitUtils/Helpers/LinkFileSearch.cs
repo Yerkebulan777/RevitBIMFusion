@@ -103,7 +103,7 @@ public static class LinkFileSearch
     }
 
     // A mapped drive (B:\…) and its share (\\server\share\…) are one folder; compare them in UNC form.
-    internal static string ToUncPath(string path)
+    public static string ToUncPath(string path)
     {
         if (path.Length < 2 || path[1] != ':')
         {

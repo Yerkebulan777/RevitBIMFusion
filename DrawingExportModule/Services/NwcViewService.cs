@@ -286,14 +286,39 @@ public sealed class NwcViewService(ILogger Logger)
     // The larger side decides, for a fitting or accessory its largest connector; without a readable size the element stays visible.
     private static bool HasSmallSize(Element? element)
     {
-        double size = element switch
+        bool hasSize = false;
+        bool ExceedsLimit(double size)
         {
-            MEPCurve run => RunSizeParameters.Max(parameter => run.FindParameter(parameter)?.AsDouble() ?? 0),
-            FamilyInstance { MEPModel.ConnectorManager: { } manager } =>
-                manager.Connectors.Cast<Connector>().Select(ConnectorSize).DefaultIfEmpty().Max(),
-            _ => 0
-        };
-        return size > 0 && UnitManager.FootToMm(size) <= SmallRunMaxMm;
+            if (size <= 0)
+            {
+                return false;
+            }
+            hasSize = true;
+            return UnitManager.FootToMm(size) > SmallRunMaxMm;
+        }
+
+        if (element is MEPCurve run)
+        {
+            foreach (BuiltInParameter parameter in RunSizeParameters)
+            {
+                if (ExceedsLimit(run.FindParameter(parameter)?.AsDouble() ?? 0))
+                {
+                    return false;
+                }
+            }
+        }
+        else if (element is FamilyInstance { MEPModel.ConnectorManager: { } manager })
+        {
+            foreach (Connector connector in manager.Connectors)
+            {
+                if (ExceedsLimit(ConnectorSize(connector)))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return hasSize;
     }
 
     // Electrical connectors (a valve actuator) and logical ones have no size, and reading it throws.

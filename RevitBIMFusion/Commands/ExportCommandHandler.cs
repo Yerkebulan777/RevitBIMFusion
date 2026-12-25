@@ -23,13 +23,23 @@ public abstract class ExportCommandHandler(ExportCoordinator exportCoordinator, 
             return Result.Failed;
         }
 
-        var request = ExportRequest.FromDocument(uidoc.Document, exportType);
+        ExportRequest request;
+        try
+        {
+            request = ExportRequest.FromDocument(uidoc.Document, exportType);
+        }
+        catch (InvalidOperationException ex) when (exportType == ExportType.Nwc)
+        {
+            logger.LogWarning(ex, "Cannot resolve NWC source");
+            message = ex.Message;
+            return Result.Failed;
+        }
 
         LogManager.Initialize(request.RevitFileName, exportType.ToString());
 
         ExportResult result = exportCoordinator.Export(uidoc, request);
 
-        ResultFile outcome = ResultFileMapper.FromExport(result, FilePathHelper.GetCentralModelPath(uidoc.Document), []);
+        ResultFile outcome = ResultFileMapper.FromExport(result, request.SourceRvtPath, []);
         (Result revitResult, message) = Present(outcome);
         LogManager.Shutdown();
         return revitResult;
