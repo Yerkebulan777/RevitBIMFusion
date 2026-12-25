@@ -496,7 +496,7 @@ internal static class ClashOpeningTask
                 decision.Symbols,
                 decision.Match?.Element,
                 decision.Absorbed,
-                DescribeWarnings(measured, decision, settings.MaxCorrectionMm),
+                DescribeWarnings(measured, decision, settings.MaxExcessMm),
                 decision.OpeningFamily,
                 decision.Linked,
                 scope.Clash,
@@ -514,14 +514,14 @@ internal static class ClashOpeningTask
     }
 
     // What the preview warns about. Where the link's tasks stand, nothing of ours is placed and none of it matters.
-    private static string? DescribeWarnings(PlanMeasurements measured, PlanDecision decision, double maxCorrectionMm)
+    private static string? DescribeWarnings(PlanMeasurements measured, PlanDecision decision, double maxExcessMm)
     {
         if (decision.Linked is { ReplacesOurs: true })
         {
             return null;
         }
         string? oversized = decision.Resolution.LeftOversized
-            ? $"Размер не уменьшается: избыток больше {maxCorrectionMm} мм."
+            ? $"Размер не уменьшается: избыток больше {maxExcessMm} мм."
             : null;
         string? unloaded = measured.UnloadedLinks.Length > 0 && (decision.Match is not null || decision.Absorbed.Length > 0)
             ? $"Не загружены связи секции: {string.Join(", ", measured.UnloadedLinks)}. Размер не уменьшается."
@@ -725,7 +725,7 @@ internal static class ClashOpeningTask
             : ClashOpeningDecision.Union(seedBodies.Select(item => item.Cleared));
         (ClashOpeningDecision.LinkedMatch<LinkedTask> links, Box3D needed) = Fit(seedBodies, query, fitRequired);
         query = query with { Required = needed };
-        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, UnitManager.MmToFoot(settings.MaxCorrectionMm), sizing);
+        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, UnitManager.MmToFoot(settings.MaxExcessMm), sizing);
 
         // The type a task gets, found or new: the choice saved for this host kind, else the model's discipline.
         SymbolChoice symbols = choice.TypeNames.Length > 0

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **ClashWorks**: the excess an existing opening may have and still be made smaller is set as a multiple of the largest clearance (3 by default, 150 mm at 50 mm) instead of millimetres. A previously saved millimetre value is not carried over. [ClashWorks](Docs/ClashWorks.md).
+
 ### Added
 
 - **ClashWorks** has an **Изолировать** checkbox next to the **Настройки** button: the 3D view keeps only the open clash and the local elements within three merge thresholds (450 mm by default) of the clash point, temporarily; the linked element stays as the green overlay. The checkbox is enabled and the isolation applied only after the clash zone zoom, like the correction buttons, and its value is kept for the next clash. [ClashWorks](Docs/ClashWorks.md).

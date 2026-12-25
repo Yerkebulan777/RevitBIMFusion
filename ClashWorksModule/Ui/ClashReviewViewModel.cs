@@ -132,7 +132,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private string _mergeGapText = "";
     private string _maxTrimText = "";
     private string _maxOpeningDiagonalText = "";
-    private string _maxCorrectionText = "";
+    private string _maxExcessFactorText = "";
     private string _minHostThicknessText = "";
     private string _duplicatePercentText = "";
     private bool _hasSettingsError;
@@ -379,7 +379,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     public string MergeGapText { get => _mergeGapText; set => Set(ref _mergeGapText, value); }
     public string MaxTrimText { get => _maxTrimText; set => Set(ref _maxTrimText, value); }
     public string MaxOpeningDiagonalText { get => _maxOpeningDiagonalText; set => Set(ref _maxOpeningDiagonalText, value); }
-    public string MaxCorrectionText { get => _maxCorrectionText; set => Set(ref _maxCorrectionText, value); }
+    public string MaxExcessFactorText { get => _maxExcessFactorText; set => Set(ref _maxExcessFactorText, value); }
     public string MinHostThicknessText { get => _minHostThicknessText; set => Set(ref _minHostThicknessText, value); }
     public string DuplicatePercentText { get => _duplicatePercentText; set => Set(ref _duplicatePercentText, value); }
     public bool HasSettingsError
@@ -1631,7 +1631,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             MergeGapText = FormatMm(_openingSettings.MergeGapMm);
             MaxTrimText = FormatMm(_openingSettings.MaxTrimMm);
             MaxOpeningDiagonalText = FormatMm(_openingSettings.MaxOpeningDiagonalMm);
-            MaxCorrectionText = FormatMm(_openingSettings.MaxCorrectionMm);
+            MaxExcessFactorText = FormatMm(_openingSettings.MaxExcessFactor);
             MinHostThicknessText = FormatMm(_openingSettings.MinHostThicknessMm);
             DuplicatePercentText = FormatMm(_openingSettings.DuplicatePercent);
             AutoFixMarkResolved = _openingSettings.AutoFixMarkResolved;
@@ -1671,7 +1671,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             || !TryReadLength(MergeGapText, out double mergeGap)
             || !TryReadLength(MaxTrimText, out double maxTrim)
             || !TryReadLength(MaxOpeningDiagonalText, out double maxOpening)
-            || !TryReadLength(MaxCorrectionText, out double maxCorrection)
+            || !TryReadLength(MaxExcessFactorText, out double maxExcessFactor)
             || !TryReadLength(MinHostThicknessText, out double minHost)
             || !TryReadLength(DuplicatePercentText, out double duplicate)
             || duplicate is < 50 or > 100
@@ -1693,7 +1693,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             MergeGapMm = mergeGap,
             MaxTrimMm = maxTrim,
             MaxOpeningDiagonalMm = maxOpening,
-            MaxCorrectionMm = maxCorrection,
+            MaxExcessFactor = maxExcessFactor,
             MinHostThicknessMm = minHost,
             DuplicatePercent = duplicate,
             AutoFixMarkResolved = _autoFixMarkResolved,

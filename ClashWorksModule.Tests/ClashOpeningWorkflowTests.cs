@@ -48,7 +48,8 @@ public sealed class ClashOpeningWorkflowTests
                 LocalHostMode: ClashOpeningMode.Task,
                 WallSymbolName: "ОВ",
                 FloorSymbolName: "ВК",
-                AutoFixMarkResolved: false);
+                AutoFixMarkResolved: false,
+                MaxExcessFactor: 2.5);
 
             settings.Save(filePath);
             ClashOpeningSettings loaded = ClashOpeningSettings.Load(filePath);
@@ -59,6 +60,7 @@ public sealed class ClashOpeningWorkflowTests
             Assert.Equal(1, loaded.SizeStepMm);
             Assert.Equal(10, loaded.ElevationStepMm);
             Assert.Equal(200, loaded.MergeGapMm);
+            Assert.Equal(225, loaded.MaxExcessMm); // 2.5 of the largest clearance, 90
             Assert.Equal(ClashOpeningMode.Task, loaded.LocalHostMode);
             Assert.Equal("ОВ", loaded.WallSymbolName);
             Assert.Equal("ВК", loaded.FloorSymbolName);

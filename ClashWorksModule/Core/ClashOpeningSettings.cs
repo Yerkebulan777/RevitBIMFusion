@@ -42,7 +42,7 @@ internal sealed record ClashOpeningSettings(
     bool AutoFixMarkResolved = true,
     double MaxTrimMm = 1500,
     double MaxOpeningDiagonalMm = 3000,
-    double MaxCorrectionMm = 150,
+    double MaxExcessFactor = 3,
     double MinHostThicknessMm = 100,
     double DuplicatePercent = 95)
 {
@@ -51,6 +51,9 @@ internal sealed record ClashOpeningSettings(
     private const string RootName = "ClashOpeningSettings";
 
     public double MaxClearanceMm => Math.Max(PipeClearanceMm, Math.Max(DuctClearanceMm, TrayClearanceMm));
+
+    /// <summary>How much larger than needed, per side, an existing opening may be and still be made smaller.</summary>
+    public double MaxExcessMm => MaxExcessFactor * MaxClearanceMm;
 
     /// <summary>How far from the clash point an isolated view keeps the local elements: three merge gaps.</summary>
     public double IsolationRadiusMm => MergeGapMm * 3;
@@ -82,7 +85,7 @@ internal sealed record ClashOpeningSettings(
         MergeGapMm = Clamp(MergeGapMm, 0, 10_000),
         MaxTrimMm = Clamp(MaxTrimMm, 0, 10_000),
         MaxOpeningDiagonalMm = Clamp(MaxOpeningDiagonalMm, 0, 10_000),
-        MaxCorrectionMm = Clamp(MaxCorrectionMm, 0, 10_000),
+        MaxExcessFactor = Clamp(MaxExcessFactor, 0, 10_000),
         MinHostThicknessMm = Clamp(MinHostThicknessMm, 0, 10_000),
         DuplicatePercent = Clamp(DuplicatePercent, 50, 100),
         WallSymbolName = WallSymbolName ?? "",
@@ -110,7 +113,7 @@ internal sealed record ClashOpeningSettings(
             AutoFixMarkResolved: ReadBool(root, nameof(AutoFixMarkResolved), defaults.AutoFixMarkResolved),
             MaxTrimMm: ReadDouble(root, nameof(MaxTrimMm), defaults.MaxTrimMm),
             MaxOpeningDiagonalMm: ReadDouble(root, nameof(MaxOpeningDiagonalMm), defaults.MaxOpeningDiagonalMm),
-            MaxCorrectionMm: ReadDouble(root, nameof(MaxCorrectionMm), defaults.MaxCorrectionMm),
+            MaxExcessFactor: ReadDouble(root, nameof(MaxExcessFactor), defaults.MaxExcessFactor),
             MinHostThicknessMm: ReadDouble(root, nameof(MinHostThicknessMm), defaults.MinHostThicknessMm),
             DuplicatePercent: ReadDouble(root, nameof(DuplicatePercent), defaults.DuplicatePercent));
         return loaded.Sanitize();
@@ -133,7 +136,7 @@ internal sealed record ClashOpeningSettings(
             new XElement(nameof(AutoFixMarkResolved), clean.AutoFixMarkResolved.ToString()),
             new XElement(nameof(MaxTrimMm), clean.MaxTrimMm.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(MaxOpeningDiagonalMm), clean.MaxOpeningDiagonalMm.ToString(CultureInfo.InvariantCulture)),
-            new XElement(nameof(MaxCorrectionMm), clean.MaxCorrectionMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(MaxExcessFactor), clean.MaxExcessFactor.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(MinHostThicknessMm), clean.MinHostThicknessMm.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(DuplicatePercent), clean.DuplicatePercent.ToString(CultureInfo.InvariantCulture)));
 
