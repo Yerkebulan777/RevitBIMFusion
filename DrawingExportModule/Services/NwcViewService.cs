@@ -54,7 +54,7 @@ public sealed class NwcViewService(ILogger Logger)
         Document doc = uidoc.Document;
         // Resolved first: with no view and none created, the export stops with the model unchanged.
         View3D? template = ViewHelper.FindNavisworksViewTemplate(doc);
-        View3D? view = ViewHelper.FindNavisworksView(doc) ?? CreateViewFromTemplate(doc, template);
+        View3D? view = ViewHelper.FindNavisworksView(doc) ?? CreateNavisworksView(doc, template);
         if (view is null)
         {
             // A perspective view that keeps the name (say, a colleague owns it) blocks the new view and is not in the list below.
@@ -62,8 +62,8 @@ public sealed class NwcViewService(ILogger Logger)
                 ? $"'{NavisworksViewSelector.PreferredViewName}' is a perspective view; rename it. "
                 : string.Empty;
             return ExportResult.Failure(
-                "No 3D view with 'Navisworks' in its name (perspective views do not count) and none could be created "
-                + $"from a 3D view template with 'Navisworks' in its name (see the log); {exportName} export cancelled. "
+                "No 3D view with 'Navisworks' in its name (perspective views do not count) and "
+                + $"'{NavisworksViewSelector.PreferredViewName}' could not be created (see the log); {exportName} export cancelled. "
                 + $"{blocker}3D views that can be renamed: {Describe3DViews(doc)}.");
         }
 
@@ -87,19 +87,20 @@ public sealed class NwcViewService(ILogger Logger)
     }
 
     // Kept in the model for the next export and ClashWorks; a worker run does not save it and creates it again.
-    private View3D? CreateViewFromTemplate(Document doc, View3D? template)
+    private View3D? CreateNavisworksView(Document doc, View3D? template)
     {
-        if (template is null)
-        {
-            return null;
-        }
-
         string? perspectiveName = null;
         View3D? created = TryChange(doc, "Create Navisworks view", NavisworksViewSelector.PreferredViewName, () =>
         {
             perspectiveName = FreePreferredName(doc);
             View3D view = ViewHelper.CreateIsometric3DView(doc, NavisworksViewSelector.PreferredViewName);
-            view.ViewTemplateId = template.Id;
+            // With no Navisworks template the view gets none, not even the view type's default, and fine detail as in ClashWorks.
+            view.ViewTemplateId = template?.Id ?? ElementId.InvalidElementId;
+            if (template is null)
+            {
+                view.DetailLevel = ViewDetailLevel.Fine;
+            }
+
             return view;
         });
         if (created is null)
@@ -112,7 +113,7 @@ public sealed class NwcViewService(ILogger Logger)
             Logger.LogWarning("Perspective view {ViewName} renamed to {NewName}", NavisworksViewSelector.PreferredViewName, perspectiveName);
         }
 
-        Logger.LogInformation("3D view {ViewName} created from template {TemplateName}", created.Name, template.Name);
+        Logger.LogInformation("3D view {ViewName} created, view template: {TemplateName}", created.Name, template?.Name ?? "none");
         return created;
     }
 

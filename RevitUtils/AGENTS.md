@@ -15,7 +15,7 @@
 - **`AssemblyResolver`** — до `AppServices.Initialize()`. Библиотеки PDF загружаются перед печатью, а не при старте Revit.
 - **Связи.** `ManageDocumentLinks` — только для Worker на отсоединённой модели: он удаляет незагруженные и лишние по разделу связи. В модели пользователя допустимо только `RemoveDetachedAndDuplicateLinks`. Правила отбора без Revit — `LinkRules`, `LinkFileRules`.
 - **`ElementIdHelper`** — `int` до Revit 2023, `long` с 2024. Id из внешнего файла создавайте через `TryCreate`.
-- **`ViewHelper`** — открытые окна берите через `using` с `OpenViewWindows`: он освобождает хендлы. `GetOrCreateNavisworksView` создаёт вид ClashWorks `3DNavisView`; 3D-экспорт берёт только вид Navisworks (`FindNavisworksView`), без него создаёт вид по шаблону (`FindNavisworksViewTemplate`); этот шаблон назначается и существующему виду.
+- **`ViewHelper`** — открытые окна берите через `using` с `OpenViewWindows`: он освобождает хендлы. `GetOrCreateNavisworksView` создаёт вид ClashWorks `3DNavisView`; 3D-экспорт берёт только вид Navisworks (`FindNavisworksView`), без него создаёт его; шаблон Navisworks (`FindNavisworksViewTemplate`), если он есть, получают и новый, и существующий вид.
 - **Текст размеров** (`DimensionHelper`, `TextShiftHelper`) — [ограничения API](../Docs/AutoDimension.md#критично-revit-api-раскладки-текста).
 - **`RevitDialogMonitor`** через 3 с нажимает безопасную кнопку; неоднозначный диалог не трогает.
 
