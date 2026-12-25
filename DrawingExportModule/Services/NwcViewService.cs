@@ -84,8 +84,6 @@ public sealed class NwcViewService(ILogger Logger)
 
         try
         {
-            ConfigureView(doc, exportCopy);
-
             if (!HideElements(doc, exportCopy, element => IsServiceElement(element) || IsSmallRun(element)))
             {
                 return ExportResult.Failure($"Service elements and small pipes could not be hidden; {fileFormat} export cancelled.");
@@ -109,7 +107,7 @@ public sealed class NwcViewService(ILogger Logger)
     }
 
     // Only the copy is edited: the user's view stays as set up and free for colleagues in a workshared model.
-    // The section box ClashWorks leaves goes off: a view collector skips what it cuts off, and no export may be cut by it.
+    // Nothing of the user's view may cut the export: a view collector skips what a box or temporary isolation hides.
     private View3D? CreateExportCopy(Document doc, View3D sourceView)
     {
         try
@@ -117,9 +115,26 @@ public sealed class NwcViewService(ILogger Logger)
             return TransactionHelper.CreateTransaction(doc, "Copy 3D view for export", () =>
             {
                 View3D copy = sourceView.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(doc);
-                // A view template would lock the settings that the export changes.
+                // A view template would lock the settings below.
                 copy.ViewTemplateId = ElementId.InvalidElementId;
                 copy.IsSectionBoxActive = false;
+                copy.CropBoxActive = false;
+                if (copy.IsTemporaryHideIsolateActive())
+                {
+                    copy.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+                }
+
+                copy.DetailLevel = ViewDetailLevel.Fine;
+                copy.DisplayStyle = DisplayStyle.ShadingWithEdges;
+                foreach (BuiltInCategory category in CategoriesToHide)
+                {
+                    ElementId categoryId = new(category);
+                    if (copy.CanCategoryBeHidden(categoryId))
+                    {
+                        copy.SetCategoryHidden(categoryId, true);
+                    }
+                }
+
                 return copy;
             }, Logger);
         }
@@ -130,7 +145,7 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    // The export copy has no section box, so its collector returns the cut off elements too.
+    // The export copy has no section box or crop, so its collector returns the elements they cut off too.
     private bool HideElements(Document doc, View3D view, Func<Element, bool> shouldHide)
     {
         try
@@ -208,6 +223,7 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
+    // A view that stays is not an export failure: the active view and a colleague's view cannot be deleted.
     private void DeleteView(Document doc, View3D view)
     {
         if (!view.IsValidObject)
@@ -215,63 +231,21 @@ public sealed class NwcViewService(ILogger Logger)
             return;
         }
 
+        ElementId viewId = view.Id;
+        string viewName = view.Name;
         try
         {
-            if (!TransactionHelper.CreateTransaction(doc, "Clean up 3D export view", () => { _ = doc.Delete(view.Id); }, logger: null, rollbackOnError: true))
+            if (TransactionHelper.CreateTransaction(doc, "Clean up 3D export view", () => { _ = doc.Delete(viewId); }, logger: null, rollbackOnError: true))
             {
-                throw new InvalidOperationException("Clean up 3D export view transaction did not complete");
-            }
-        }
-        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
-        {
-            Logger.LogError(ex, "3D view cleanup failed");
-        }
-    }
-
-    private void ConfigureView(Document doc, View3D view)
-    {
-        try
-        {
-            bool changeDetailLevel = view.DetailLevel != ViewDetailLevel.Fine;
-            bool changeDisplayStyle = view.DisplayStyle != DisplayStyle.ShadingWithEdges;
-            ElementId[] categoriesToHide = CategoriesToHide
-                .Select(category => new ElementId(category))
-                .Where(id => view.CanCategoryBeHidden(id) && !view.GetCategoryHidden(id))
-                .ToArray();
-
-            if (!changeDetailLevel && !changeDisplayStyle && categoriesToHide.Length == 0)
-            {
+                Logger.LogInformation("3D view deleted: {ViewName} ({ViewId})", viewName, viewId);
                 return;
             }
 
-            bool configured = TransactionHelper.CreateTransaction(doc, "Configure 3D view for export", () =>
-            {
-                if (changeDetailLevel)
-                {
-                    view.DetailLevel = ViewDetailLevel.Fine;
-                }
-
-                if (changeDisplayStyle)
-                {
-                    view.DisplayStyle = DisplayStyle.ShadingWithEdges;
-                }
-
-                foreach (ElementId categoryId in categoriesToHide)
-                {
-                    view.SetCategoryHidden(categoryId, true);
-                }
-            }, logger: null);
-
-            if (!configured)
-            {
-                throw new InvalidOperationException("Configure 3D view transaction did not complete");
-            }
-
-            Logger.LogDebug("3D view configured: {ViewId}", view.Id);
+            Logger.LogWarning("3D view not deleted: {ViewName} ({ViewId})", viewName, viewId);
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
-            Logger.LogWarning(ex, "3D view config failed: {ViewId}", view.Id);
+            Logger.LogWarning(ex, "3D view not deleted: {ViewName} ({ViewId})", viewName, viewId);
         }
     }
 

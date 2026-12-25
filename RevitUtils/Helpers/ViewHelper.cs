@@ -123,7 +123,7 @@ public static class ViewHelper
                 : $"created as a new isometric view (view '{source.Name}' with id={ElementIdHelper.GetRaw(source.Id)} cannot be duplicated)";
         }
 
-        // A view template would lock the visibility settings that clash display and export change.
+        // A view template would lock the visibility settings that clash display changes.
         created.ViewTemplateId = ElementId.InvalidElementId;
         created.DetailLevel = ViewDetailLevel.Fine;
         return (created, origin);

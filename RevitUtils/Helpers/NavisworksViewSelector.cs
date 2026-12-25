@@ -6,7 +6,7 @@ public static class NavisworksViewSelector
     private const string PreferredViewName = "3D_Navisworks";
     private const string ViewNameKeyword = "Navisworks";
 
-    /// <summary>Picks the view the service view is copied from: the preferred name, else any name with the keyword.</summary>
+    /// <summary>Picks the Navisworks view that the 3D exports and the ClashWorks view are copied from: the preferred name, else any name with the keyword.</summary>
     public static T? Select<T>(IEnumerable<T> views, Func<T, string> getName) where T : class
     {
         T? otherNavisworksView = null;

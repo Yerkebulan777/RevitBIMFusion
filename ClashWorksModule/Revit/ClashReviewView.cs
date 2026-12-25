@@ -11,7 +11,7 @@ internal static class ClashReviewView
     private const string HighlightField = "HighlightedElements";
     private static readonly Guid _schemaId = new("73847323-7a23-48d4-a28f-38e594a0767d");
 
-    /// <summary>The shared review view; the origin says how it was made and is null for an existing one.</summary>
+    /// <summary>The ClashWorks review view; the origin says how it was made and is null for an existing one.</summary>
     public static (View3D View, string? Origin) GetOrCreate(Document document)
     {
         using Schema schema = Schema.Lookup(_schemaId) ?? CreateSchema();
