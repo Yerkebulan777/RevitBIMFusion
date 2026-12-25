@@ -469,7 +469,7 @@
             <Button DockPanel.Dock="Right" Height="38" Padding="12,0"
                     Tag="&#xE713;" Click="OpenSettingsWindow" Content="Настройки"
                     ToolTip="Режим, семейство, пороги и группы конструкций" />
-            <CheckBox VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalAlignment="Left" Margin="0,0,12,0"
+            <CheckBox VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalAlignment="Center" Margin="0,0,12,0"
                       IsChecked="{Binding IsolateClash, Mode=TwoWay}" IsEnabled="{Binding IsolateClashEnabled}"
                       Content="Изолировать" ToolTipService.ShowOnDisabled="True"
                       ToolTip="{Binding IsolateToolTip}" />
