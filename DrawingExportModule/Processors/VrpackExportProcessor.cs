@@ -16,7 +16,7 @@ public sealed class VrpackExportProcessor(ILogger<VrpackExportProcessor> logger,
         logger.LogInformation("Starting VRPACK FBX export for {FileName}", request.RevitFileName);
 
         Document doc = uidoc.Document;
-        return viewService.Export3D(doc, request, "VRPACK", "FBX", (view, folder, fileName) =>
+        return viewService.Export3D(uidoc, request, "VRPACK", "FBX", (view, folder, fileName) =>
         {
             var views = new ViewSet();
             views.Insert(view);

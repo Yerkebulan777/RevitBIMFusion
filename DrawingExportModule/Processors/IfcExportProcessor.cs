@@ -16,7 +16,7 @@ public sealed class IfcExportProcessor(ILogger<IfcExportProcessor> logger, NwcVi
         logger.LogInformation("Starting IFC export for {FileName}", request.RevitFileName);
 
         Document doc = uidoc.Document;
-        return viewService.Export3D(doc, request, "IFC", "IFC", (view, folder, fileName) =>
+        return viewService.Export3D(uidoc, request, "IFC", "IFC", (view, folder, fileName) =>
         {
             var options = new IFCExportOptions
             {

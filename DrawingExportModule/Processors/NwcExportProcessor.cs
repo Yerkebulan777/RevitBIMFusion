@@ -15,7 +15,7 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
         logger.LogInformation("Starting NWC export for {FileName}", request.RevitFileName);
 
         Document doc = uidoc.Document;
-        return viewService.Export3D(doc, request, "NWC", "NWC", (view, folder, fileName) =>
+        return viewService.Export3D(uidoc, request, "NWC", "NWC", (view, folder, fileName) =>
         {
             var options = new NavisworksExportOptions
             {

@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
 using CommonUtils.FileSystem;
 using DrawingExportModule.Core;
 using Microsoft.Extensions.Logging;
@@ -47,16 +48,17 @@ public sealed class NwcViewService(ILogger Logger)
     private static readonly ElementId MechanicalEquipmentId = new(BuiltInCategory.OST_MechanicalEquipment);
 
     internal ExportResult Export3D(
-        Document doc, ExportRequest request, string exportName, string fileFormat,
+        UIDocument uidoc, ExportRequest request, string exportName, string fileFormat,
         Action<View3D, string?, string> exportView)
     {
+        Document doc = uidoc.Document;
         // Resolved first: with no view and none created, the export stops with the model unchanged.
         View3D? template = ViewHelper.FindNavisworksViewTemplate(doc);
         View3D? view = ViewHelper.FindNavisworksView(doc) ?? CreateViewFromTemplate(doc, template);
         if (view is null)
         {
             // A perspective view that keeps the name (say, a colleague owns it) blocks the new view and is not in the list below.
-            string blocker = ViewHelper.Find3DView(doc, NavisworksViewSelector.PreferredViewName) is { IsPerspective: true }
+            string blocker = FindPerspectiveHolder(doc) is not null
                 ? $"'{NavisworksViewSelector.PreferredViewName}' is a perspective view; rename it. "
                 : string.Empty;
             return ExportResult.Failure(
@@ -69,8 +71,10 @@ public sealed class NwcViewService(ILogger Logger)
         if (template is not null && !AssignViewTemplate(doc, view, template))
         {
             return ExportResult.Failure(
-                $"View template '{template.Name}'could not be assigned to 3D view '{view.Name}' (see the log); {exportName} export cancelled.");
+                $"View template '{template.Name}' could not be assigned to 3D view '{view.Name}' (see the log); {exportName} export cancelled.");
         }
+
+        ShowView(uidoc, view);
 
         // Outdated next to the Navisworks view; ClashWorks copies that view again when it next needs one.
         // Kept while it is active or owned by a colleague: the export does not read it.
@@ -90,35 +94,35 @@ public sealed class NwcViewService(ILogger Logger)
             return null;
         }
 
-        try
+        string? perspectiveName = null;
+        View3D? created = TryChange(doc, "Create Navisworks view", NavisworksViewSelector.PreferredViewName, () =>
         {
-            string? perspectiveName = null;
-            View3D created = TransactionHelper.CreateTransaction(doc, "Create Navisworks view", () =>
-            {
-                perspectiveName = FreePreferredName(doc);
-                View3D view = ViewHelper.CreateIsometric3DView(doc, NavisworksViewSelector.PreferredViewName);
-                view.ViewTemplateId = template.Id;
-                return view;
-            }, Logger, rollbackOnError: true);
-            if (perspectiveName is not null)
-            {
-                Logger.LogWarning("Perspective view {ViewName} renamed to {NewName}", NavisworksViewSelector.PreferredViewName, perspectiveName);
-            }
-
-            Logger.LogInformation("3D view {ViewName} created from template {TemplateName}", created.Name, template.Name);
-            return created;
-        }
-        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+            perspectiveName = FreePreferredName(doc);
+            View3D view = ViewHelper.CreateIsometric3DView(doc, NavisworksViewSelector.PreferredViewName);
+            view.ViewTemplateId = template.Id;
+            return view;
+        });
+        if (created is null)
         {
-            Logger.LogWarning(ex, "Failed to create a 3D view from template {TemplateName}", template.Name);
             return null;
         }
+
+        if (perspectiveName is not null)
+        {
+            Logger.LogWarning("Perspective view {ViewName} renamed to {NewName}", NavisworksViewSelector.PreferredViewName, perspectiveName);
+        }
+
+        Logger.LogInformation("3D view {ViewName} created from template {TemplateName}", created.Name, template.Name);
+        return created;
     }
+
+    private static View3D? FindPerspectiveHolder(Document doc) =>
+        ViewHelper.Find3DView(doc, NavisworksViewSelector.PreferredViewName) is { IsPerspective: true } view ? view : null;
 
     // A perspective view is never exported, so it gives the preferred name up to the new view. Returns its new name.
     private static string? FreePreferredName(Document doc)
     {
-        if (ViewHelper.Find3DView(doc, NavisworksViewSelector.PreferredViewName) is not { IsPerspective: true } perspective)
+        if (FindPerspectiveHolder(doc) is not { } perspective)
         {
             return null;
         }
@@ -141,23 +145,32 @@ public sealed class NwcViewService(ILogger Logger)
             return true;
         }
 
-        try
+        if (TryChange(doc, "Assign Navisworks view template", view.Name, () => view.ViewTemplateId = template.Id) is null)
         {
-            if (TransactionHelper.CreateTransaction(doc, "Assign Navisworks view template",
-                () => { view.ViewTemplateId = template.Id; }, Logger, rollbackOnError: true))
+            return false;
+        }
+
+        Logger.LogInformation("Template {TemplateName} assigned to 3D view {ViewName}", template.Name, view.Name);
+        return true;
+    }
+
+    // Opened as ClashWorks opens its review view, but whole: no section box, no crop. A failure here does not stop the export.
+    private void ShowView(UIDocument uidoc, View3D view)
+    {
+        if (view.IsSectionBoxActive || view.CropBoxActive)
+        {
+            _ = TryChange(uidoc.Document, "Remove Navisworks view framing", view.Name, () =>
             {
-                Logger.LogInformation("Template {TemplateName} assigned to 3D view {ViewName}", template.Name, view.Name);
-                return true;
-            }
-
-            Logger.LogWarning("Template {TemplateName} not assigned to 3D view {ViewName}", template.Name, view.Name);
+                view.IsSectionBoxActive = false;
+                view.CropBoxActive = false;
+                return view;
+            });
         }
-        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+
+        if (ViewHelper.ActivateAndRefresh(uidoc, view, Logger))
         {
-            Logger.LogWarning(ex, "Template {TemplateName} not assigned to 3D view {ViewName}", template.Name, view.Name);
+            ViewHelper.ZoomToFit(uidoc, view.Id);
         }
-
-        return false;
     }
 
     // Only views worth renaming: no perspective, no ClashWorks view, no personal "{3D - user}" view Revit makes per colleague.
@@ -208,49 +221,39 @@ public sealed class NwcViewService(ILogger Logger)
         }
     }
 
-    // Export settings go on a copy: apart from the assigned template the user's view stays as set up.
+    // Export settings go on a copy: the user's view keeps its own, apart from the template, section box and crop set above.
     // Nothing of the user's view may cut the export: a view collector skips what a box or temporary isolation hides.
-    private View3D? CreateExportCopy(Document doc, View3D sourceView)
-    {
-        try
+    private View3D? CreateExportCopy(Document doc, View3D sourceView) =>
+        TryChange(doc, "Copy 3D view for export", sourceView.Name, () =>
         {
-            return TransactionHelper.CreateTransaction(doc, "Copy 3D view for export", () =>
+            View3D copy = sourceView.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(doc);
+            // A view template would lock the settings below.
+            copy.ViewTemplateId = ElementId.InvalidElementId;
+            copy.IsSectionBoxActive = false;
+            copy.CropBoxActive = false;
+            if (copy.IsTemporaryHideIsolateActive())
             {
-                View3D copy = sourceView.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(doc);
-                // A view template would lock the settings below.
-                copy.ViewTemplateId = ElementId.InvalidElementId;
-                copy.IsSectionBoxActive = false;
-                copy.CropBoxActive = false;
-                if (copy.IsTemporaryHideIsolateActive())
-                {
-                    copy.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
-                }
+                copy.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+            }
 
-                copy.DetailLevel = ViewDetailLevel.Fine;
-                copy.DisplayStyle = DisplayStyle.ShadingWithEdges;
-                foreach (BuiltInCategory category in CategoriesToHide)
+            copy.DetailLevel = ViewDetailLevel.Fine;
+            copy.DisplayStyle = DisplayStyle.ShadingWithEdges;
+            foreach (BuiltInCategory category in CategoriesToHide)
+            {
+                ElementId categoryId = new(category);
+                if (copy.CanCategoryBeHidden(categoryId))
                 {
-                    ElementId categoryId = new(category);
-                    if (copy.CanCategoryBeHidden(categoryId))
-                    {
-                        copy.SetCategoryHidden(categoryId, true);
-                    }
+                    copy.SetCategoryHidden(categoryId, true);
                 }
+            }
 
-                return copy;
-            }, Logger);
-        }
-        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
-        {
-            Logger.LogWarning(ex, "Failed to copy 3D view {ViewId}", sourceView.Id);
-            return null;
-        }
-    }
+            return copy;
+        });
 
     // The export copy has no section box or crop, so its collector returns the elements they cut off too.
     private bool HideElements(Document doc, View3D view, Func<Element, bool> shouldHide)
     {
-        try
+        List<ElementId>? hidden = TryChange(doc, "Hide elements for 3D export", view.Name, () =>
         {
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
             var elementsToHide = viewCollector
@@ -258,27 +261,20 @@ public sealed class NwcViewService(ILogger Logger)
                 .Where(e => shouldHide(e) && e.CanBeHidden(view) && !e.IsHidden(view))
                 .Select(e => e.Id)
                 .ToList();
-
-            if (elementsToHide.Count == 0)
+            if (elementsToHide.Count > 0)
             {
-                return true;
+                view.HideElements(elementsToHide);
             }
 
-            // Rolls back on an error instead of stopping the export with a Revit dialog.
-            if (!TransactionHelper.CreateTransaction(doc, "Hide elements for 3D export",
-                () => view.HideElements(elementsToHide), Logger, rollbackOnError: true))
-            {
-                return false;
-            }
-
-            Logger.LogDebug("Hidden in 3D view {ViewId}: {Count}", view.Id, elementsToHide.Count);
-            return true;
-        }
-        catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
+            return elementsToHide;
+        });
+        if (hidden is null)
         {
-            Logger.LogWarning(ex, "Failed to hide elements in 3D view {ViewId}", view.Id);
             return false;
         }
+
+        Logger.LogDebug("Hidden in 3D view {ViewId}: {Count}", view.Id, hidden.Count);
+        return true;
     }
 
     private static bool IsSmallRun(Element element) =>
@@ -335,19 +331,25 @@ public sealed class NwcViewService(ILogger Logger)
 
         ElementId viewId = view.Id;
         string viewName = view.Name;
+        if (TryChange(doc, "Clean up 3D export view", viewName, () => doc.Delete(viewId)) is not null)
+        {
+            Logger.LogInformation("3D view deleted: {ViewName} ({ViewId})", viewName, viewId);
+        }
+    }
+
+    // One transaction that rolls back on an error instead of showing a Revit dialog.
+    // Null, logged once, when it did not go through, e.g. a colleague owns the view.
+    private T? TryChange<T>(Document doc, string transactionName, string viewName, Func<T> change)
+        where T : class
+    {
         try
         {
-            if (TransactionHelper.CreateTransaction(doc, "Clean up 3D export view", () => { _ = doc.Delete(viewId); }, logger: null, rollbackOnError: true))
-            {
-                Logger.LogInformation("3D view deleted: {ViewName} ({ViewId})", viewName, viewId);
-                return;
-            }
-
-            Logger.LogWarning("3D view not deleted: {ViewName} ({ViewId})", viewName, viewId);
+            return TransactionHelper.CreateTransaction(doc, transactionName, change, logger: null, rollbackOnError: true);
         }
         catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException)
         {
-            Logger.LogWarning(ex, "3D view not deleted: {ViewName} ({ViewId})", viewName, viewId);
+            Logger.LogWarning(ex, "'{Transaction}' failed for 3D view {ViewName}", transactionName, viewName);
+            return null;
         }
     }
 
