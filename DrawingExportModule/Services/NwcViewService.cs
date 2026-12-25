@@ -70,12 +70,11 @@ public sealed class NwcViewService(ILogger Logger)
         return ExportCleaned(doc, view, request, fileFormat, exportView);
     }
 
-    // Templates cannot be opened as views; the ClashWorks view looks like a candidate but the export never takes it.
+    // The ClashWorks view looks like a candidate but the export never takes it.
     private static string Describe3DViews(Document doc)
     {
-        using FilteredElementCollector views = doc.CollectElements().OfClass<View3D>();
-        string names = string.Join(", ", views.Cast<View3D>()
-            .Where(view => !view.IsTemplate && view.Name != NavisworksViewSelector.ServiceViewName)
+        string names = string.Join(", ", ViewHelper.Get3DViews(doc)
+            .Where(view => view.Name != NavisworksViewSelector.ServiceViewName)
             .OrderBy(view => view.Name, StringComparer.OrdinalIgnoreCase)
             .Select(view => view.IsPerspective ? $"'{view.Name}' (perspective)" : $"'{view.Name}'"));
         return names.Length == 0 ? "none" : names;
@@ -276,7 +275,7 @@ public sealed class NwcViewService(ILogger Logger)
     private static bool HasVisibleLinkedImport(Document doc, View3D view)
     {
         using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
-        return viewCollector.OfClass(typeof(ImportInstance)).Cast<ImportInstance>().Any(instance => instance.IsLinked);
+        return viewCollector.OfClass(typeof(ImportInstance)).Any(IsLinkedImport);
     }
 
     // Linked DWG are hidden, not deleted, because the file link must survive.

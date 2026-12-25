@@ -13,23 +13,15 @@ public static class ViewHelper
             ? phaseId
             : null;
 
-    public static View3D? Find3DView(Document document, string viewName)
+    /// <summary>The model's 3D views without view templates.</summary>
+    public static IReadOnlyList<View3D> Get3DViews(Document document)
     {
         using FilteredElementCollector views = document.CollectElements().OfClass<View3D>();
-        return views.Cast<View3D>().LastOrDefault(view => !view.IsTemplate && string.Equals(view.Name, viewName, StringComparison.Ordinal));
+        return views.Cast<View3D>().Where(view => !view.IsTemplate).ToArray();
     }
 
-    public static View3D? Find3DView(Document document, Func<IEnumerable<View3D>, View3D?> selector)
-    {
-        using FilteredElementCollector views = document.CollectElements().OfClass<View3D>();
-        return selector(views.Cast<View3D>().Where(view => !view.IsTemplate));
-    }
-
-    public static IReadOnlyList<string> Get3DViewNames(Document document)
-    {
-        using FilteredElementCollector views = document.CollectElements().OfClass<View3D>();
-        return views.Cast<View3D>().Select(view => view.Name).ToArray();
-    }
+    public static View3D? Find3DView(Document document, string viewName) =>
+        Get3DViews(document).LastOrDefault(view => string.Equals(view.Name, viewName, StringComparison.Ordinal));
 
     public static void ZoomToFit(UIDocument uiDocument, ElementId viewId)
     {
@@ -90,8 +82,7 @@ public static class ViewHelper
 
     /// <summary>The user's Navisworks view that the 3D exports and the ClashWorks review view are copied from.</summary>
     public static View3D? FindNavisworksView(Document document) =>
-        Find3DView(document, views => NavisworksViewSelector.Select(
-            views.Where(view => !view.IsPerspective), view => view.Name));
+        NavisworksViewSelector.Select(Get3DViews(document).Where(view => !view.IsPerspective), view => view.Name);
 
     /// <summary>
     /// Returns the ClashWorks review view, building it in the caller's active transaction:
