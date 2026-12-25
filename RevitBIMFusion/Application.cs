@@ -18,6 +18,13 @@ namespace RevitBIMFusion;
 
 public sealed class Application : ExternalApplication
 {
+#if REVIT2023
+    private const string WebView2BrowserFolderEnvVar = "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER";
+    private static readonly string DisabledWebView2Folder = Path.Combine(Path.GetTempPath(), "RevitBIMFusion-NoWebView2");
+
+    private bool _blockedStartupWebView2;
+    private DateTime? _restoreWebView2AtUtc;
+#endif
     private Autodesk.Revit.UI.ExternalEvent? _workerEvent;
     private DateTime? _workerRaiseDeadline;
 
@@ -30,6 +37,9 @@ public sealed class Application : ExternalApplication
         {
             AppServices.Initialize();
             bool isHeadless = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TaskFilePathResolver.TaskFileEnvVar));
+#if REVIT2023
+            BlockStartupWebView2(isHeadless);
+#endif
             RibbonPanelBuilder.Create(Application, interactive: !isHeadless);
             TaskScheduler.UnobservedTaskException += LogUnobservedTaskException;
             AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
@@ -53,6 +63,9 @@ public sealed class Application : ExternalApplication
         {
             if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TaskFilePathResolver.TaskFileEnvVar)))
             {
+#if REVIT2023
+                RestoreStartupWebView2Core();
+#endif
                 throw new InvalidOperationException("Failed to initialize RevitBIMFusion application.", ex);
             }
 
@@ -164,10 +177,60 @@ public sealed class Application : ExternalApplication
     {
         // The clash window unsubscribes from UIApplication events when it closes; do that while the application is still valid.
         ClashReviewWindow.CloseOpenWindow();
+#if REVIT2023
+        RestoreStartupWebView2Core();
+#endif
         Application.Idling -= RaiseWorkerEvent;
         TaskScheduler.UnobservedTaskException -= LogUnobservedTaskException;
         AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
     }
+
+#if REVIT2023
+    // WHY: Revit 2023's CefSharp (libcef.dll) crashes with FATAL:hwnd_util.cc(63) 1400 when
+    // ADPSDK 7.x (AdpSDKUI.dll) loads Edge WebView2 in-process during "manage involvement".
+    private void BlockStartupWebView2(bool isHeadless)
+    {
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(WebView2BrowserFolderEnvVar)))
+        {
+            return;
+        }
+
+        Environment.SetEnvironmentVariable(WebView2BrowserFolderEnvVar, DisabledWebView2Folder);
+        _blockedStartupWebView2 = true;
+
+        if (!isHeadless)
+        {
+            Application.Idling += RestoreStartupWebView2;
+        }
+    }
+
+    private void RestoreStartupWebView2(object? sender, IdlingEventArgs e)
+    {
+        _restoreWebView2AtUtc ??= DateTime.UtcNow.AddSeconds(5);
+        if (DateTime.UtcNow < _restoreWebView2AtUtc)
+        {
+            return;
+        }
+
+        RestoreStartupWebView2Core();
+    }
+
+    private void RestoreStartupWebView2Core()
+    {
+        Application.Idling -= RestoreStartupWebView2;
+        _restoreWebView2AtUtc = null;
+        if (!_blockedStartupWebView2)
+        {
+            return;
+        }
+
+        _blockedStartupWebView2 = false;
+        if (string.Equals(Environment.GetEnvironmentVariable(WebView2BrowserFolderEnvVar), DisabledWebView2Folder, StringComparison.Ordinal))
+        {
+            Environment.SetEnvironmentVariable(WebView2BrowserFolderEnvVar, null);
+        }
+    }
+#endif
 
 
     private static void LogUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
