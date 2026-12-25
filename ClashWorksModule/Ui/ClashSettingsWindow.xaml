@@ -213,7 +213,7 @@
                                  Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
 
                         <TextBlock Grid.Row="7" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Избыток отверстия" />
-                        <TextBox Grid.Row="7" Grid.Column="4" ToolTip="Если избыток больше, отверстие не уменьшается"
+                        <TextBox Grid.Row="7" Grid.Column="4" ToolTip="Лишнего с одной стороны больше — отверстие не уменьшается"
                                  Text="{Binding MaxCorrectionText, UpdateSourceTrigger=PropertyChanged}" />
 
                         <TextBlock Grid.Row="8" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Мин. толщина" />
