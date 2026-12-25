@@ -1123,12 +1123,14 @@ public sealed class ClashReviewViewModelTests
             return;
         }
 
+        Assert.True(vm.IsSelectedActive);
         vm.ActiveCommand.Execute(null);
         await vm.PendingResolution;
 
         Assert.Contains("<td>New</td>", File.ReadAllText(report));
         Assert.Equal(ClashStatus.New, issue.Status);
         Assert.Equal("Сделать активной", vm.ActiveButtonText);
+        Assert.False(vm.IsSelectedActive);
         Assert.Contains(host.RaisedRequests, raised => raised.Request is ClashPanePreview);
     }
 
@@ -2163,5 +2165,50 @@ public sealed class ClashReviewViewModelTests
 
         Assert.Equal(0, propertyChanges);
         Assert.Equal(0, wallScanEvents);
+    }
+
+    [Fact]
+    public void CustomFilterIndicatorsReflectNonDefaultFilters()
+    {
+        var (vm, _) = Create();
+
+        Assert.False(vm.HasCustomStatusFilter);
+        Assert.False(vm.HasCustomWallGroupFilter);
+
+        vm.ShowResolved = true;
+        Assert.True(vm.HasCustomStatusFilter);
+        Assert.False(vm.HasCustomWallGroupFilter);
+
+        vm.ShowResolved = false;
+        Assert.False(vm.HasCustomStatusFilter);
+
+        vm.ShowWallManual = false;
+        Assert.True(vm.HasCustomWallGroupFilter);
+        Assert.False(vm.HasCustomStatusFilter);
+
+        vm.ShowWallManual = true;
+        Assert.False(vm.HasCustomWallGroupFilter);
+    }
+
+    [Fact]
+    public void ResetSettingsCommandRestoresDefaultsAndClearsError()
+    {
+        var custom = new ClashOpeningSettings(PipeClearanceMm: 80, LocalHostMode: ClashOpeningMode.Task, AutoFixMarkResolved: false);
+        var host = new FakeHost();
+        var vm = new ClashReviewViewModel(host, custom, NullLogger.Instance);
+
+        vm.PipeClearanceText = "99999";
+        vm.CommitSettingsCommand.Execute(null);
+        Assert.True(vm.HasSettingsError);
+        Assert.True(vm.ResetSettingsCommand.CanExecute(null));
+
+        vm.ResetSettingsCommand.Execute(null);
+
+        Assert.False(vm.HasSettingsError);
+        Assert.Equal("50", vm.PipeClearanceText);
+        Assert.Equal(0, vm.LocalHostModeIndex);
+        Assert.True(vm.AutoFixMarkResolved);
+        Assert.Equal(new ClashOpeningSettings(), Assert.Single(host.Saved));
+        Assert.False(vm.ResetSettingsCommand.CanExecute(null));
     }
 }

@@ -37,6 +37,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private const string BlockedText = "Статус «Активн.», «Проанализировано» или «Подтверждено»: исправление заблокировано.";
     private const string IdleStatus = "Откройте модель и загрузите HTML-отчёт.";
 
+    private static readonly ClashOpeningSettings _defaultOpeningSettings = new();
+
     private readonly IClashReviewHost _host;
     private readonly ILogger _logger;
     private readonly ClashReportStatusWriter _statusWriter;
@@ -45,6 +47,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private readonly RelayCommand _activeCommand;
     private readonly RelayCommand _autoFixCommand;
     private readonly RelayCommand _cancelAutoFixCommand;
+    private readonly RelayCommand _resetSettingsCommand;
     private ClashOpeningSettings _openingSettings;
     private ClashWallGroupSettings _wallGroupSettings;
     private ClashOpeningPanelState? _openingPreview;
@@ -78,6 +81,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private int _progressMaximum = 1;
     private bool _autoFixMarkResolved = true;
     private string _activeButtonText = MarkActiveText;
+    private bool _isSelectedActive;
     private string? _reportPath;
     private IReadOnlyList<ClashTest> _reportTests = [];
     private IReadOnlyList<ClashTest>? _indexedTests;
@@ -164,6 +168,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
         _activeCommand = new RelayCommand(ToggleActive, () => _activeEnabled);
         ActiveCommand = _activeCommand;
         CommitSettingsCommand = new RelayCommand(() => TryCommitSettings());
+        _resetSettingsCommand = new RelayCommand(ResetSettings, () => _openingSettings != _defaultOpeningSettings || _hasSettingsError);
+        ResetSettingsCommand = _resetSettingsCommand;
         ApplySettingsToUi();
         UpdateWallGroupSummary();
         host.FocusUpdated += ApplyUpdate;
@@ -205,7 +211,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
     public ICommand AutoFixCommand { get; }
     public ICommand CancelAutoFixCommand { get; }
     public string ActiveButtonText { get => _activeButtonText; private set => Set(ref _activeButtonText, value); }
+    public bool IsSelectedActive { get => _isSelectedActive; private set => Set(ref _isSelectedActive, value); }
     public ICommand CommitSettingsCommand { get; }
+    public ICommand ResetSettingsCommand { get; }
 
     public ClashIssue[] ProjectIssues => _projectIssues ?? [];
     public bool HasListPlacement => _currentReport?.HasListPlacement == true;
@@ -243,14 +251,16 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private ClashLinkRow[] _linkRows = [];
     public bool HasLinkRows => _linkRows.Length > 0;
 
-    public bool ShowNew { get => _showNew; set => SetFilter(ref _showNew, value); }
-    public bool ShowActive { get => _showActive; set => SetFilter(ref _showActive, value); }
-    public bool ShowReviewed { get => _showReviewed; set => SetFilter(ref _showReviewed, value); }
-    public bool ShowApproved { get => _showApproved; set => SetFilter(ref _showApproved, value); }
-    public bool ShowResolved { get => _showResolved; set => SetFilter(ref _showResolved, value); }
-    public bool ShowWallCut { get => _showWallCut; set => SetFilter(ref _showWallCut, value); }
-    public bool ShowWallSkip { get => _showWallSkip; set => SetFilter(ref _showWallSkip, value); }
-    public bool ShowWallManual { get => _showWallManual; set => SetFilter(ref _showWallManual, value); }
+    public bool ShowNew { get => _showNew; set => SetFilter(ref _showNew, value, nameof(HasCustomStatusFilter)); }
+    public bool ShowActive { get => _showActive; set => SetFilter(ref _showActive, value, nameof(HasCustomStatusFilter)); }
+    public bool ShowReviewed { get => _showReviewed; set => SetFilter(ref _showReviewed, value, nameof(HasCustomStatusFilter)); }
+    public bool ShowApproved { get => _showApproved; set => SetFilter(ref _showApproved, value, nameof(HasCustomStatusFilter)); }
+    public bool ShowResolved { get => _showResolved; set => SetFilter(ref _showResolved, value, nameof(HasCustomStatusFilter)); }
+    public bool ShowWallCut { get => _showWallCut; set => SetFilter(ref _showWallCut, value, nameof(HasCustomWallGroupFilter)); }
+    public bool ShowWallSkip { get => _showWallSkip; set => SetFilter(ref _showWallSkip, value, nameof(HasCustomWallGroupFilter)); }
+    public bool ShowWallManual { get => _showWallManual; set => SetFilter(ref _showWallManual, value, nameof(HasCustomWallGroupFilter)); }
+    public bool HasCustomStatusFilter => !(_showNew && _showActive && _showReviewed && !_showApproved && !_showResolved);
+    public bool HasCustomWallGroupFilter => !(_showWallCut && _showWallSkip && _showWallManual);
     public bool HasWallClashes { get => _hasWallClashes; private set => Set(ref _hasWallClashes, value); }
     public string WallGroupsSummaryText { get => _wallGroupsSummaryText; private set => Set(ref _wallGroupsSummaryText, value); }
     public bool HasUnassignedWallPrefixes { get => _hasUnassignedWallPrefixes; private set => Set(ref _hasUnassignedWallPrefixes, value); }
@@ -308,6 +318,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             }
             _openingSettings = _openingSettings with { AutoFixMarkResolved = value };
             _host.SaveSettings(_openingSettings);
+            _resetSettingsCommand.RaiseCanExecuteChanged();
         }
     }
     internal bool NeedsPreviewRetry { get => _retrySelectionPreview; private set => Set(ref _retrySelectionPreview, value); }
@@ -371,7 +382,17 @@ internal sealed class ClashReviewViewModel : ObservableObject
     public string MaxCorrectionText { get => _maxCorrectionText; set => Set(ref _maxCorrectionText, value); }
     public string MinHostThicknessText { get => _minHostThicknessText; set => Set(ref _minHostThicknessText, value); }
     public string DuplicatePercentText { get => _duplicatePercentText; set => Set(ref _duplicatePercentText, value); }
-    public bool HasSettingsError { get => _hasSettingsError; private set => Set(ref _hasSettingsError, value); }
+    public bool HasSettingsError
+    {
+        get => _hasSettingsError;
+        private set
+        {
+            if (Set(ref _hasSettingsError, value))
+            {
+                _resetSettingsCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
     public string SettingsErrorText { get => _settingsErrorText; private set => Set(ref _settingsErrorText, value); }
 
     public string[] SymbolChoices { get => _symbolChoices; private set => Set(ref _symbolChoices, value); }
@@ -1268,7 +1289,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
             // A resolved clash goes back to work only after its zoom has shown it.
             && (issue.Status != ClashStatus.Resolved || _host.WasZoneZoomed(issue)));
         _autoFixEnabled = _currentReport is not null && editableDocument && !_activity.IsWritingStatus && _activity.AutoFix is null && _activity.LinkSearch is null && _activity.ReadingReport is null;
-        ActiveButtonText = AllActive(selected) ? UnmarkActiveText : MarkActiveText;
+        bool allActive = AllActive(selected);
+        IsSelectedActive = allActive;
+        ActiveButtonText = allActive ? UnmarkActiveText : MarkActiveText;
         UpdateOpeningPanel(singleIssue, editableDocument, zoneZoomed);
         _activeCommand.RaiseCanExecuteChanged();
         _resolveCommand.RaiseCanExecuteChanged();
@@ -1689,8 +1712,21 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private void SaveAndRefreshOpeningPreview()
     {
         _host.SaveSettings(_openingSettings);
+        _resetSettingsCommand.RaiseCanExecuteChanged();
         _selectionPreviews.Clear();
         UpdateActions();
+    }
+
+    private void ResetSettings()
+    {
+        bool changed = _openingSettings != _defaultOpeningSettings;
+        HasSettingsError = false;
+        _openingSettings = _defaultOpeningSettings;
+        ApplySettingsToUi();
+        if (changed)
+        {
+            SaveAndRefreshOpeningPreview();
+        }
     }
 
     private static bool TryReadLength(string text, out double value) =>
@@ -2287,10 +2323,11 @@ internal sealed class ClashReviewViewModel : ObservableObject
     }
 
     // Changing a filter refreshes the list once. The caller's property name goes to the change notice.
-    private void SetFilter(ref bool field, bool value, [CallerMemberName] string? name = null)
+    private void SetFilter(ref bool field, bool value, string indicator, [CallerMemberName] string? name = null)
     {
         if (Set(ref field, value, name))
         {
+            RaiseChanged(indicator);
             RefreshIssues();
         }
     }

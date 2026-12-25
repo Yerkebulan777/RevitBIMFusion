@@ -3,14 +3,13 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Настройки"
         WindowStartupLocation="CenterOwner"
-        Width="900" Height="520" MinWidth="780" MinHeight="430"
+        Width="740" Height="440" MinWidth="700" MinHeight="420"
         Style="{DynamicResource PluginSurface}" Background="White" Foreground="#263342">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="PluginStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
             <Style x:Key="SegmentButton" TargetType="Button">
                 <Setter Property="MinWidth" Value="0" />
                 <Setter Property="MinHeight" Value="0" />
@@ -19,7 +18,7 @@
                 <Setter Property="BorderBrush" Value="#CFD6DE" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="Margin" Value="1,0" />
-                <Setter Property="Padding" Value="6,3" />
+                <Setter Property="Padding" Value="5,3" />
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Template">
@@ -75,130 +74,162 @@
         </ResourceDictionary>
     </Window.Resources>
 
-    <TabControl x:Name="Tabs" Margin="12" SelectionChanged="OnTabSelectionChanged">
+    <TabControl x:Name="Tabs" Margin="10" SelectionChanged="OnTabSelectionChanged">
         <TabItem x:Name="ParametersTab" Header="Параметры">
             <TabItem.Resources>
                 <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                     <EventSetter Event="LostFocus" Handler="OnLimitLostFocus" />
                     <EventSetter Event="KeyDown" Handler="OnLimitKeyDown" />
                     <EventSetter Event="TextChanged" Handler="OnLimitTextChanged" />
+                    <Setter Property="Width" Value="84" />
+                    <Setter Property="HorizontalAlignment" Value="Right" />
+                    <Setter Property="HorizontalContentAlignment" Value="Right" />
+                    <Setter Property="Margin" Value="0,0,0,4" />
                 </Style>
-                <!-- A caption over its field. -->
-                <Style TargetType="HeaderedContentControl">
-                    <Setter Property="Margin" Value="3,2,3,0" />
-                    <Setter Property="IsTabStop" Value="False" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="HeaderedContentControl">
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,3" Text="{TemplateBinding Header}" />
-                                    <ContentPresenter />
-                                </StackPanel>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
+                <Style x:Key="SectionHeader" TargetType="TextBlock">
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                    <Setter Property="Margin" Value="0,0,0,6" />
+                </Style>
+                <Style x:Key="FieldLabel" TargetType="TextBlock">
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Margin" Value="0,0,8,4" />
                 </Style>
             </TabItem.Resources>
 
-            <DockPanel Margin="12">
-                <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"
-                           Text="Значения применяются после паузы, по Enter или при выходе из поля. Запущенное автоисправление использует прежние." />
-                <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="Firebrick" TextWrapping="Wrap"
-                           Text="{Binding SettingsErrorText}"
-                           Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
+            <DockPanel Margin="12,10">
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Button DockPanel.Dock="Right" Margin="12,0,0,0" Content="По умолчанию"
+                            Command="{Binding ResetSettingsCommand}"
+                            ToolTip="Вернуть значения параметров по умолчанию" />
+                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                <Setter Property="Text" Value="Значения применяются после паузы, по Enter или при выходе из поля. Запущенное автоисправление использует прежние." />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasSettingsError}" Value="True">
+                                        <Setter Property="Text" Value="{Binding SettingsErrorText}" />
+                                        <Setter Property="Foreground" Value="Firebrick" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </DockPanel>
 
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="20" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Column="0">
-                        <TextBlock FontWeight="SemiBold" Margin="0,0,0,6" Text="Исправление" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
-                                       Text="Локальная конструкция" />
-                            <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6"
-                                      SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}"
-                                      IsEnabled="{Binding LocalHostModeEnabled}"
-                                      ToolTipService.ShowOnDisabled="True"
-                                      ToolTip="Коммуникации: отверстие или задание. Стены: объединение или подрезка.">
-                                <ComboBoxItem Content="Отверстие" />
-                                <ComboBoxItem Content="Задание" />
-                                <!-- Shown by the view model for a wall pair; never offered in the open list. -->
-                                <ComboBoxItem Content="Подрезка" IsEnabled="False" Visibility="Collapsed" />
-                            </ComboBox>
-                            <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,6"
-                                       Text="{Binding SymbolChoiceLabel}" />
-                            <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
-                                      ItemsSource="{Binding SymbolChoices}"
-                                      SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
-                                      IsEnabled="{Binding SymbolChoiceEnabled}"
-                                      ToolTipService.ShowOnDisabled="True"
-                                      ToolTip="{Binding SymbolChoiceToolTip}" />
-                        </Grid>
-                        <CheckBox Margin="0,4,0,0"
+                        <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource SectionHeader}"
+                                   Text="Исправление" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"
+                                   Text="Локальная конструкция" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" Width="140"
+                                  SelectedIndex="{Binding LocalHostModeIndex, Mode=TwoWay}"
+                                  IsEnabled="{Binding LocalHostModeEnabled}"
+                                  ToolTipService.ShowOnDisabled="True"
+                                  ToolTip="Коммуникации: отверстие или задание. Стены: объединение или подрезка.">
+                            <ComboBoxItem Content="Отверстие" />
+                            <ComboBoxItem Content="Задание" />
+                            <!-- Shown by the view model for a wall pair; never offered in the open list. -->
+                            <ComboBoxItem Content="Подрезка" IsEnabled="False" Visibility="Collapsed" />
+                        </ComboBox>
+
+                        <TextBlock Grid.Row="1" Grid.Column="3" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"
+                                   Text="{Binding SymbolChoiceLabel}" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding SymbolChoiceLabel}" />
+                        <ComboBox Grid.Row="1" Grid.Column="4" Width="140"
+                                  ItemsSource="{Binding SymbolChoices}"
+                                  SelectedItem="{Binding SelectedSymbol, Mode=TwoWay}"
+                                  IsEnabled="{Binding SymbolChoiceEnabled}"
+                                  ToolTipService.ShowOnDisabled="True"
+                                  ToolTip="{Binding SymbolChoiceToolTip}" />
+
+                        <CheckBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,7,0,0"
                                   IsChecked="{Binding AutoFixMarkResolved, Mode=TwoWay}"
                                   Content="Помечать решёнными при автоисправлении"
                                   ToolTip="Записывать «Исправлено» в отчёт. Пересечение проверяется для отверстий, объединения и подрезки" />
 
-                        <TextBlock Margin="0,14,0,0" FontWeight="SemiBold" Text="Зазоры, мм" />
-                        <UniformGrid Rows="1" Margin="-3,0">
-                            <HeaderedContentControl Header="Трубы">
-                                <TextBox ToolTip="Трубы" Text="{Binding PipeClearanceText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                            <HeaderedContentControl Header="Воздуховоды">
-                                <TextBox ToolTip="Воздуховоды и оборудование" Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                            <HeaderedContentControl Header="Лотки и короба">
-                                <TextBox ToolTip="Лотки и короба" Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                        </UniformGrid>
+                        <Border Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="5" Height="1" Margin="0,9"
+                                Background="{StaticResource LineBrush}" />
 
-                        <TextBlock Margin="0,10,0,0" FontWeight="SemiBold" Text="Округление, мм" />
-                        <UniformGrid Rows="1" Margin="-3,0">
-                            <HeaderedContentControl Header="Шаг размера">
-                                <TextBox ToolTip="Округление ширины и высоты" Text="{Binding SizeStepText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                            <HeaderedContentControl Header="Шаг отметки">
-                                <TextBox ToolTip="Шаг привязки отметки" Text="{Binding ElevationStepText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                        </UniformGrid>
-                    </StackPanel>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource SectionHeader}"
+                                   Text="Зазоры, мм" />
+                        <TextBlock Grid.Row="4" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource SectionHeader}"
+                                   Text="Ограничения, мм" />
 
-                    <StackPanel Grid.Column="2">
-                        <TextBlock FontWeight="SemiBold" Text="Ограничения, мм" />
-                        <UniformGrid Columns="2" Margin="-3,0">
-                            <HeaderedContentControl Header="Подрезка стены">
-                                <TextBox ToolTip="Наибольшая глубина подрезки стены" Text="{Binding MaxTrimText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                            <HeaderedContentControl Header="Макс. диагональ">
-                                <TextBox ToolTip="Наибольшая диагональ коллизии, отверстия или задания" Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                            <HeaderedContentControl Header="Избыток отверстия">
-                                <TextBox ToolTip="Если избыток больше, отверстие не уменьшается" Text="{Binding MaxCorrectionText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                            <HeaderedContentControl Header="Мин. толщина">
-                                <TextBox ToolTip="Тоньше этого отверстие не нужно" Text="{Binding MinHostThicknessText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                            <HeaderedContentControl Header="Порог объединения">
-                                <TextBox ToolTip="Порог объединения соседних отверстий" Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                            <HeaderedContentControl Header="Дубликат стены, %">
-                                <TextBox ToolTip="Доля общего объёма, при которой стена считается дубликатом" Text="{Binding DuplicatePercentText, UpdateSourceTrigger=PropertyChanged}" />
-                            </HeaderedContentControl>
-                        </UniformGrid>
-                    </StackPanel>
-                </Grid>
+                        <!-- Left column declared first so Tab moves through Зазоры → Округление before Ограничения. -->
+                        <TextBlock Grid.Row="5" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Трубы" />
+                        <TextBox Grid.Row="5" Grid.Column="1" ToolTip="Трубы"
+                                 Text="{Binding PipeClearanceText, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Воздуховоды" />
+                        <TextBox Grid.Row="6" Grid.Column="1" ToolTip="Воздуховоды и оборудование"
+                                 Text="{Binding DuctClearanceText, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Row="7" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Лотки и короба" />
+                        <TextBox Grid.Row="7" Grid.Column="1" ToolTip="Лотки и короба"
+                                 Text="{Binding TrayClearanceText, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="2" FontWeight="SemiBold"
+                                   VerticalAlignment="Bottom" Margin="0,0,0,6" Text="Округление, мм" />
+
+                        <TextBlock Grid.Row="9" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Шаг размера" />
+                        <TextBox Grid.Row="9" Grid.Column="1" ToolTip="Округление ширины и высоты"
+                                 Text="{Binding SizeStepText, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Row="10" Grid.Column="0" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"
+                                   Text="Шаг отметки" />
+                        <TextBox Grid.Row="10" Grid.Column="1" Margin="0" ToolTip="Шаг привязки отметки"
+                                 Text="{Binding ElevationStepText, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Подрезка стены" />
+                        <TextBox Grid.Row="5" Grid.Column="4" ToolTip="Наибольшая глубина подрезки стены"
+                                 Text="{Binding MaxTrimText, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Макс. диагональ" />
+                        <TextBox Grid.Row="6" Grid.Column="4" ToolTip="Наибольшая диагональ коллизии, отверстия или задания"
+                                 Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Row="7" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Избыток отверстия" />
+                        <TextBox Grid.Row="7" Grid.Column="4" ToolTip="Если избыток больше, отверстие не уменьшается"
+                                 Text="{Binding MaxCorrectionText, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Row="8" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Мин. толщина" />
+                        <TextBox Grid.Row="8" Grid.Column="4" ToolTip="Тоньше этого отверстие не нужно"
+                                 Text="{Binding MinHostThicknessText, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Row="9" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Порог объединения" />
+                        <TextBox Grid.Row="9" Grid.Column="4" ToolTip="Порог объединения соседних отверстий"
+                                 Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Grid.Row="10" Grid.Column="3" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"
+                                   Text="Дубликат стены, %" />
+                        <TextBox Grid.Row="10" Grid.Column="4" Margin="0" ToolTip="Доля общего объёма, при которой стена считается дубликатом"
+                                 Text="{Binding DuplicatePercentText, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                </ScrollViewer>
             </DockPanel>
         </TabItem>
 
@@ -217,7 +248,7 @@
                     </TextBlock.Style>
                 </TextBlock>
             </TabItem.Header>
-            <Grid x:Name="WallGroupsContent" Margin="12">
+            <Grid x:Name="WallGroupsContent" Margin="10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -225,21 +256,23 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                    <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
+                <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Margin="8,0,0,0"
                             Command="{Binding RefreshFromModelCommand}" Content="Обновить из модели" />
-                    <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center" TextWrapping="Wrap"
-                               Text="Префикс — первые буквы «Марки» (регистр не важен, похожие латинские буквы равны русским). Новые типы попадают в «Вручную». «Без типа из связи» — коллизии внутри модели, «(тип не прочитан)» — в отчёте нет типа." />
+                    <Border Padding="10,4" Background="#EEF1F4" BorderBrush="{StaticResource LineBrush}"
+                            BorderThickness="1" CornerRadius="3">
+                        <TextBlock VerticalAlignment="Center" Text="{Binding SummaryText}"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding SummaryText}" />
+                    </Border>
                 </DockPanel>
 
-                <Border Grid.Row="1" Margin="0,0,0,8" Padding="10,7" Background="#E6E6E6" CornerRadius="3">
-                    <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" />
-                </Border>
+                <TextBlock Grid.Row="1" Style="{StaticResource Caption}" Margin="0,0,0,6" TextWrapping="Wrap"
+                           Text="Префикс — первые буквы «Марки» (регистр не важен, похожие латинские буквы равны русским). Новые типы попадают в «Вручную». «Без типа из связи» — коллизии внутри модели, «(тип не прочитан)» — в отчёте нет типа." />
 
                 <DataGrid Grid.Row="2" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
                           AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" RowHeaderWidth="0"
                           SelectionMode="Single" Background="White" Foreground="#263342"
-                          MinRowHeight="34" ColumnHeaderHeight="32" UseLayoutRounding="False"
+                          MinRowHeight="30" ColumnHeaderHeight="30" UseLayoutRounding="False"
                           GridLinesVisibility="All" BorderBrush="#ABABAB" BorderThickness="1"
                           VerticalGridLinesBrush="{StaticResource LineBrush}"
                           HorizontalGridLinesBrush="{StaticResource LineBrush}">
@@ -254,7 +287,8 @@
                         <Style x:Key="CellText" TargetType="TextBlock">
                             <Setter Property="VerticalAlignment" Value="Center" />
                             <Setter Property="Padding" Value="6,3" />
-                            <Setter Property="TextWrapping" Value="Wrap" />
+                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
                         </Style>
                         <Style x:Key="CenteredCellText" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
                             <Setter Property="TextAlignment" Value="Center" />
@@ -273,9 +307,9 @@
                         </Style>
                     </DataGrid.RowStyle>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Тип" Binding="{Binding HostKindLabel}" Width="86"
+                        <DataGridTextColumn Header="Тип" Binding="{Binding HostKindLabel}" Width="76"
                                             ElementStyle="{StaticResource CenteredCellText}" />
-                        <DataGridTextColumn Header="Префикс" Binding="{Binding DisplayPrefix}" Width="100">
+                        <DataGridTextColumn Header="Префикс" Binding="{Binding DisplayPrefix}" Width="84">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource CellText}">
                                     <Style.Triggers>
@@ -286,23 +320,13 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="Тип элемента" Binding="{Binding ElementTypeText}" Width="2*">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource CellText}">
-                                    <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Header="Марки" Binding="{Binding SampleCommentsText}" Width="*">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource CellText}">
-                                    <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Header="Коллизий" Binding="{Binding ClashCountText}" Width="72"
+                        <DataGridTextColumn Header="Тип элемента" Binding="{Binding ElementTypeText}" Width="1.6*" MinWidth="85"
+                                            ElementStyle="{StaticResource CellText}" />
+                        <DataGridTextColumn Header="Марки" Binding="{Binding SampleCommentsText}" Width="*" MinWidth="65"
+                                            ElementStyle="{StaticResource CellText}" />
+                        <DataGridTextColumn Header="Коллизий" Binding="{Binding ClashCountText}" Width="64"
                                             ElementStyle="{StaticResource CenteredCellText}" />
-                        <DataGridTemplateColumn Header="Группа" Width="256">
+                        <DataGridTemplateColumn Header="Группа" Width="234">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <UniformGrid Columns="3" Margin="3,2" VerticalAlignment="Center">
@@ -319,7 +343,7 @@
                     </DataGrid.Columns>
                 </DataGrid>
 
-                <DockPanel Grid.Row="3" Margin="0,10,0,0">
+                <DockPanel Grid.Row="3" Margin="0,8,0,0">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button Style="{StaticResource PrimaryButton}" Content="Сохранить" Command="{Binding SaveCommand}" />
                         <Button Margin="8,0,0,0" Content="Отменить" Command="{Binding CancelCommand}" />

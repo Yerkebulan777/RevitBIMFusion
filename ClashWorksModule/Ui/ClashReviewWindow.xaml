@@ -23,7 +23,7 @@
                             <Border x:Name="Surface" Background="{TemplateBinding Background}"
                                     Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
                                 <DockPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"
+                                    <TextBlock x:Name="Icon" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"
                                                Text="{TemplateBinding Tag}" />
                                     <TextBlock x:Name="Label" Margin="6,0,0,0" VerticalAlignment="Center"
                                                Text="{TemplateBinding Content}" TextWrapping="Wrap" TextAlignment="Center" />
@@ -45,6 +45,20 @@
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter TargetName="Surface" Property="Opacity" Value="0.5" />
                                 </Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsEnabled" Value="True" />
+                                        <Condition Property="Tag" Value="&#xE73E;" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="Icon" Property="Foreground" Value="#1E6F3D" />
+                                </MultiTrigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsEnabled" Value="True" />
+                                        <Condition Property="Tag" Value="&#xE769;" />
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="Icon" Property="Foreground" Value="Firebrick" />
+                                </MultiTrigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Setter.Value>
@@ -103,10 +117,32 @@
         <UniformGrid Grid.Column="1" Columns="2" Height="34" Margin="12,0,0,8">
             <ToggleButton x:Name="StatusFilter" Margin="0,0,4,0" Padding="6,0"
                           Tag="&#xE71C;" Content="По статусу" ToolTip="Фильтр по статусу"
-                          AutomationProperties.Name="Фильтр по статусу" />
+                          AutomationProperties.Name="Фильтр по статусу">
+                <ToggleButton.Style>
+                    <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasCustomStatusFilter}" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ToggleButton.Style>
+            </ToggleButton>
             <ToggleButton x:Name="GroupFilter" Margin="4,0,0,0" Padding="6,0"
                           Tag="&#xE71C;" Content="По группам" ToolTip="Фильтр по группам"
-                          AutomationProperties.Name="Фильтр по группам" IsEnabled="{Binding HasWallClashes}" />
+                          AutomationProperties.Name="Фильтр по группам" IsEnabled="{Binding HasWallClashes}">
+                <ToggleButton.Style>
+                    <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasCustomWallGroupFilter}" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ToggleButton.Style>
+            </ToggleButton>
         </UniformGrid>
 
         <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
@@ -142,7 +178,7 @@
                   VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                   SelectionChanged="OnIssueSelectionChanged" PreviewKeyDown="FocusIssueOnEnter" Sorting="SortIssues" AutomationProperties.Name="Коллизии"
                   UseLayoutRounding="False"
-                  GridLinesVisibility="All" BorderBrush="#ABABAB" BorderThickness="2"
+                  GridLinesVisibility="All" BorderBrush="#ABABAB" BorderThickness="1"
                   VerticalGridLinesBrush="{StaticResource LineBrush}"
                   HorizontalGridLinesBrush="{StaticResource LineBrush}">
             <DataGrid.Resources>
@@ -271,10 +307,21 @@
                 <Button Tag="&#xE91B;" FontWeight="SemiBold" Margin="0,0,4,0" Padding="4,0"
                         Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
                         ToolTipService.ShowOnDisabled="True" ToolTip="{Binding OpeningToolTip}" />
-                <Button Tag="&#xE769;" Margin="4,0,0,0" Padding="4,0"
+                <Button Margin="2,0,2,0" Padding="4,0"
                         Command="{Binding ActiveCommand}" Content="{Binding ActiveButtonText}"
                         ToolTipService.ShowOnDisabled="True"
-                        ToolTip="«Активн.» запрещает исправлять коллизию и записывается в отчёт. Сначала откройте строку ещё раз" />
+                        ToolTip="«Активн.» запрещает исправлять коллизию и записывается в отчёт. Сначала откройте строку ещё раз">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource ToolbarAction}">
+                            <Setter Property="Tag" Value="&#xE769;" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSelectedActive}" Value="True">
+                                    <Setter Property="Tag" Value="&#xE7A7;" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
                 <Button Tag="&#xE73E;" Margin="4,0,0,0" Padding="4,0"
                         Command="{Binding ResolveCommand}" Content="Пометить решённым"
                         ToolTipService.ShowOnDisabled="True" ToolTip="Откройте строку ещё раз, чтобы приблизить коллизию" />
@@ -335,33 +382,28 @@
                     <Image x:Name="Preview" Stretch="Uniform" AutomationProperties.Name="Снимок коллизии" />
                 </Grid>
             </Border>
-            <StackPanel Grid.Row="2" Margin="0,8,0,0">
-                <UniformGrid Columns="2" Height="38">
-                    <ToggleButton Margin="0,0,4,0" Padding="6,0" FontSize="13"
-                                  Checked="OnFixPanelOpened" IsChecked="{Binding IsFixPanelOpen, Mode=TwoWay}">
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
-                                <Setter Property="Content" Value="Исправить" />
-                                <Setter Property="Tag" Value="&#xE90F;" />
-                                <Setter Property="ToolTip" Value="Панель ручного исправления" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsChecked" Value="True">
-                                        <Setter Property="Content" Value="Скрыть" />
-                                        <Setter Property="Tag" Value="&#xE711;" />
-                                        <Setter Property="ToolTip" Value="Скрыть панель исправления" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
-                    <ToggleButton x:Name="AutoFixPanelToggle" Checked="OnAutoFixOpened" Margin="4,0,0,0"
-                                  Tag="&#xE768;" Content="Авто" Padding="6,0" FontSize="13"
-                                  ToolTip="Панель автоисправления" />
-                </UniformGrid>
-                <CheckBox Margin="0,8,0,0" IsChecked="{Binding IsolateClash, Mode=TwoWay}" IsEnabled="{Binding IsolateClashEnabled}"
-                          Content="Изолировать" ToolTipService.ShowOnDisabled="True"
-                          ToolTip="{Binding IsolateToolTip}" />
-            </StackPanel>
+            <UniformGrid Grid.Row="2" Columns="2" Height="38" Margin="0,8,0,0">
+                <ToggleButton Margin="0,0,4,0" Padding="6,0" FontSize="13"
+                              Checked="OnFixPanelOpened" IsChecked="{Binding IsFixPanelOpen, Mode=TwoWay}">
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                            <Setter Property="Content" Value="Исправить" />
+                            <Setter Property="Tag" Value="&#xE90F;" />
+                            <Setter Property="ToolTip" Value="Панель ручного исправления" />
+                            <Style.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter Property="Content" Value="Скрыть" />
+                                    <Setter Property="Tag" Value="&#xE711;" />
+                                    <Setter Property="ToolTip" Value="Скрыть панель исправления" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ToggleButton.Style>
+                </ToggleButton>
+                <ToggleButton x:Name="AutoFixPanelToggle" Checked="OnAutoFixOpened" Margin="4,0,0,0"
+                              Tag="&#xE768;" Content="Авто" Padding="6,0" FontSize="13"
+                              ToolTip="Панель автоисправления" />
+            </UniformGrid>
             <ScrollViewer Grid.Row="3" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <Border Background="{StaticResource ToolbarBrush}" Padding="12,8">
@@ -423,9 +465,15 @@
                        Text="Проверьте значения в окне «Настройки»."
                        Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
         </DockPanel>
-        <Button Grid.Row="5" Grid.Column="1" HorizontalAlignment="Right" Height="38" Margin="12,8,0,0" Padding="12,0"
-                Tag="&#xE713;" Click="OpenSettingsWindow" Content="Настройки"
-                ToolTip="Режим, семейство, пороги и группы конструкций" />
+        <DockPanel Grid.Row="5" Grid.Column="1" Margin="12,8,0,0">
+            <Button DockPanel.Dock="Right" Height="38" Padding="12,0"
+                    Tag="&#xE713;" Click="OpenSettingsWindow" Content="Настройки"
+                    ToolTip="Режим, семейство, пороги и группы конструкций" />
+            <CheckBox VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalAlignment="Left" Margin="0,0,12,0"
+                      IsChecked="{Binding IsolateClash, Mode=TwoWay}" IsEnabled="{Binding IsolateClashEnabled}"
+                      Content="Изолировать" ToolTipService.ShowOnDisabled="True"
+                      ToolTip="{Binding IsolateToolTip}" />
+        </DockPanel>
         </Grid>
 
         <!-- Kept outside the main Grid so "Остановить" stays clickable while ProgressActive disables the controls above. -->
