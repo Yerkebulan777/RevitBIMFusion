@@ -70,13 +70,14 @@ public sealed class NwcViewService(ILogger Logger)
         return ExportCleaned(doc, view, request, fileFormat, exportView);
     }
 
-    // The ClashWorks view looks like a candidate but the export never takes it.
+    // Only views worth renaming: no perspective, no ClashWorks view, no personal "{3D - user}" view Revit makes per colleague.
     private static string Describe3DViews(Document doc)
     {
         string names = string.Join(", ", ViewHelper.Get3DViews(doc)
-            .Where(view => view.Name != NavisworksViewSelector.ServiceViewName)
+            .Where(view => !view.IsPerspective && view.Name != NavisworksViewSelector.ServiceViewName
+                && !view.Name.StartsWith("{3D -", StringComparison.Ordinal))
             .OrderBy(view => view.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(view => view.IsPerspective ? $"'{view.Name}' (perspective)" : $"'{view.Name}'"));
+            .Select(view => $"'{view.Name}'"));
         return names.Length == 0 ? "none" : names;
     }
 
