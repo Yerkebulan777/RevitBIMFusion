@@ -62,6 +62,9 @@ internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPre
 
     /// <summary>Result of one batch auto-fix step; null for all other requests.</summary>
     public ClashAutoFixStepResult? AutoFixStep { get; init; }
+
+    /// <summary>Summary of a link load that did not run because another model was active.</summary>
+    public string? DeferredLinksSummary { get; init; }
 }
 
 /// <summary>Loads or adds, after import, the links the report's clashes need, so the first zoom does not wait for them.</summary>
@@ -224,6 +227,10 @@ internal sealed class ClashFocusHandler(
                         Severity = ClashMessageSeverity.Warning,
                         AutoFixStep = new ClashAutoFixStepResult(autoFixStep.Issue, ClashFixOutcome.Skipped, "Откройте модель этого отчёта.", Aborted: true),
                     };
+                }
+                else if (request is ClashLoadLinksRequest deferred)
+                {
+                    pendingUpdate = new ClashHandlerUpdate(null, null, false) { DeferredLinksSummary = deferred.Summary };
                 }
                 else if (request is ClashFocusRequest or ClashOpeningExecuteRequest or ClashResolveRequest or ClashApplyIsolationRequest)
                 {

@@ -30,6 +30,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     private Document? _activeDocument;
     private Document? _importDocument;
     private Document? _reportDocument;
+    private string? _reportModelPath;
     private bool _closed;
 
     public ClashReviewHost(UIApplication application, ILogger logger, System.Windows.Window ownerWindow)
@@ -63,6 +64,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     public event Action<ClashWallScanSnapshot?>? WallScanCompleted;
     public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested;
     public event Action? ActiveDocumentChanged;
+    public event Action? ReportDocumentReopened;
 
     public bool HasActiveDocument => _activeDocument is { IsValidObject: true };
     public bool IsReportDocumentActive => _reportDocument is { IsValidObject: true } report && report.Equals(_activeDocument);
@@ -95,7 +97,11 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         OpenLog(ClashDocumentRole.Import);
     }
 
-    public void BindReport() => _reportDocument = _importDocument;
+    public void BindReport()
+    {
+        _reportDocument = _importDocument;
+        _reportModelPath = _reportDocument?.PathName;
+    }
 
     public (string ModelName, string ModelPath, string? CentralPath) ImportProjectKey() =>
         _importDocument is { } document
@@ -255,6 +261,12 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
 
         Document? document = args.CurrentActiveView?.Document;
         _activeDocument = document is { IsValidObject: true, IsFamilyDocument: false } ? document : null;
+        // A closed and reopened model is a new Document: without rebinding the report never matches it again.
+        if (_reportDocument is { IsValidObject: false } && ClashReportModel.IsSamePath(_reportModelPath, _activeDocument?.PathName))
+        {
+            _reportDocument = _activeDocument;
+            ReportDocumentReopened?.Invoke();
+        }
         ActiveDocumentChanged?.Invoke();
     }
 
@@ -319,6 +331,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
             ReplaceMissingLinks = update.ReplaceMissingLinks,
             Severity = update.Severity,
             AutoFixStep = update.AutoFixStep,
+            DeferredLinksSummary = update.DeferredLinksSummary,
         };
 
     private static ClashOpeningPanelState? ToPanelState(ClashOpeningPreview? preview) => preview is null

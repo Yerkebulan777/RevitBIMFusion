@@ -12,6 +12,7 @@ internal sealed class FakeHost : IClashReviewHost
     public event Action<ClashWallScanSnapshot?>? WallScanCompleted;
     public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested;
     public event Action? ActiveDocumentChanged;
+    public event Action? ReportDocumentReopened;
 
     public bool HasActiveDocument { get; set; }
     public bool IsReportDocumentActive { get; set; }
@@ -102,6 +103,8 @@ internal sealed class FakeHost : IClashReviewHost
         });
     public void RaiseWallScanCompleted(ClashWallScanSnapshot? snapshot) => WallScanCompleted?.Invoke(snapshot);
     public void RaiseActiveDocumentChanged() => ActiveDocumentChanged?.Invoke();
+    public void RaiseReportDocumentReopened() => ReportDocumentReopened?.Invoke();
+    public void RaiseLinkSearch(ClashPaneRequest request, ClashElement[] missing) => LinkSearchRequested?.Invoke(request, missing, []);
 }
 
 public sealed class ClashReviewViewModelTests
@@ -652,6 +655,78 @@ public sealed class ClashReviewViewModelTests
         return path;
     }
 
+    [Fact]
+    public async Task LinksSkippedInAnotherDocumentLoadOnReturn()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        // The import ends while another file is active.
+        var (_, host) = await ImportReportsAsync(WritePairedReport(temp.Create(), "report.html", @"C:\Arch.rvt"));
+        host.RaiseActiveDocumentChanged();
+        Assert.Empty(host.RaisedRequests);
+
+        host.IsReportDocumentActive = true;
+        host.RaiseActiveDocumentChanged();
+
+        _ = Assert.IsType<ClashPaneLoadLinks>(Assert.Single(host.RaisedRequests).Request);
+    }
+
+    [Fact]
+    public async Task QueuedLinkLoadDroppedByDocumentSwitchRunsAgain()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var (vm, host) = await ImportReportsAsync(WritePairedReport(temp.Create(), "report.html", @"C:\Arch.rvt"));
+        host.IsReportDocumentActive = true;
+        vm.UpdateProgress();
+        host.RaisedRequests.Clear();
+
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false) { DeferredLinksSummary = "summary" });
+
+        Assert.Equal("summary", Assert.IsType<ClashPaneLoadLinks>(Assert.Single(host.RaisedRequests).Request).Summary);
+    }
+
+    [Fact]
+    public async Task LinkSearchFinishedInAnotherDocumentRunsAgainOnReturn()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var (vm, host) = await ImportReportsAsync(WritePairedReport(temp.Create(), "report.html", @"C:\Arch.rvt"));
+        var finished = new TaskCompletionSource<Action>();
+        host.Dispatch = finished.SetResult;
+        host.RaiseLinkSearch(new ClashPaneLoadLinks([], "report.html", "summary"), []);
+        (await finished.Task.WaitAsync(TimeSpan.FromSeconds(10)))();
+        host.RaisedRequests.Clear();
+
+        host.IsReportDocumentActive = true;
+        host.RaiseActiveDocumentChanged();
+
+        Assert.Equal("summary", Assert.IsType<ClashPaneLoadLinks>(Assert.Single(host.RaisedRequests).Request).Summary);
+    }
+
+    [Fact]
+    public async Task ReopenedReportModelRescansMarksAndReloadsLinks()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var (vm, host) = await ImportReportsAsync(WritePairedReport(temp.Create(), "report.html", @"C:\Arch.rvt"));
+        host.RaiseListPlacementCompleted(Assert.Single(host.GroupedTests));
+        host.IsReportDocumentActive = true;
+        host.RaisedRequests.Clear();
+        int scans = host.WallScanRequests;
+
+        host.RaiseReportDocumentReopened();
+
+        Assert.Equal(scans + 1, host.WallScanRequests);
+        _ = Assert.IsType<ClashPaneLoadLinks>(Assert.Single(host.RaisedRequests).Request);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Model.rvt", @"c:\model.rvt", true)]
+    [InlineData(@"C:\Model.rvt", @"C:\Other.rvt", false)]
+    [InlineData("", "", false)]
+    [InlineData(null, null, false)]
+    public void ReopenedModelIsRecognizedByItsPath(string? report, string? active, bool same)
+    {
+        Assert.Equal(same, ClashReportModel.IsSamePath(report, active));
+    }
+
     private static async Task<(ClashReviewViewModel Vm, FakeHost Host)> ImportReportsAsync(params string[] reportPaths)
     {
         var (vm, host) = Create();
@@ -993,6 +1068,7 @@ public sealed class ClashReviewViewModelTests
         host.CanResolveResult = true;
         ClashIssue issue = Assert.Single(vm.ProjectIssues);
         vm.SetSelection([issue], issue);
+        vm.UpdateProgress();
         host.RaisedRequests.Clear();
 
         var preview = new ClashOpeningPanelState(issue, false, "Коллизия устранена. Элементы не пересекаются.",
@@ -1218,6 +1294,7 @@ public sealed class ClashReviewViewModelTests
         var (vm, host) = await ImportReportsAsync(report);
         host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
         Assert.Equal(2, vm.ProjectIssues.Length);
+        vm.UpdateProgress();
         host.RaisedRequests.Clear();
         vm.SetSelection(vm.ProjectIssues, vm.ProjectIssues[0]);
         return (vm, host, report);

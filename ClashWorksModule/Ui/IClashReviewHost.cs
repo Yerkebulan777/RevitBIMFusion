@@ -67,6 +67,7 @@ internal sealed record ClashPaneUpdate(
     public bool ReplaceMissingLinks { get; init; }
     public ClashMessageSeverity Severity { get; init; }
     public ClashAutoFixStepResult? AutoFixStep { get; init; }
+    public string? DeferredLinksSummary { get; init; }
 }
 
 /// <summary>The task or opening preview that the panel shows, without Revit objects.</summary>
@@ -91,6 +92,7 @@ internal interface IClashReviewHost
     public event Action<ClashWallScanSnapshot?>? WallScanCompleted;
     public event Action<ClashPaneRequest, ClashElement[], string?[]>? LinkSearchRequested;
     public event Action? ActiveDocumentChanged;
+    public event Action? ReportDocumentReopened;
 
     public bool HasActiveDocument { get; }
 

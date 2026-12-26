@@ -176,6 +176,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
         host.WallScanCompleted += ApplyWallScan;
         host.LinkSearchRequested += OnLinkSearchRequested;
         host.ActiveDocumentChanged += OnActiveDocumentChanged;
+        host.ReportDocumentReopened += OnReportDocumentReopened;
         UpdateActions();
     }
 
@@ -609,6 +610,11 @@ internal sealed class ClashReviewViewModel : ObservableObject
         {
             ResolveIssueCore(resolveIssue, update.StatusMessage);
         }
+        // A newer report's deferred load takes precedence; UpdateProgress below runs it.
+        if (update.DeferredLinksSummary is { } deferred)
+        {
+            _activity.WaitingLinksSummary ??= deferred;
+        }
         if (update.RegroupList && _host.IsReportDocumentValid && _projectKey is { } projectKey)
         {
             _host.TryRaiseGrouping(_reportTests, projectKey);
@@ -872,8 +878,14 @@ internal sealed class ClashReviewViewModel : ObservableObject
     {
         _activity.WaitingLinksSummary = null;
         // The link handler works on the active document, which may have changed since the import.
-        if (_closed || _currentReport is not { } report || _projectKey is not { } projectKey || !_host.IsReportDocumentActive)
+        if (_closed || _currentReport is not { } report || _projectKey is not { } projectKey)
         {
+            return;
+        }
+        // Kept until the report's model is active again.
+        if (!_host.IsReportDocumentActive)
+        {
+            _activity.WaitingLinksSummary = summary;
             return;
         }
         if ((_host.IsRequestQueued && !_host.CanSupersedePending) || _activity.LinkSearch is not null)
@@ -1894,7 +1906,20 @@ internal sealed class ClashReviewViewModel : ObservableObject
             }
         }
         NotifyWallScan();
+        UpdateProgress();
         UpdateActions();
+    }
+
+    // The reopened model may differ from the one that was closed: selecting the report again re-reads marks and links.
+    private void OnReportDocumentReopened()
+    {
+        if (_closed || _currentReport is null)
+        {
+            return;
+        }
+        (string summary, ClashMessageSeverity severity) = SelectReport(SelectedReportIndex);
+        SetStatus(summary, severity);
+        UpdateProgress();
     }
 
     private void StartAutoFix()
@@ -2279,6 +2304,11 @@ internal sealed class ClashReviewViewModel : ObservableObject
         if (!_host.IsReportDocumentActive)
         {
             _logger.LogInformation("Link search discarded: active document changed");
+            if (request is ClashPaneLoadLinks links)
+            {
+                _activity.WaitingLinksSummary = links.Summary;
+                retry = "связи загрузятся";
+            }
             SetStatus($"Откройте модель отчёта и {retry}.", ClashMessageSeverity.Warning);
             return;
         }
