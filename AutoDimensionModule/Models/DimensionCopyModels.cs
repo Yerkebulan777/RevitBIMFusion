@@ -68,7 +68,7 @@ internal readonly record struct CopyLinePlan(XYZ Start, XYZ Direction, double Le
     internal static CopyLinePlan? TryCreate(XYZ start, XYZ end, double minimumLength)
     {
         XYZ delta = end - start;
-        double length = Math.Sqrt((delta.X * delta.X) + (delta.Y * delta.Y));
+        double length = PlanarMath.DistanceXy(start, end);
         return length < minimumLength
             ? null
             : new CopyLinePlan(PlanarMath.Flatten(start), new XYZ(delta.X / length, delta.Y / length, 0), length);

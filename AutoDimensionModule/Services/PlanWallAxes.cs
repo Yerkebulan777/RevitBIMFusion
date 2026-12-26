@@ -234,7 +234,7 @@ internal static class PlanWallAxes
                 continue;
             }
 
-            double dirLen = Math.Sqrt((wall.Direction.X * wall.Direction.X) + (wall.Direction.Y * wall.Direction.Y));
+            double dirLen = PlanarMath.Flatten(wall.Direction).GetLength();
             if (dirLen <= ParallelEpsilon)
             {
                 continue;
