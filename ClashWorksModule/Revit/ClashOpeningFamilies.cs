@@ -116,7 +116,7 @@ internal static class ClashOpeningFamilies
 
     private static Schema CreateSchema()
     {
-        using SchemaBuilder builder = ClashStorage.CreatePublicSchemaBuilder(_schemaId, "RevitBIMFusionBundledFamily");
+        using SchemaBuilder builder = SchemaHelper.CreatePublicSchemaBuilder(_schemaId, "RevitBIMFusionBundledFamily");
         using FieldBuilder stamp = builder.AddSimpleField(StampField, typeof(string));
         return builder.Finish();
     }

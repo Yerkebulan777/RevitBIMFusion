@@ -8,6 +8,8 @@ public static class PlanarMath
 {
     public static double CrossZ(XYZ left, XYZ right) => (left.X * right.Y) - (left.Y * right.X);
 
+    public static XYZ Flatten(XYZ point) => new(point.X, point.Y, 0);
+
     public static double DistanceXy(XYZ left, XYZ right)
     {
         double dx = left.X - right.X;

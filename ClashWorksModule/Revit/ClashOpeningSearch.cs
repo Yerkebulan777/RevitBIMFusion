@@ -581,7 +581,7 @@ internal static class ClashOpeningSearch
 
     private static Schema CreateSchema()
     {
-        using SchemaBuilder builder = ClashStorage.CreatePublicSchemaBuilder(_schemaId, SchemaName);
+        using SchemaBuilder builder = SchemaHelper.CreatePublicSchemaBuilder(_schemaId, SchemaName);
         using FieldBuilder pair = builder.AddSimpleField(PairField, typeof(string));
         return builder.Finish();
     }

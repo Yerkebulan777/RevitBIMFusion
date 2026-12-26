@@ -594,8 +594,7 @@ internal sealed class PlanHostSnapshot : IDisposable
             return bounds;
         }
 
-        XYZ axis = new XYZ(direction.X, direction.Y, 0).Normalize();
-        XYZ up = new(-axis.Y, axis.X, 0);
+        _ = TryPlanBasis(direction, out XYZ axis, out XYZ up);
         double minAlong = double.PositiveInfinity;
         double maxAlong = double.NegativeInfinity;
         double minUp = double.PositiveInfinity;
@@ -651,7 +650,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         => ex is Autodesk.Revit.Exceptions.ApplicationException or InvalidOperationException;
 
     private static bool TryPlanBasis(XYZ direction, out XYZ axis, out XYZ up)    {
-        axis = new XYZ(direction.X, direction.Y, 0);
+        axis = PlanarMath.Flatten(direction);
         if (axis.GetLength() < 1e-9)
         {
             up = axis;

@@ -55,6 +55,7 @@ Four xUnit projects, one per owner. All are **`net8.0` only**, with no `#if REVI
 
 ## Development
 
+- Geometry math and Revit API calls live once: planar math in `GeometryUtils`, Revit API helpers in `RevitUtils`. Search both before writing one; do not copy it into a module.
 - A change to the public API, a contract or the architecture updates the docs in the same commit. Stale docs are bugs.
 - Config: `Directory.{Version,Build,Packages}.props`, `Directory.Build.targets`, `global.json` (SDK 10.x, pinned like CI), `RevitBIMFusion/RevitBIMFusion.addin`. Releases: [CONTRIBUTING](CONTRIBUTING.md#release-versioning--process), [CHANGELOG](CHANGELOG.md).
 - Git: commit and push straight to `master`; never force-push it. The global Stop hook (`~/.claude/hooks/auto-merge-master.sh`) merges every branch except `pr/*` into `master` at turn end and returns uncommitted changes or conflicts to the agent. For a PR, use `pr/<topic>`.

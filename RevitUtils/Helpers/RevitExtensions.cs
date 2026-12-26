@@ -8,6 +8,13 @@ namespace RevitUtils.Helpers;
 /// </summary>
 public static class RevitExtensions
 {
+    /// <summary>Point of the face at the middle of its UV bounding box.</summary>
+    public static XYZ GetCenter(this PlanarFace face)
+    {
+        BoundingBoxUV box = face.GetBoundingBox();
+        return face.Evaluate(new UV((box.Min.U + box.Max.U) * 0.5, (box.Min.V + box.Max.V) * 0.5));
+    }
+
     /// <summary>Creates a collector to search and filter all elements in the document.</summary>
     public static FilteredElementCollector CollectElements(this Document document)
     {

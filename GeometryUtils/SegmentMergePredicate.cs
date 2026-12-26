@@ -9,7 +9,8 @@ public static class SegmentMergePredicate
     public static bool AreParallel(XYZ directionA, XYZ directionB, double parallelTolerance = AlmostEqualTolerance) =>
         Math.Abs(PlanarMath.CrossZ(directionA, directionB)) < parallelTolerance;
 
-    public static bool ArePerpendicular(XYZ directionA, XYZ directionB) => Math.Abs(directionA.DotProduct(directionB)) < AlmostEqualTolerance;
+    public static bool ArePerpendicular(XYZ directionA, XYZ directionB, double tolerance = AlmostEqualTolerance) =>
+        Math.Abs(directionA.DotProduct(directionB)) < tolerance;
 
     public static bool WithinPerpGap(double perpOffsetA, double perpOffsetB, double perpThreshold) => Math.Abs(perpOffsetA - perpOffsetB) <= perpThreshold;
 

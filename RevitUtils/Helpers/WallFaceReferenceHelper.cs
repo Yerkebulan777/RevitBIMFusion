@@ -75,7 +75,7 @@ public static class WallFaceReferenceHelper
         }
 
         reference = bestFace.Reference;
-        faceCenter = EvaluateFaceCenter(bestFace);
+        faceCenter = bestFace.GetCenter();
         return true;
     }
 
@@ -188,12 +188,4 @@ public static class WallFaceReferenceHelper
 
     private static double ScoreOutward(XYZ faceCenter, XYZ buildingCentroid, XYZ outwardAxis) =>
         (faceCenter - buildingCentroid).DotProduct(outwardAxis);
-
-
-    private static XYZ EvaluateFaceCenter(PlanarFace face)
-    {
-        BoundingBoxUV bbox = face.GetBoundingBox();
-        UV mid = new((bbox.Min.U + bbox.Max.U) * 0.5, (bbox.Min.V + bbox.Max.V) * 0.5);
-        return face.Evaluate(mid);
-    }
 }

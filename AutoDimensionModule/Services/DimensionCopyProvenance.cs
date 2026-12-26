@@ -74,10 +74,7 @@ internal static class DimensionCopyProvenance
             return schema;
         }
 
-        var builder = new SchemaBuilder(SchemaId);
-        builder.SetSchemaName("RevitBIMFusionAutoDimCopy");
-        builder.SetReadAccessLevel(AccessLevel.Public);
-        builder.SetWriteAccessLevel(AccessLevel.Public);
+        using SchemaBuilder builder = SchemaHelper.CreatePublicSchemaBuilder(SchemaId, "RevitBIMFusionAutoDimCopy");
         builder.AddSimpleField(SourceField, typeof(string));
         builder.AddSimpleField(VersionField, typeof(int));
         return builder.Finish();

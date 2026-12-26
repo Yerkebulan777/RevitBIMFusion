@@ -63,6 +63,9 @@ internal static class DimLineLogText
         return -1;
     }
 
+    internal static string FormatPointMm(XYZ point)
+        => "(" + FormatFeetAsWholeMm(point.X) + "," + FormatFeetAsWholeMm(point.Y) + ")";
+
     internal static string FormatFeetAsWholeMm(double feet)
         => UnitManager.FootToWholeMm(feet).ToString("0", CultureInfo.InvariantCulture);
 

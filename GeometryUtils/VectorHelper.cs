@@ -23,10 +23,10 @@ public static class VectorHelper
     public const double ParallelAngle = Math.PI / 1800.0;
 
     public static bool IsParallel(XYZ vectorA, XYZ vectorB) =>
-        Math.Abs(PlanarMath.CrossZ(vectorA, vectorB)) < Math.Sin(ParallelAngle);
+        SegmentMergePredicate.AreParallel(vectorA, vectorB, Math.Sin(ParallelAngle));
 
     public static bool IsPerpendicular(XYZ vectorA, XYZ vectorB) =>
-        Math.Abs(vectorA.DotProduct(vectorB)) < Math.Sin(ParallelAngle);
+        SegmentMergePredicate.ArePerpendicular(vectorA, vectorB, Math.Sin(ParallelAngle));
 
     public static XYZ MeanDirection(XYZ left, XYZ right)
     {
@@ -43,7 +43,7 @@ public static class VectorHelper
 
     public static XYZ CanonicalGridDirection(XYZ dir)
     {
-        XYZ xy = new XYZ(dir.X, dir.Y, 0).Normalize();
+        XYZ xy = PlanarMath.Flatten(dir).Normalize();
         if (xy.X < -SegmentMergePredicate.AlmostEqualTolerance
             || (Math.Abs(xy.X) < SegmentMergePredicate.AlmostEqualTolerance && xy.Y < 0))
         {

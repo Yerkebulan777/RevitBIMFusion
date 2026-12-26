@@ -163,7 +163,7 @@ public static class GeometryHelper
             return false;
         }
 
-        XYZ segDir = new XYZ(delta.X, delta.Y, 0).Normalize();
+        XYZ segDir = PlanarMath.Flatten(delta).Normalize();
         XYZ mid = segment.Evaluate(0.5, true);
 
         const double parallelTolerance = 0.985;
@@ -188,7 +188,7 @@ public static class GeometryHelper
                     continue;
                 }
 
-                XYZ edgeDir = new XYZ(edgeDelta.X, edgeDelta.Y, 0).Normalize();
+                XYZ edgeDir = PlanarMath.Flatten(edgeDelta).Normalize();
                 double parallel = Math.Abs(segDir.DotProduct(edgeDir));
 
                 if (parallel < parallelTolerance)

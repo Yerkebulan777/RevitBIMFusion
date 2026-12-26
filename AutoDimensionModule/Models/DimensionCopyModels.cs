@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using GeometryUtils;
 
 namespace AutoDimensionModule.Models;
 
@@ -70,7 +71,7 @@ internal readonly record struct CopyLinePlan(XYZ Start, XYZ Direction, double Le
         double length = Math.Sqrt((delta.X * delta.X) + (delta.Y * delta.Y));
         return length < minimumLength
             ? null
-            : new CopyLinePlan(new XYZ(start.X, start.Y, 0), new XYZ(delta.X / length, delta.Y / length, 0), length);
+            : new CopyLinePlan(PlanarMath.Flatten(start), new XYZ(delta.X / length, delta.Y / length, 0), length);
     }
 
     internal double Along(XYZ point) => (point - Start).DotProduct(Direction);

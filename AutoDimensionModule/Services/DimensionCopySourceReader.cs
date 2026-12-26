@@ -328,8 +328,8 @@ internal static class DimensionCopySourceReader
         if (CopyHostAxis.TryCreate(
                 ElementIdHelper.GetRaw(wall.Id),
                 isGrid: false,
-                new XYZ(start.X, start.Y, 0),
-                new XYZ(end.X, end.Y, 0),
+                PlanarMath.Flatten(start),
+                PlanarMath.Flatten(end),
                 WallWidth(wall),
                 MinimumLineFt) is not { } wallAxis)
         {
@@ -448,7 +448,7 @@ internal static class DimensionCopySourceReader
             return false;
         }
 
-        model = new CopyLinePlan(new XYZ(curve.Origin.X, curve.Origin.Y, 0), unit, UnboundProbeFt);
+        model = new CopyLinePlan(PlanarMath.Flatten(curve.Origin), unit, UnboundProbeFt);
         return true;
     }
 

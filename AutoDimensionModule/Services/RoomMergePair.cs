@@ -571,10 +571,7 @@ internal static class RoomMergePair
 
     private static string FormatWallDistanceRejection(PlanWallAxes.Axis wall, double gap, double limitMm, int traceId)
         => "wall-axis #" + traceId + " " + wall.HostId + " " + DimLineLogText.FormatFeetAsWholeMm(Math.Abs(gap)) + ">" + DimLineLogText.FormatMillimeters(limitMm)
-            + " @" + FormatWallPoint(wall.Start) + "-" + FormatWallPoint(wall.Start + (wall.Direction * wall.Length));
-
-    private static string FormatWallPoint(XYZ point)
-        => "(" + DimLineLogText.FormatFeetAsWholeMm(point.X) + "," + DimLineLogText.FormatFeetAsWholeMm(point.Y) + ")";
+            + " @" + DimLineLogText.FormatPointMm(wall.Start) + "-" + DimLineLogText.FormatPointMm(wall.Start + (wall.Direction * wall.Length));
 
     // Share of the farthest own parallel wall (either side of the axis);
     // the full bonus if there are only perpendicular own walls; null (0) otherwise.

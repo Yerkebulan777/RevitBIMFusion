@@ -109,13 +109,13 @@ internal static class PerimeterContour
         if (sources.Count > 0)
         {
             Log("sources " + string.Join("; ", sources.Select(static source => source.SourceId
-                + " " + FormatPoint(source.Start) + ".." + FormatPoint(source.End)
+                + " " + DimLineLogText.FormatPointMm(source.Start) + ".." + DimLineLogText.FormatPointMm(source.End)
                 + " w=" + DimLineLogText.FormatFeetAsWholeMm(source.Width))));
         }
 
         foreach (WallContourHangInfo hang in contour.Hangs)
         {
-            Log("hang " + hang.SourceId + (hang.IsStartEnd ? " start " : " end ") + FormatPoint(hang.EndPoint)
+            Log("hang " + hang.SourceId + (hang.IsStartEnd ? " start " : " end ") + DimLineLogText.FormatPointMm(hang.EndPoint)
                 + " nearest non-parallel " + DimLineLogText.FormatFeetAsWholeMm(hang.NearestNonParallelDistance) + " mm");
         }
 
@@ -133,9 +133,6 @@ internal static class PerimeterContour
 
         static void Log(string line) => DimLineJournal.LogStageMessage(DimLineStyles.Contour, line);
     }
-
-    private static string FormatPoint(XYZ point)
-        => "(" + DimLineLogText.FormatFeetAsWholeMm(point.X) + "," + DimLineLogText.FormatFeetAsWholeMm(point.Y) + ")";
 
     // Last resort: the uncovered slab outline stands in for missing walls and becomes gap connectors.
     private static WallContourBuildResult? TryStitchSlabGaps(
@@ -422,7 +419,7 @@ internal static class PerimeterContour
 
         // Склеенное ребро допускает небольшой наклон (ParallelAngle), а Revit требует направление размера, совпадающее с нормалями граней.
         XYZ direction = edge.Kind == WallContourEdgeKind.Wall && !edge.WallDirection.IsZeroLength()
-            ? new XYZ(edge.WallDirection.X, edge.WallDirection.Y, 0).Normalize() * Math.Sign(edge.WallDirection.DotProduct(delta))
+            ? PlanarMath.Flatten(edge.WallDirection).Normalize() * Math.Sign(edge.WallDirection.DotProduct(delta))
             : delta.Normalize();
         return RoomLineCornerJoin.CreateAxisSpan(start, end, direction, VectorHelper.ShiftToward(direction, outward));
     }

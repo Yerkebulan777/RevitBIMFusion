@@ -195,7 +195,7 @@ internal static class PlanLineDimensioner
                             }
 
                             faces.Add(new CachedFace(
-                                reference, normal, transform.OfPoint(GetFaceCenter(planar)), 0,
+                                reference, normal, transform.OfPoint(planar.GetCenter()), 0,
                                 CalculateFaceLengthMm(planar), corners.Min(static point => point.Z),
                                 corners.Max(static point => point.Z), corners, ElementIdHelper.GetRaw(column.Id)));
                         }
@@ -724,7 +724,7 @@ internal static class PlanLineDimensioner
         return new CachedFace(
             reference,
             planar.FaceNormal,
-            GetFaceCenter(planar),
+            planar.GetCenter(),
             UnitManager.FootToWholeMm(host.Width),
             CalculateFaceLengthMm(planar),
             Math.Min(Math.Min(corners[0].Z, corners[1].Z), Math.Min(corners[2].Z, corners[3].Z)),
@@ -812,20 +812,13 @@ internal static class PlanLineDimensioner
         ];
     }
 
-    private static XYZ GetFaceCenter(PlanarFace face)
-    {
-        BoundingBoxUV box = face.GetBoundingBox();
-        UV mid = new((box.Min.U + box.Max.U) * 0.5, (box.Min.V + box.Max.V) * 0.5);
-        return face.Evaluate(mid);
-    }
-
     private static double CalculateFaceLengthMm(PlanarFace face)
     {
         BoundingBoxUV box = face.GetBoundingBox();
         XYZ u = face.XVector;
         XYZ v = face.YVector;
-        double alongU = new XYZ(u.X, u.Y, 0).GetLength() * (box.Max.U - box.Min.U);
-        double alongV = new XYZ(v.X, v.Y, 0).GetLength() * (box.Max.V - box.Min.V);
+        double alongU = PlanarMath.Flatten(u).GetLength() * (box.Max.U - box.Min.U);
+        double alongV = PlanarMath.Flatten(v).GetLength() * (box.Max.V - box.Min.V);
         return UnitManager.FootToWholeMm(Math.Max(alongU, alongV));
     }
 

@@ -49,7 +49,7 @@ internal static class ClashReviewView
 
     private static Schema CreateSchema()
     {
-        using SchemaBuilder builder = ClashStorage.CreatePublicSchemaBuilder(_schemaId, "RevitBIMFusionClashWorksReviewView");
+        using SchemaBuilder builder = SchemaHelper.CreatePublicSchemaBuilder(_schemaId, "RevitBIMFusionClashWorksReviewView");
         using FieldBuilder owner = builder.AddSimpleField(OwnerField, typeof(string));
         using FieldBuilder highlights = builder.AddArrayField(HighlightField, typeof(ElementId));
         return builder.Finish();

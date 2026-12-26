@@ -53,10 +53,7 @@ internal static class ExistingLinearDimensionPolicy
             return schema;
         }
 
-        var builder = new SchemaBuilder(MarkSchemaId);
-        builder.SetSchemaName("RevitBIMFusionAutoDim");
-        builder.SetReadAccessLevel(AccessLevel.Public);
-        builder.SetWriteAccessLevel(AccessLevel.Public);
+        using SchemaBuilder builder = SchemaHelper.CreatePublicSchemaBuilder(MarkSchemaId, "RevitBIMFusionAutoDim");
         builder.AddSimpleField(MarkField, typeof(int));
         return builder.Finish();
     }
@@ -209,7 +206,7 @@ internal static class ExistingLinearDimensionPolicy
 
     private static void CollectOutlines(Dimension dimension, double cutZ, DimensionTextMetrics metrics, List<TextOutline> outlines)
     {
-        XYZ along = dimension.Curve is Line curve ? new XYZ(curve.Direction.X, curve.Direction.Y, 0) : XYZ.BasisX;
+        XYZ along = dimension.Curve is Line curve ? PlanarMath.Flatten(curve.Direction) : XYZ.BasisX;
         XYZ outlineAlong = VectorHelper.CanonicalPlanAxis(along);
         LabelMetrics glyphMetrics = metrics.GetForType(dimension.DimensionType);
         DimensionSegmentArray segments = dimension.Segments;

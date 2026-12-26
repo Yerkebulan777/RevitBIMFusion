@@ -3,6 +3,7 @@ using ClashWorksModule.Core;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
+using GeometryUtils;
 
 namespace ClashWorksModule.Revit;
 
@@ -201,13 +202,13 @@ internal static class ClashOpeningGeometry
             {
                 throw new ClashOpeningException("Подходит только вертикальная стена.");
             }
-            normal = new XYZ(exterior.X, exterior.Y, 0).Normalize();
+            normal = PlanarMath.Flatten(exterior).Normalize();
             width = XYZ.BasisZ.CrossProduct(normal);
         }
         else if (source.Element is FamilyInstance family)
         {
             XYZ hand = source.ToProjectVector(family.HandOrientation);
-            var horizontal = new XYZ(hand.X, hand.Y, 0);
+            var horizontal = PlanarMath.Flatten(hand);
             if (horizontal.GetLength() > Tolerance)
             {
                 width = horizontal.Normalize();
@@ -215,7 +216,7 @@ internal static class ClashOpeningGeometry
         }
         else if (source.RunAxis() is { } direction)
         {
-            var horizontal = new XYZ(direction.X, direction.Y, 0);
+            var horizontal = PlanarMath.Flatten(direction);
             if (horizontal.GetLength() > Tolerance)
             {
                 width = horizontal.Normalize();

@@ -183,7 +183,7 @@ internal static class DimensionChainRequests
     internal static ChainFact CreateChainFact(DimensionRunContext context, DimensionPlacementRequest request, int index)
     {
         XYZ direction = request.Line.Direction;
-        XYZ along = VectorHelper.CanonicalPlanAxis(new XYZ(direction.X, direction.Y, 0));
+        XYZ along = VectorHelper.CanonicalPlanAxis(PlanarMath.Flatten(direction));
         XYZ normal = XYZ.BasisZ.CrossProduct(along);
         List<WitnessFact> witnesses = [.. request.References.Faces.Select(face =>
         {

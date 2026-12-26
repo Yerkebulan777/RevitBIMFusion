@@ -171,7 +171,7 @@ internal static class LabelGeometry
             if (forecast.Placed[i] == fact.Placed[f]
                 && planned.Row == actual.Row && planned.Step == actual.Step && planned.Side == actual.Side
                 // Forecast coordinates round through millimetres to 0.001 mm before returning to feet.
-                && (planned.Position - actual.Position).Length <= 0.001 / 304.8)
+                && (planned.Position - actual.Position).Length <= UnitManager.MmToFoot(0.001))
             {
                 continue;
             }

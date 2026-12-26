@@ -1,8 +1,8 @@
 using Autodesk.Revit.DB.ExtensibleStorage;
 
-namespace ClashWorksModule.Revit;
+namespace RevitUtils.Helpers;
 
-internal static class ClashStorage
+public static class SchemaHelper
 {
     public static SchemaBuilder CreatePublicSchemaBuilder(Guid id, string name)
     {

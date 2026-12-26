@@ -1,5 +1,6 @@
 using Autodesk.Revit.DB;
 using RevitUtils.Helpers;
+using GeometryUtils;
 
 namespace AutoDimensionModule.Services;
 
@@ -43,9 +44,9 @@ internal static class WallStubMerge
     /// <summary>An end face (normal along the merged axis) at one of its joints.</summary>
     internal static bool IsJointFace(XYZ faceNormal, XYZ faceCenter, Keeper keeper, double toleranceFt)
     {
-        XYZ direction = (Flat(keeper.End) - Flat(keeper.Start)).Normalize();
+        XYZ direction = (PlanarMath.Flatten(keeper.End) - PlanarMath.Flatten(keeper.Start)).Normalize();
         return Math.Abs(faceNormal.DotProduct(direction)) > 0.999
-            && keeper.Joints.Any(joint => Math.Abs((Flat(faceCenter) - Flat(joint)).DotProduct(direction)) <= toleranceFt);
+            && keeper.Joints.Any(joint => Math.Abs((PlanarMath.Flatten(faceCenter) - PlanarMath.Flatten(joint)).DotProduct(direction)) <= toleranceFt);
     }
 
     // shortcut: every pair of candidate walls is tried, O(n²) per pass; bucket by axis line if a view has thousands of 30..150 mm walls.
@@ -115,14 +116,14 @@ internal static class WallStubMerge
 
     private static XYZ[] FindJoints(Segment joined, IEnumerable<Segment> members, double toleranceFt)
     {
-        XYZ start = Flat(joined.Start);
-        XYZ direction = (Flat(joined.End) - start).Normalize();
+        XYZ start = PlanarMath.Flatten(joined.Start);
+        XYZ direction = (PlanarMath.Flatten(joined.End) - start).Normalize();
         double length = Length(joined);
         return [.. members
             .SelectMany(static wall => new[] { wall.Start, wall.End })
             .Where(point =>
             {
-                double along = (Flat(point) - start).DotProduct(direction);
+                double along = (PlanarMath.Flatten(point) - start).DotProduct(direction);
                 return along > toleranceFt && along < length - toleranceFt;
             })];
     }
@@ -131,11 +132,11 @@ internal static class WallStubMerge
     private static bool TryJoin(Segment keep, Segment drop, double toleranceFt, out Segment joined)
     {
         joined = keep;
-        XYZ start = Flat(keep.Start);
-        XYZ direction = (Flat(keep.End) - start).Normalize();
+        XYZ start = PlanarMath.Flatten(keep.Start);
+        XYZ direction = (PlanarMath.Flatten(keep.End) - start).Normalize();
         XYZ normal = new(-direction.Y, direction.X, 0);
-        XYZ dropStart = Flat(drop.Start) - start;
-        XYZ dropEnd = Flat(drop.End) - start;
+        XYZ dropStart = PlanarMath.Flatten(drop.Start) - start;
+        XYZ dropEnd = PlanarMath.Flatten(drop.End) - start;
         if (Math.Abs(dropStart.DotProduct(normal)) > toleranceFt || Math.Abs(dropEnd.DotProduct(normal)) > toleranceFt)
         {
             return false;
@@ -159,7 +160,5 @@ internal static class WallStubMerge
         return true;
     }
 
-    private static double Length(Segment wall) => Flat(wall.End).DistanceTo(Flat(wall.Start));
-
-    private static XYZ Flat(XYZ point) => new(point.X, point.Y, 0);
+    private static double Length(Segment wall) => PlanarMath.Flatten(wall.End).DistanceTo(PlanarMath.Flatten(wall.Start));
 }

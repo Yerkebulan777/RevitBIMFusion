@@ -67,7 +67,7 @@ internal static class DuplicateSegmentRemoval
 
                 DimensionType dimType = context.Run.GetDimensionType(geometry.Direction);
                 LabelMetrics glyph = context.TextLayout.Metrics.GetForType(dimType);
-                XYZ alongXyz = VectorHelper.CanonicalPlanAxis(new XYZ(geometry.Direction.X, geometry.Direction.Y, 0));
+                XYZ alongXyz = VectorHelper.CanonicalPlanAxis(PlanarMath.Flatten(geometry.Direction));
                 XYZ normalXyz = XYZ.BasisZ.CrossProduct(alongXyz);
                 var alongPoint = new LabelPoint(alongXyz.X, alongXyz.Y);
                 var normalPoint = new LabelPoint(normalXyz.X, normalXyz.Y);

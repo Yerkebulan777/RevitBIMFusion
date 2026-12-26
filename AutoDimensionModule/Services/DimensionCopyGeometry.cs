@@ -191,8 +191,8 @@ internal static class DimensionCopyGeometry
             return null;
         }
 
-        XYZ start = new XYZ(origin.X, origin.Y, 0) + (unit * (minimum - paddingFt));
-        XYZ end = new XYZ(origin.X, origin.Y, 0) + (unit * (maximum + paddingFt));
+        XYZ start = PlanarMath.Flatten(origin) + (unit * (minimum - paddingFt));
+        XYZ end = PlanarMath.Flatten(origin) + (unit * (maximum + paddingFt));
         return CopyLinePlan.TryCreate(start, end, minimumLengthFt);
     }
 
