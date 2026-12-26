@@ -376,8 +376,8 @@ internal static class DimensionCopySourceReader
         if (CopyHostAxis.TryCreate(
                 ElementIdHelper.GetRaw(grid.Id),
                 isGrid: true,
-                new XYZ(axis.GetEndPoint(0).X, axis.GetEndPoint(0).Y, 0),
-                new XYZ(axis.GetEndPoint(1).X, axis.GetEndPoint(1).Y, 0),
+                PlanarMath.Flatten(axis.GetEndPoint(0)),
+                PlanarMath.Flatten(axis.GetEndPoint(1)),
                 thickness: 0,
                 MinimumLineFt) is not { } gridAxis)
         {

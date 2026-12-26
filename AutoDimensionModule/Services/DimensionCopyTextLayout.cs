@@ -2,6 +2,7 @@ using System.Globalization;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
@@ -119,7 +120,7 @@ internal static class DimensionCopyTextLayout
             return null;
         }
 
-        var offset = new XYZ(point.X - mid.X, point.Y - mid.Y, 0);
+        XYZ offset = PlanarMath.Flatten(point - mid);
         double along = offset.DotProduct(direction);
         return Math.Abs(along) <= tolerance ? offset - (direction * along) : offset;
     }

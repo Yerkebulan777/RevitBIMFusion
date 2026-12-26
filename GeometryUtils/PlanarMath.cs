@@ -10,6 +10,8 @@ public static class PlanarMath
 
     public static XYZ Flatten(XYZ point) => new(point.X, point.Y, 0);
 
+    public static double LengthXy(XYZ vector) => Math.Sqrt((vector.X * vector.X) + (vector.Y * vector.Y));
+
     public static double DistanceXy(XYZ left, XYZ right)
     {
         double dx = left.X - right.X;

@@ -231,8 +231,8 @@ internal sealed class DimensionCopyTargetIndex : IDisposable
         return CopyHostAxis.TryCreate(
             ElementIdHelper.GetRaw(element.Id),
             isGrid,
-            new XYZ(line.GetEndPoint(0).X, line.GetEndPoint(0).Y, 0),
-            new XYZ(line.GetEndPoint(1).X, line.GetEndPoint(1).Y, 0),
+            PlanarMath.Flatten(line.GetEndPoint(0)),
+            PlanarMath.Flatten(line.GetEndPoint(1)),
             thickness,
             MinimumLengthFt);
     }

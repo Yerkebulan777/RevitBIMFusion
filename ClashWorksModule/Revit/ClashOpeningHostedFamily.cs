@@ -4,6 +4,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using ClashWorksModule.Core;
 using CommonUtils.Logging;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
 
@@ -124,7 +125,7 @@ internal static class ClashOpeningHostedFamily
         // Only shift in the opening plane: the host decides how deep the instance sits.
         using Transform toOpening = frame.Inverse;
         XYZ actual = toOpening.OfPoint(location.Point);
-        XYZ shift = frame.OfVector(new XYZ(anchor.X - actual.X, anchor.Y - actual.Y, 0));
+        XYZ shift = frame.OfVector(PlanarMath.Flatten(anchor - actual));
         // Written before the opening is checked: how far the insertion point has to move to the anchor.
         _logger.LogInformation("Opening family placed: id={Id}, family={Family}, type={Type}, turned={Turned}, shift={Shift} mm",
             ElementIdHelper.GetRaw(instance.Id), family.FamilyName, instance.Symbol.Name,

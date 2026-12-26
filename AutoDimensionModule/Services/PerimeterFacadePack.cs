@@ -167,8 +167,8 @@ internal static class PerimeterFacadePack
         XYZ candidateEnd = candidate.Start + (candidate.Direction * candidate.Length);
         XYZ deltaStart = candidate.Start - seed.Start;
         XYZ deltaEnd = candidateEnd - seed.Start;
-        double startGap = Math.Abs(deltaStart.CrossProduct(seed.Direction).Z);
-        double endGap = Math.Abs(deltaEnd.CrossProduct(seed.Direction).Z);
+        double startGap = PlanarMath.DistanceToLine(candidate.Start, seed.Start, seed.Direction);
+        double endGap = PlanarMath.DistanceToLine(candidateEnd, seed.Start, seed.Direction);
         double perp = Math.Max(startGap, endGap);
         double candidateHalf = Math.Max(candidate.HalfWidth, cellSize);
         double seedHalf = Math.Max(seed.HalfWidth, cellSize);

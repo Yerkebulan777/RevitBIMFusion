@@ -153,7 +153,7 @@ internal static class DimensionCopyGeometry
     /// <summary>Единичный XY-направление (длина XY-проекции ≥ SemanticEpsilon); null при нулевой или нечисловой проекции.</summary>
     internal static XYZ? UnitXyDirection(XYZ direction)
     {
-        double projection = PlanarMath.Flatten(direction).GetLength();
+        double projection = PlanarMath.LengthXy(direction);
         return IsFinite(projection) && projection >= DimensionCopyTolerances.SemanticEpsilon
             ? new XYZ(direction.X / projection, direction.Y / projection, 0)
             : null;

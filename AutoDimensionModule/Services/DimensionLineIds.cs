@@ -65,7 +65,7 @@ internal static class DimensionLineIds
         XYZ direction = delta / length;
         XYZ offset = point - segment.Start;
         double along = offset.DotProduct(direction);
-        double perpGap = Math.Abs(offset.CrossProduct(direction).Z);
+        double perpGap = Math.Abs(PlanarMath.CrossZ(offset, direction));
         return perpGap <= EndpointJoin
             && along >= -EndpointJoin
             && along <= length + EndpointJoin;

@@ -99,7 +99,7 @@ internal static class RoomBoundaryElementProbe
         }
 
         XYZ delta = points[middle + 1] - points[middle];
-        XYZ direction = new(delta.X, delta.Y, 0);
+        XYZ direction = PlanarMath.Flatten(delta);
         if (direction.GetLength() <= 1e-9)
         {
             return false;

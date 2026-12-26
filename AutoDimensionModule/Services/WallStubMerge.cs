@@ -1,6 +1,6 @@
 using Autodesk.Revit.DB;
-using RevitUtils.Helpers;
 using GeometryUtils;
+using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
@@ -151,14 +151,13 @@ internal static class WallStubMerge
             return false;
         }
 
-        XYZ along = new(direction.X, direction.Y, 0);
         joined = keep with
         {
-            Start = keep.Start + (along * Math.Min(0, from)),
-            End = keep.Start + (along * Math.Max(keepLength, to)),
+            Start = keep.Start + (direction * Math.Min(0, from)),
+            End = keep.Start + (direction * Math.Max(keepLength, to)),
         };
         return true;
     }
 
-    private static double Length(Segment wall) => PlanarMath.Flatten(wall.End).DistanceTo(PlanarMath.Flatten(wall.Start));
+    private static double Length(Segment wall) => PlanarMath.DistanceXy(wall.Start, wall.End);
 }

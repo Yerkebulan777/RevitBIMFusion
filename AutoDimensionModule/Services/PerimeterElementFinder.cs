@@ -337,8 +337,8 @@ internal static class PerimeterElementFinder
         end = XYZ.Zero;
 
         Transform transform = column.GetTransform();
-        XYZ basisX = new(transform.BasisX.X, transform.BasisX.Y, 0);
-        XYZ basisY = new(transform.BasisY.X, transform.BasisY.Y, 0);
+        XYZ basisX = PlanarMath.Flatten(transform.BasisX);
+        XYZ basisY = PlanarMath.Flatten(transform.BasisY);
         if (basisX.GetLength() <= 1e-9 || basisY.GetLength() <= 1e-9)
         {
             return false;

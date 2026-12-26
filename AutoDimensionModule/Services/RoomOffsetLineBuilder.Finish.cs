@@ -28,7 +28,7 @@ internal static partial class RoomOffsetLineBuilder
 
         XYZ start = new(startPoint.X, startPoint.Y, cutZ);
         XYZ end = new(endPoint.X, endPoint.Y, cutZ);
-        XYZ hint = new(roomSideNormal.X, roomSideNormal.Y, 0);
+        XYZ hint = PlanarMath.Flatten(roomSideNormal);
 
         XYZ direction = VectorHelper.CanonicalGridDirection(end - start);
         XYZ shiftNormal = VectorHelper.ShiftToward(direction, hint);

@@ -707,7 +707,7 @@ internal sealed class PlanHostSnapshot : IDisposable
         XYZ origin,
         XYZ basis)
     {
-        XYZ direction = new(basis.X, basis.Y, 0);
+        XYZ direction = PlanarMath.Flatten(basis);
         if (direction.GetLength() <= 1e-9)
         {
             return;

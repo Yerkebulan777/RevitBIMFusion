@@ -1,9 +1,9 @@
 using Autodesk.Revit.DB;
 using ClashWorksModule.Core;
 using CommonUtils.Logging;
+using GeometryUtils;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Helpers;
-using GeometryUtils;
 
 namespace ClashWorksModule.Revit;
 
