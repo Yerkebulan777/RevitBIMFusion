@@ -29,7 +29,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     // The tooltip while the opening button only marks the report entry: a press resolves the clash.
     private const string ResolvedInPlaceToolTip = "Уже сделано: нажмите, чтобы отметить «Исправлено»";
     private const string ImportFailedStatus = "Не удалось загрузить отчёт. Подробности в журнале.";
-    private const string SettingsRangeMessage = "Допустимо: от 0 до 10000, шаг размера от 1 мм, дубликат 50–100 %.";
+    private const string SettingsRangeMessage = "Допустимо: от 0 до 10000, шаг размера от 1 мм, дубликат 50–100 %, мин. диагональ не больше макс.";
     private const string ZoneZoomToolTip = "Откройте строку ещё раз, чтобы приблизить коллизию";
     private const string IsolateToolTipText = "Оставить на виде элементы открытой коллизии и локальные элементы в радиусе трёх «Порогов объединения» от точки коллизии";
     private const string MarkActiveText = "Сделать активной";
@@ -1700,7 +1700,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
             || !TryReadLength(MinHostThicknessText, out double minHost)
             || !TryReadLength(DuplicatePercentText, out double duplicate)
             || duplicate is < 50 or > 100
-            || sizeStep < 1)
+            || sizeStep < 1
+            || minOpening > maxOpening)
         {
             SettingsErrorText = SettingsRangeMessage;
             HasSettingsError = true;

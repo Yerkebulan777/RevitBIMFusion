@@ -523,6 +523,32 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public void OpeningThresholdsReachTheirOwnSettings()
+    {
+        var (vm, host) = Create();
+        vm.MinOpeningDiagonalText = "80";
+        vm.WallEdgeMarginText = "90";
+        vm.FloorEdgeMarginText = "120";
+
+        vm.CommitSettingsCommand.Execute(null);
+
+        ClashOpeningSettings saved = Assert.Single(host.Saved);
+        Assert.Equal((80d, 90d, 120d), (saved.MinOpeningDiagonalMm, saved.WallEdgeMarginMm, saved.FloorEdgeMarginMm));
+    }
+
+    [Fact]
+    public void SmallestDiagonalAboveTheLargestIsAnError()
+    {
+        var (vm, host) = Create();
+        vm.MinOpeningDiagonalText = "3500";
+
+        vm.CommitSettingsCommand.Execute(null);
+
+        Assert.True(vm.HasSettingsError);
+        Assert.Empty(host.Saved);
+    }
+
+    [Fact]
     public void SettingsInvalidNumberShowsErrorAndSavesNothing()
     {
         var (vm, host) = Create();

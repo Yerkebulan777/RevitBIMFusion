@@ -42,7 +42,7 @@ internal readonly record struct ClashPlanEdge((double X, double Y) From, (double
 
 /// <summary>
 /// The plan as the rules read it: its clashes, the box it asks for, and whether it places anything new.
-/// <see cref="HostEdges"/> are measured only when an edge margin is set for the host.
+/// <see cref="HostSides"/>, a contour per host side, are measured only when an edge margin is set for the host.
 /// </summary>
 internal sealed record ClashOpeningPlanFacts(
     ClashOpeningMode Mode,
@@ -50,7 +50,7 @@ internal sealed record ClashOpeningPlanFacts(
     Box3D Sized,
     bool PlacesNew,
     bool HostIsWall = true,
-    IReadOnlyList<ClashPlanEdge>? HostEdges = null);
+    IReadOnlyList<IReadOnlyList<ClashPlanEdge>>? HostSides = null);
 
 /// <summary>
 /// The refusals of the opening rules («Правила коротко» in the guide), read in one fixed order over measured facts. Revit
@@ -119,22 +119,36 @@ internal static class ClashOpeningRules
 
         double marginMm = settings.GetEdgeMarginMm(plan.HostIsWall);
         bool tooClose = marginMm > 0
-            && (plan.HostEdges is not { } edges || !KeepsFromEdges(plan.Sized, edges, marginMm * feetPerMm));
+            && (plan.HostSides is not { Count: > 0 } sides || !sides.All(side => KeepsFromEdges(plan.Sized, side, marginMm * feetPerMm)));
         return tooClose
             ? new ClashOpeningRefusal($"До края конструкции меньше {marginMm} мм. Сделайте вручную.")
             : null;
     }
 
-    /// <summary>Whether the opening stands at least the margin away from every edge; standing exactly at it is allowed.</summary>
+    /// <summary>
+    /// Whether the opening stands inside one side's contour, at least the margin away from every edge; standing exactly
+    /// at it is allowed.
+    /// </summary>
     public static bool KeepsFromEdges(Box3D opening, IReadOnlyList<ClashPlanEdge> edges, double margin)
     {
         // Grown a tolerance short of the margin, so an edge standing exactly at it stays outside despite float noise.
         Box3D grown = ClashOpeningSizing.ExpandWithClearance(opening, margin - ClashOpeningSizing.Tolerance, opening.MinZ, opening.MaxZ);
         // A segment enters the rectangle when its own box overlaps it and its line cuts it.
-        return !edges.Any(edge =>
+        bool entered = edges.Any(edge =>
             Math.Max(edge.From.X, edge.To.X) > grown.MinX && Math.Min(edge.From.X, edge.To.X) < grown.MaxX
             && Math.Max(edge.From.Y, edge.To.Y) > grown.MinY && Math.Min(edge.From.Y, edge.To.Y) < grown.MaxY
             && ClashOpeningDecision.LineCrosses(grown, edge.From, edge.To));
+        if (entered)
+        {
+            return false;
+        }
+
+        // With no edge inside, the opening is wholly in or wholly out. From inside, a ray from its centre crosses an odd
+        // number of edges. PlanarMath needs an ordered XYZ polygon; these are loose segments without the Revit API.
+        double x = (opening.MinX + opening.MaxX) / 2;
+        double y = (opening.MinY + opening.MaxY) / 2;
+        return edges.Count(edge => (edge.From.Y > y) != (edge.To.Y > y)
+            && x < edge.From.X + ((edge.To.X - edge.From.X) * (y - edge.From.Y) / (edge.To.Y - edge.From.Y))) % 2 == 1;
     }
 
     /// <summary>Rule 9: a pipe or duct lying along a level slab would need a slot the length of its run. Every direction is level.</summary>

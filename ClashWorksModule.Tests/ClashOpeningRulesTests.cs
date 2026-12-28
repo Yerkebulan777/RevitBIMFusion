@@ -182,6 +182,8 @@ public sealed class ClashOpeningRulesTests
     [InlineData(99, 400, false)] // left edge
     [InlineData(400, 701, false)] // top edge
     [InlineData(-50, 400, false)] // across the edge
+    [InlineData(-500, 400, false)] // wholly outside, far from every edge
+    [InlineData(1400, 400, false)] // the same past the other side
     public void OpeningKeepsItsMarginFromTheHostEdges(double xMm, double yMm, bool kept)
     {
         var opening = new Box3D(xMm * FeetPerMm, yMm * FeetPerMm, 0, (xMm + 200) * FeetPerMm, (yMm + 200) * FeetPerMm, 1);
@@ -200,13 +202,44 @@ public sealed class ClashOpeningRulesTests
         Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, Outline((0, 0), (1000, 0), (0, 1000)), 50 * FeetPerMm));
     }
 
+    // An L-shaped slab: the line of an inner edge runs across an opening that the edge itself does not reach.
+    [Theory]
+    [InlineData(100, 400, true)]
+    [InlineData(650, 650, false)] // in the notch
+    public void OnlyTheEdgeItselfCountsNotItsLine(double xMm, double yMm, bool kept)
+    {
+        var opening = new Box3D(xMm * FeetPerMm, yMm * FeetPerMm, 0, (xMm + 200) * FeetPerMm, (yMm + 200) * FeetPerMm, 1);
+        ClashPlanEdge[] slab = Outline((0, 0), (1000, 0), (1000, 500), (500, 500), (500, 1000), (0, 1000));
+
+        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, slab, 100 * FeetPerMm));
+    }
+
+    // At a corner the two sides of a wall differ in length, and the opening has to keep the margin on both.
+    [Theory]
+    [InlineData(-200, true)]
+    [InlineData(100, false)] // the second side ends inside the opening
+    [InlineData(900, false)] // the second side starts past the opening
+    public void EverySideOfTheHostKeepsTheMargin(double secondSideStartMm, bool allowed)
+    {
+        var plan = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(500, 500), PlacesNew: true,
+            HostSides:
+            [
+                Outline((-200, -200), (2000, -200), (2000, 1000), (-200, 1000)),
+                Outline((secondSideStartMm, -200), (2000, -200), (2000, 1000), (secondSideStartMm, 1000)),
+            ]);
+
+        ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings with { WallEdgeMarginMm = 100 }, FeetPerMm);
+
+        Assert.Equal(allowed, refusal is null);
+    }
+
     [Theory]
     [InlineData(true, false)] // the wall margin is set, the edges are of a wall
     [InlineData(false, true)] // a floor has its own margin, here off
     public void EdgeMarginIsTheOneOfTheHost(bool isWall, bool allowed)
     {
         var plan = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(500, 500),
-            PlacesNew: true, isWall, Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000)));
+            PlacesNew: true, isWall, [Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000))]);
 
         ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings with { WallEdgeMarginMm = 100 }, FeetPerMm);
 
