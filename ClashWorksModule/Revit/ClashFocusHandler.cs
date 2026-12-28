@@ -343,6 +343,7 @@ internal sealed class ClashFocusHandler(
             return (null, []);
         }
 
+        string[] reportPaths = request.Links.Select(group => group[0].RevitPath).OfType<string>().ToArray();
         int removed = 0;
         int madeAbsolute = 0;
         if (request.LinkFiles is null)
@@ -354,7 +355,7 @@ internal sealed class ClashFocusHandler(
             {
                 uiDocument.RefreshActiveView();
             }
-            removed = LinkHelper.RemoveDetachedAndDuplicateLinks(document, _logger);
+            removed = LinkHelper.RemoveDetachedAndDuplicateLinks(document, _logger, reportPaths);
             madeAbsolute = LinkHelper.SetAbsoluteLinkPaths(document, _logger);
         }
 
@@ -365,7 +366,9 @@ internal sealed class ClashFocusHandler(
         {
             // Any service of the section may run through an opening, so all its links are loaded with those of the report.
             // The status names the links of the report only; what became of the others is in the log.
-            foreach (LinkEntry link in LinkHelper.FindSectionLinks(document, _logger).Where(link => !link.IsLoaded))
+            // A link whose report path is another folder is not loaded as a link of the section either.
+            var unloaded = LinkHelper.FindSectionLinks(document, _logger).Where(link => !link.IsLoaded);
+            foreach (LinkEntry link in unloaded.Where(link => !LinkFileRules.IsOtherFolderCopy(link, reportPaths)))
             {
                 _ = LinkHelper.EnsureLinkLoaded(document, link.Path, link.TypeName ?? link.Name, _logger, "section", topLevelOnly: true);
             }

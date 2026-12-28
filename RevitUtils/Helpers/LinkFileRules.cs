@@ -34,8 +34,8 @@ public readonly record struct LinkEntry(string? Path, string Name, bool IsLoaded
 
 /// <summary>
 /// Decides what a link named by an external report (Navisworks) needs. Kept free of the Revit API so it can be tested.
-/// Already-loaded links (including nested) and existing Manage Links entries matching by path or model name take priority
-/// over disk additions, preventing duplicate links in the project.
+/// A full disk path in the report is binding: only a link from that very file stands for it, and a same-name link from
+/// another folder is neither used nor loaded. Without one, links matching by model name (loaded first) are reused.
 /// </summary>
 public static class LinkFileRules
 {
@@ -48,6 +48,13 @@ public static class LinkFileRules
         if (targetPath is null && targetName is null)
         {
             return (Decision.Unidentified, -1);
+        }
+
+        bool strict = targetPath is not null && IsDiskPath(targetPath);
+        if (strict)
+        {
+            // No names: the name passes below then match nothing.
+            (targetName, pathModelName) = (null, null);
         }
 
         // Priority 1: already-loaded links (top-level before nested, exact path before model name).
@@ -112,15 +119,22 @@ public static class LinkFileRules
             return (Decision.FileNotFound, unloadableName);
         }
 
-        // Priority 3: absent from Manage Links.
-        if (targetPath is not null)
+        // Priority 3: no entry stands for the target.
+        if (!strict)
         {
-            return !IsDiskPath(targetPath) || fileExists(targetPath)
-                ? (Decision.NotInProject, -1)
-                : (Decision.FileNotFound, -1);
+            return (Decision.NotInProject, -1);
         }
 
-        return (Decision.NotInProject, -1);
+        // Asked before the disk: the same-name link is another file whether or not the report's file is still there.
+        // A nested link does not stop the report's file from being added.
+        string modelName = GetModelName(targetPath!);
+        int other = FindFirst(links, link => !link.IsNested && MatchesCandidateName(link, modelName));
+        if (other >= 0)
+        {
+            return (Decision.PathMismatch, other);
+        }
+
+        return fileExists(targetPath!) ? (Decision.NotInProject, -1) : (Decision.FileNotFound, -1);
     }
 
     public static bool HasMatchingLink(IReadOnlyList<LinkEntry> links, string? reportPath, string? reportName = null)
@@ -131,8 +145,14 @@ public static class LinkFileRules
             return false;
         }
 
-        return FindFirst(links, link => MatchesPath(link, targetPath) || MatchesName(link, targetName, pathModelName)) >= 0;
+        // A nested link counts only by its path: it belongs to its parent, so its name must not block adding the file.
+        return FindFirst(links, link => MatchesPath(link, targetPath) || (!link.IsNested && MatchesName(link, targetName, pathModelName))) >= 0;
     }
+
+    /// <summary>True for a link that has the file name of a full report path and lies in none of the report's folders.</summary>
+    public static bool IsOtherFolderCopy(LinkEntry link, IReadOnlyCollection<string> reportPaths) =>
+        reportPaths.Any(path => IsDiskPath(path) && MatchesCandidateName(link, GetModelName(path)))
+        && !reportPaths.Any(path => MatchesPath(link, path));
 
     /// <summary>
     /// Selects loaded top-level links in <paramref name="links"/> that are not needed by <paramref name="requiredLinks"/>.
@@ -189,6 +209,18 @@ public static class LinkFileRules
             .ToArray();
     }
 
+    internal static bool MatchesPath(LinkEntry link, string? targetPath)
+    {
+        if (targetPath is null)
+        {
+            return false;
+        }
+
+        return (link.Path is not null && SamePath(link.Path, targetPath))
+            || (link.DocumentPath is not null && SamePath(link.DocumentPath, targetPath))
+            || (link.CentralPath is not null && SamePath(link.CentralPath, targetPath));
+    }
+
     // Three number fields and the section, a letter with or without a number: 3343_01_01_S2, 3343_02_01_P.
     private static string ReadSection(string name) => Regex.Match(name, @"^\d+_\d+_\d+_\p{L}\d*(?=_)").Value;
 
@@ -202,18 +234,6 @@ public static class LinkFileRules
 
     private static bool CanLoad(LinkEntry link, Func<string, bool> fileExists) =>
         link.IsNested || link.Path is null || !IsDiskPath(link.Path) || fileExists(link.Path);
-
-    private static bool MatchesPath(LinkEntry link, string? targetPath)
-    {
-        if (targetPath is null)
-        {
-            return false;
-        }
-
-        return (link.Path is not null && SamePath(link.Path, targetPath))
-            || (link.DocumentPath is not null && SamePath(link.DocumentPath, targetPath))
-            || (link.CentralPath is not null && SamePath(link.CentralPath, targetPath));
-    }
 
     private static bool MatchesName(LinkEntry link, string? targetName, string? pathModelName) =>
         MatchesCandidateName(link, targetName) || MatchesCandidateName(link, pathModelName);
@@ -245,11 +265,32 @@ public static class LinkFileRules
         GetModelName(pathOrName).EndsWith("отсоединено", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>True for "C:\..." and "\\server\..." paths, the only ones File.Exists can answer for.</summary>
-    public static bool IsDiskPath(string path) =>
-        path.StartsWith(@"\\", StringComparison.Ordinal) || (path.Length > 2 && path[1] == ':' && char.IsLetter(path[0]));
+    public static bool IsDiskPath(string path)
+    {
+        string full = NormalizePath(path);
+        return full.StartsWith(@"\\", StringComparison.Ordinal) || (full.Length > 2 && full[1] == ':' && char.IsLetter(full[0]));
+    }
 
-    public static bool SamePath(string first, string second) =>
-        string.Equals(first.Trim().Replace('/', '\\'), second.Trim().Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
+    public static string NormalizePath(string path) => path.Trim().Replace('/', '\\');
+
+    public static bool SamePath(string first, string second)
+    {
+        string normalizedFirst = NormalizePath(first);
+        string normalizedSecond = NormalizePath(second);
+        if (string.Equals(normalizedFirst, normalizedSecond, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // The share name is asked only for paths that could be one file under a drive letter and under its share:
+        // a drive maps to one share, so two paths that differ on it stay different.
+        // shortcut: an IP against a host name, DFS or subst still differ; resolve them if such reports appear.
+        bool oneDrive = normalizedFirst.Length > 1 && normalizedFirst[1] == ':'
+            && normalizedSecond.StartsWith(normalizedFirst.Substring(0, 2), StringComparison.OrdinalIgnoreCase);
+        return !oneDrive
+            && string.Equals(GetModelName(normalizedFirst), GetModelName(normalizedSecond), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(LinkFileSearch.ToUncPath(normalizedFirst), LinkFileSearch.ToUncPath(normalizedSecond), StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool SameName(string linkName, string reportName)
     {

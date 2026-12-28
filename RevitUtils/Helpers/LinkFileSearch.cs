@@ -17,7 +17,8 @@ public static class LinkFileSearch
     /// </summary>
     public static string[] Find(string? modelPath, string? modelName, IEnumerable<string?> anchorPaths)
     {
-        if (modelPath is not null)
+        // Only a full disk path is binding; any other one is searched by name.
+        if (modelPath is not null && LinkFileRules.IsDiskPath(modelPath))
         {
             return PathValidator.IsValidFilePath(modelPath) && !IsIgnoredPath(new FileInfo(modelPath).Directory) && File.Exists(modelPath)
                 ? [modelPath] : [];

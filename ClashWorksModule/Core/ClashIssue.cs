@@ -15,9 +15,7 @@ internal sealed record ClashElement(long Id, string? SourceModel, string? RevitP
         }
         if (RevitPath is not null)
         {
-            string sourcePath = NormalizeSlashes(RevitPath);
-            return string.Equals(sourcePath, NormalizeSlashes(modelPath), StringComparison.OrdinalIgnoreCase)
-                || (centralPath is not null && string.Equals(sourcePath, NormalizeSlashes(centralPath), StringComparison.OrdinalIgnoreCase));
+            return OwnPath(RevitPath, modelPath, centralPath) is not null;
         }
 
         return SourceModel is null
@@ -36,13 +34,13 @@ internal sealed record ClashElement(long Id, string? SourceModel, string? RevitP
             return true;
         }
 
-        string? expectedName = SourceModel ?? (RevitPath is null ? null : ClashReportReader.GetExportModelName(RevitPath));
-        if (string.IsNullOrWhiteSpace(expectedName))
+        // A full disk path is binding: a same-name model from another folder is not this link.
+        if ((RevitPath is not null && LinkFileRules.IsDiskPath(RevitPath)) || string.IsNullOrWhiteSpace(SourceModel))
         {
             return false;
         }
 
-        string expectedStem = LinkFileRules.GetModelName(expectedName!);
+        string expectedStem = LinkFileRules.GetModelName(SourceModel!);
         if (expectedStem.Length == 0)
         {
             return false;
@@ -58,8 +56,11 @@ internal sealed record ClashElement(long Id, string? SourceModel, string? RevitP
             && string.Equals(expectedStem, LinkFileRules.GetModelName(candidate!), StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static string NormalizeSlashes(string value) =>
-        value.AsSpan().IndexOf('/') >= 0 ? value.Replace('/', '\\') : value;
+    /// <summary>The open model's own spelling of <paramref name="path"/> (local or central), or null for another file.</summary>
+    internal static string? OwnPath(string path, string modelPath, string? centralPath) =>
+        LinkFileRules.SamePath(path, modelPath) ? modelPath
+        : centralPath is not null && LinkFileRules.SamePath(path, centralPath) ? centralPath
+        : null;
 }
 
 internal sealed record ClashIssue(
@@ -404,6 +405,44 @@ internal sealed record ClashIssue(
         }
     }
 
+    /// <summary>
+    /// Gives the elements of the open model the model's own spelling of its path, so later checks compare equal strings
+    /// and do not ask for a share name again. A report built from a copy of the model names the copy's path, which would
+    /// turn every element into a link element: when no element's path is the open model, the path is forgotten for
+    /// elements with its name.
+    /// </summary>
+    public static IReadOnlyList<ClashTest> ResolveHostPaths(IReadOnlyList<ClashTest> tests, string modelName, string modelPath, string? centralPath)
+    {
+        var issues = tests.SelectMany(test => test.Issues);
+        var paths = issues.SelectMany(issue => new[] { issue.FirstElement?.RevitPath, issue.SecondElement?.RevitPath });
+        // Asked once a path, as it may take a share lookup.
+        var spellings = paths.OfType<string>().Distinct().ToDictionary(path => path, path => ClashElement.OwnPath(path, modelPath, centralPath));
+        bool pathKnown = spellings.Values.Any(own => own is not null);
+
+        ClashElement? Resolve(ClashElement? element)
+        {
+            if (element?.RevitPath is not { } path)
+            {
+                return element;
+            }
+            if (pathKnown)
+            {
+                return spellings[path] is { } own ? element with { RevitPath = own } : element;
+            }
+            ClashElement byName = element with { RevitPath = null };
+            return byName.MatchesProject(modelName, modelPath, centralPath) ? byName : element;
+        }
+
+        return tests.Select(test => test with
+        {
+            Issues = test.Issues.Select(issue => issue with
+            {
+                FirstElement = Resolve(issue.FirstElement),
+                SecondElement = Resolve(issue.SecondElement),
+            }).ToArray(),
+        }).ToArray();
+    }
+
     public bool TouchesProject(string modelName, string modelPath, string? centralPath) =>
         FirstElement?.MatchesProject(modelName, modelPath, centralPath) == true
         || SecondElement?.MatchesProject(modelName, modelPath, centralPath) == true;
@@ -486,7 +525,7 @@ internal sealed record ClashIssue(
     private static string? NormalizeLinkKey(ClashElement? element)
     {
         string? raw = element?.RevitPath ?? element?.SourceModel;
-        return raw is null ? null : ClashElement.NormalizeSlashes(raw);
+        return raw is null ? null : LinkFileRules.NormalizePath(raw);
     }
 }
 

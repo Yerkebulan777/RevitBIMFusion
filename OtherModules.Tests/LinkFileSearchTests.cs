@@ -153,6 +153,15 @@ public sealed class LinkFileSearchTests : IDisposable
     }
 
     [Fact]
+    public void SearchesByNameWhenTheReportPathIsNotOnADisk()
+    {
+        string host = MakeFile("01_PROJECT", "III_AS", "01_RVT", "Host.rvt");
+        string expected = MakeFile("01_PROJECT", "III_VK", "01_RVT", "VK.rvt");
+
+        Assert.Equal(expected, Assert.Single(LinkFileSearch.Find(@"\01_PROJECT\VK.rvt", "VK", [host])));
+    }
+
+    [Fact]
     public void MapsNetworkDrivesToTheirShareAndKeepsOtherPaths()
     {
         Assert.Equal(_directory.FullName, LinkFileSearch.ToUncPath(_directory.FullName));

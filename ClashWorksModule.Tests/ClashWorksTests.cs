@@ -943,19 +943,45 @@ public sealed class ClashWorksTests : IDisposable
     }
 
     [Fact]
-    public void MatchesLinkPrefersPathAndFallsBackToModelOrTypeName()
+    public void HostPathFromACopyIsForgottenOnlyWhenNoReportPathIsTheHost()
+    {
+        ClashIssue Issue(ClashElement first, ClashElement second) =>
+            new("Clash", "", ClashStatus.New, "", first, second, null);
+        var copy = new ClashElement(1, "Model", @"D:\published\Model.rvt");
+        var link = new ClashElement(2, "AR", @"D:\published\AR.rvt");
+        ClashTest[] tests = [new("T", [Issue(copy, link)])];
+
+        ClashIssue read = ClashIssue.ResolveHostPaths(tests, "Model", @"C:\Proj\Model.rvt", null)[0].Issues[0];
+        Assert.Null(read.FirstElement!.RevitPath);
+        Assert.Equal(link, read.SecondElement);
+
+        var host = new ClashElement(3, "Model", @"C:\Proj\Model.rvt");
+        ClashTest[] exact = [new("T", [Issue(copy, link), Issue(host, link)])];
+        Assert.Equal(copy, ClashIssue.ResolveHostPaths(exact, "Model", @"C:\Proj\Model.rvt", null)[0].Issues[0].FirstElement);
+
+        // Another spelling of the open model is replaced once, so later checks compare equal strings.
+        ClashTest[] spelled = [new("T", [Issue(new(4, "Model", "c:/proj/MODEL.rvt"), link)])];
+        ClashIssue own = ClashIssue.ResolveHostPaths(spelled, "Model", @"C:\Proj\Model.rvt", null)[0].Issues[0];
+        Assert.Equal(@"C:\Proj\Model.rvt", own.FirstElement!.RevitPath);
+    }
+
+    [Fact]
+    public void MatchesLinkTakesAFullPathStrictlyAndOtherwiseTheName()
     {
         var withRevitPath = new ClashElement(10, "AR", @"B:\01_PROJECT\AR\AR.rvt");
         var byNameOnly = new ClashElement(11, "AR");
         var unrecognized = new ClashElement(12, "AR", HasUnrecognizedPath: true);
 
         Assert.True(withRevitPath.MatchesLink("AR", @"B:\01_PROJECT\AR\AR.rvt", null));
-        Assert.True(withRevitPath.MatchesLink("AR", @"\\192.168.0.44\Share\01_PROJECT\AR\AR.rvt", null));
-        Assert.True(withRevitPath.MatchesLink("OtherTitle", @"C:\temp\Other.rvt", @"\\server\AR.rvt"));
-        Assert.True(withRevitPath.MatchesLink("OtherTitle", @"C:\temp\Other.rvt", null, typeName: "AR.rvt"));
+        Assert.True(withRevitPath.MatchesLink("Title", "B:/01_project/ar/AR.rvt", null));
+        Assert.True(withRevitPath.MatchesLink("Title", @"C:\temp\Other.rvt", @"B:\01_PROJECT\AR\AR.rvt"));
+        Assert.False(withRevitPath.MatchesLink("AR", @"\\other\Share\01_PROJECT\AR\AR.rvt", null));
+        Assert.False(withRevitPath.MatchesLink("OtherTitle", @"C:\temp\Other.rvt", null, typeName: "AR.rvt"));
         Assert.True(byNameOnly.MatchesLink("OtherTitle", @"C:\temp\Other.rvt", null, typeName: "AR.rvt"));
         Assert.False(withRevitPath.MatchesLink("KR", @"C:\Proj\KR.rvt", null, typeName: "KR.rvt"));
         Assert.False(unrecognized.MatchesLink("AR", @"B:\01_PROJECT\AR\AR.rvt", null, typeName: "AR.rvt"));
+        // A path that is not on a disk binds nothing, so the name counts, as when the link is loaded.
+        Assert.True(new ClashElement(14, "AR", @"\01_PROJECT\AR.rvt").MatchesLink("AR", @"C:\Proj\AR.rvt", null));
         Assert.False(new ClashElement(13, null).MatchesLink("AR", @"C:\Proj\AR.rvt", null, typeName: "AR.rvt"));
     }
 

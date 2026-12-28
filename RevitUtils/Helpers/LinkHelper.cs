@@ -273,10 +273,11 @@ public static class LinkHelper
 
     /// <summary>
     /// Deletes detached copies and same-name duplicates among top-level links, and repeated placements of one link.
+    /// Among duplicates the one from <paramref name="preferredPaths"/> stays, otherwise a loaded one.
     /// Other links stay, loaded or not. Must run outside a transaction.
     /// Returns how many link types (nested ones included) and repeated placements are gone.
     /// </summary>
-    public static int RemoveDetachedAndDuplicateLinks(Document document, ILogger? logger = null)
+    public static int RemoveDetachedAndDuplicateLinks(Document document, ILogger? logger = null, IReadOnlyCollection<string>? preferredPaths = null)
     {
         if (document.IsReadOnly || document.IsFamilyDocument)
         {
@@ -287,7 +288,7 @@ public static class LinkHelper
         bool committed = TransactionHelper.CreateTransaction(document, "Удалить лишние связи", () =>
         {
             int before = CountLinks(document);
-            _ = DeleteDetachedAndDuplicates(document, logger);
+            _ = DeleteDetachedAndDuplicates(document, logger, preferredPaths);
             removed = before - CountLinks(document) + DeleteRepeatedPlacements(document, logger);
         }, logger, rollbackOnError: true);
         return committed ? removed : 0;
@@ -690,7 +691,7 @@ public static class LinkHelper
     }
 
 
-    private static IReadOnlyList<ElementId> DeleteDetachedAndDuplicates(Document doc, ILogger? logger)
+    private static IReadOnlyList<ElementId> DeleteDetachedAndDuplicates(Document doc, ILogger? logger, IReadOnlyCollection<string>? preferredPaths = null)
     {
         // Ids only: deleting a link also removes its nested types, so a held element can turn invalid.
         // Nested links belong to their parent: they are not candidates and must not displace a top-level link.
@@ -702,6 +703,15 @@ public static class LinkHelper
         _ = allIds.RemoveAll(id => doc.GetElement(id) is RevitLinkType link
             && LinkFileRules.IsDetachedCopy(link.Name)
             && TryDeleteLink(doc, link, "detached copy", logger));
+
+        // First of its name, so it becomes the keeper; counted as loaded, so a loaded duplicate does not replace it.
+        // Matched as Decide matches a link to a path, the loaded document and its central model included.
+        HashSet<ElementId> preferredIds = preferredPaths is not { Count: > 0 } ? [] : [.. CollectManageLinks(doc, logger)
+            .Where(item => item.LinkType is not null && preferredPaths.Any(path => LinkFileRules.MatchesPath(item.Entry, path)))
+            .Select(item => item.LinkType!.Id)];
+        // Reports of one model may name two folders: of two preferred links the loaded one goes first.
+        allIds = [.. allIds.OrderByDescending(preferredIds.Contains)
+            .ThenByDescending(id => preferredIds.Contains(id) && RevitLinkType.IsLoaded(doc, id))];
 
         string? ReadValidName(int index)
         {
@@ -730,7 +740,7 @@ public static class LinkHelper
         }
 
         IReadOnlyList<int> keeperIndices = LinkRules.SelectKeepers(allIds.Count, ReadValidName,
-            index => RevitLinkType.IsLoaded(doc, allIds[index]), TryDelete);
+            index => preferredIds.Contains(allIds[index]) || RevitLinkType.IsLoaded(doc, allIds[index]), TryDelete);
         return [.. keeperIndices.Select(index => allIds[index]), .. links[true].Where(id => doc.GetElement(id) is not null)];
     }
 

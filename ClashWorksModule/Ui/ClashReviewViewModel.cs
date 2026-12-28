@@ -747,13 +747,14 @@ internal sealed class ClashReviewViewModel : ObservableObject
         var reports = new List<LoadedReport>();
         var dropped = new List<string>();
         var unreadable = new List<string>();
-        foreach ((string reportPath, IReadOnlyList<ClashTest>? tests) in results)
+        foreach ((string reportPath, IReadOnlyList<ClashTest>? parsed) in results)
         {
-            if (tests is null)
+            if (parsed is null)
             {
                 unreadable.Add(Path.GetFileName(reportPath));
                 continue;
             }
+            IReadOnlyList<ClashTest> tests = ClashIssue.ResolveHostPaths(parsed, projectKey.ModelName, projectKey.ModelPath, projectKey.CentralPath);
             ClashIssue[] reportIssues = tests.SelectMany(test => test.Issues).ToArray();
             foreach (ClashIssue issue in reportIssues)
             {

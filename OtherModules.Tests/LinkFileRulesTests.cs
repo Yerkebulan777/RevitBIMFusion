@@ -29,19 +29,47 @@ public sealed class LinkFileRulesTests
         Assert.Equal((Decision.FileNotFound, 1), Decide(links, ReportPath, "AR", Missing));
     }
 
-    [Fact]
-    public void SameNameUnderAnotherPathReusesLoadedOrManageLinksEntry()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SameNameUnderAnotherPathIsAPathMismatch(bool loaded)
     {
-        LinkEntry[] loaded = [Link(@"\\server\proj\AR.rvt", loaded: true)];
-        Assert.Equal((Decision.Loaded, 0), Decide(loaded, ReportPath, "AR", _ => throw new InvalidOperationException("fileExists should not run for loaded link")));
+        LinkEntry[] links = [Link(@"\\server\proj\AR.rvt", loaded)];
 
-        LinkEntry[] unloaded = [Link(@"\\server\proj\AR.rvt", loaded: false)];
-        Assert.Equal((Decision.NeedsLoad, 0), Decide(unloaded, ReportPath, "AR", Exists));
-        Assert.Equal((Decision.FileNotFound, 0), Decide(unloaded, ReportPath, "AR", Missing));
+        Assert.Equal((Decision.PathMismatch, 0), Decide(links, ReportPath, "AR", Exists));
+        // The report file being gone changes nothing: the other file is still not the one asked for.
+        Assert.Equal((Decision.PathMismatch, 0), Decide(links, ReportPath, "AR", Missing));
     }
 
     [Fact]
-    public void LoadedLinkByNameWinsOverUnloadedExactPathDuplicate()
+    public void ANestedSameNameLinkIsNoPathMismatch()
+    {
+        LinkEntry nested = new(null, "AR", true) { TypeName = "AR.rvt", IsNested = true };
+
+        Assert.Equal((Decision.NotInProject, -1), Decide([nested], ReportPath, "AR", Exists));
+    }
+
+    [Fact]
+    public void OnlyASameNameLinkFromNoReportFolderIsAnOtherFolderCopy()
+    {
+        string[] reportPaths = [@"C:\k1\AR.rvt", "C:/k2/ar.rvt", "BIM 360://project/KR.rvt"];
+
+        Assert.True(IsOtherFolderCopy(Link(@"C:\old\AR.rvt", loaded: false), reportPaths));
+        Assert.False(IsOtherFolderCopy(Link(@"C:\K2\AR.rvt", loaded: false), reportPaths));
+        Assert.False(IsOtherFolderCopy(Link(@"C:\old\KR.rvt", loaded: false), reportPaths));
+        Assert.False(IsOtherFolderCopy(Link(@"C:\old\VK.rvt", loaded: false), reportPaths));
+    }
+
+    [Fact]
+    public void APathThatIsNotOnADiskStillMatchesByName()
+    {
+        LinkEntry[] links = [Link(@"C:\b\AR.rvt", loaded: true)];
+
+        Assert.Equal((Decision.Loaded, 0), Decide(links, "BIM 360://project/AR.rvt", "AR", Missing));
+    }
+
+    [Fact]
+    public void ExactPathWinsOverALoadedLinkWithTheSameName()
     {
         LinkEntry[] links =
         [
@@ -49,7 +77,7 @@ public sealed class LinkFileRulesTests
             Link(@"\\server\proj\AR.rvt", loaded: true),
         ];
 
-        Assert.Equal((Decision.Loaded, 1), Decide(links, ReportPath, "AR", Missing));
+        Assert.Equal((Decision.NeedsLoad, 0), Decide(links, ReportPath, "AR", Exists));
     }
 
     [Fact]
@@ -57,8 +85,8 @@ public sealed class LinkFileRulesTests
     {
         LinkEntry nestedLoaded = new(null, "AR", true) { TypeName = "AR.rvt", IsNested = true };
         LinkEntry topLoaded = Link(@"C:\b\AR.rvt", loaded: true);
-        Assert.Equal((Decision.Loaded, 0), Decide([nestedLoaded], ReportPath, "AR", Missing));
-        Assert.Equal((Decision.Loaded, 1), Decide([nestedLoaded, topLoaded], ReportPath, "AR", Missing));
+        Assert.Equal((Decision.Loaded, 0), Decide([nestedLoaded], null, "AR", Missing));
+        Assert.Equal((Decision.Loaded, 1), Decide([nestedLoaded, topLoaded], null, "AR", Missing));
 
         LinkEntry nestedUnloaded = new(null, "AR", false) { TypeName = "AR.rvt", IsNested = true };
         LinkEntry topUnloaded = Link(@"C:\b\AR.rvt", loaded: false);
@@ -85,8 +113,10 @@ public sealed class LinkFileRulesTests
             new("BIM 360://guid/file.rvt", "file", true) { CentralPath = @"\\server\proj\KR.rvt" },
         ];
 
-        Assert.True(HasMatchingLink(links, @"Z:\other\AR.rvt"));
-        Assert.True(HasMatchingLink(links, null, "AR_Link"));
+        // A nested link counts only by its path: it belongs to its parent, so it must not block adding the file.
+        Assert.True(HasMatchingLink(links, @"\\server\proj\AR.rvt"));
+        Assert.False(HasMatchingLink(links, @"Z:\other\AR.rvt"));
+        Assert.False(HasMatchingLink(links, null, "AR_Link"));
         Assert.True(HasMatchingLink(links, @"\\server\proj\KR.rvt"));
         Assert.True(HasMatchingLink(links, null, "KR"));
         Assert.False(HasMatchingLink(links, @"Z:\proj\OV.rvt", "OV"));
@@ -101,14 +131,15 @@ public sealed class LinkFileRulesTests
             Link(ReportPath, loaded: false),
             Link(@"\\server\proj\AR.rvt", loaded: false),
         ];
-        Assert.Equal((Decision.NeedsLoad, 1), Decide(brokenPathWithValidName, ReportPath, "AR", path => !SamePath(path, ReportPath)));
+        Assert.Equal((Decision.NeedsLoad, 1), Decide(brokenPathWithValidName, null, "AR", path => !SamePath(path, ReportPath)));
+        Assert.Equal((Decision.FileNotFound, 0), Decide(brokenPathWithValidName, ReportPath, "AR", path => !SamePath(path, ReportPath)));
 
         LinkEntry[] brokenTopWithNested =
         [
             Link(@"C:\missing\AR.rvt", loaded: false),
             new(null, "AR", false) { TypeName = "AR.rvt", IsNested = true },
         ];
-        Assert.Equal((Decision.NeedsLoad, 1), Decide(brokenTopWithNested, ReportPath, "AR", Missing));
+        Assert.Equal((Decision.NeedsLoad, 1), Decide(brokenTopWithNested, null, "AR", Missing));
     }
 
     [Fact]
