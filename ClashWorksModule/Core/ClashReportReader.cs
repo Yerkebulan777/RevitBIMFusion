@@ -1,6 +1,7 @@
 using CommonUtils.FileSystem;
 using HtmlAgilityPack;
 using Microsoft.Extensions.Logging;
+using RevitUtils.Helpers;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -37,6 +38,8 @@ internal static class ClashReportReader
     private const int MaxSampleLength = 80;
 
     private static readonly char[] _invalidFileNameChars = Path.GetInvalidFileNameChars();
+
+    private static readonly char[] _pathSeparators = ['/', '\\'];
 
     private static readonly string[] _exportExtensions = [".nwc", ".rvt", ".nwd", ".ifc", ".dwg", ".rfa"];
 
@@ -705,26 +708,26 @@ internal static class ClashReportReader
         }
 
         string path = pathColumn >= 0 ? ReadItemCell(cells, itemCells, pathColumn, itemStart) : "";
-        ReadOnlySpan<char> file = FindModelFile(path.AsSpan());
-        string? extension = GetExportExtension(file);
+        bool hasFile = TryFindModelFile(path.AsSpan(), out ReadOnlySpan<char> file, out ReadOnlySpan<char> pathBelowModel);
+        string? extension = hasFile ? GetExportExtension(file) : null;
         if (extension is not (".rvt" or ".nwc"))
         {
             return new ClashElement(id, null, HasUnrecognizedPath: path.Length > 0);
         }
 
-        string modelFile = file.ToString();
-        string? revitPath = extension == ".rvt" && Path.IsPathRooted(modelFile) ? modelFile : null;
-        string pathBelowModel = path[(path.LastIndexOf(modelFile, StringComparison.Ordinal) + modelFile.Length)..];
-        return new ClashElement(id, GetFileStem(file).ToString(), revitPath, TypeName: ReadTypeName(pathBelowModel));
+        string modelName = GetFileStem(file).ToString();
+        string? revitPath = extension == ".rvt" && LinkFileRules.IsDiskPath(file) ? file.ToString() : null;
+        string typeName = ReadTypeName(pathBelowModel);
+        return new ClashElement(id, modelName, revitPath, TypeName: typeName);
     }
 
     /// <summary>
     /// The Revit type name in the path below the model file: Navisworks writes "family > type > family > solid".
     /// The report's own item name and type columns hold the material and "Solid" instead.
     /// </summary>
-    private static string ReadTypeName(string pathBelowModel)
+    private static string ReadTypeName(ReadOnlySpan<char> pathBelowModel)
     {
-        string[] nodes = pathBelowModel.Split('>').Select(ClashGroupKey.NormalizeType).ToArray();
+        string[] nodes = pathBelowModel.ToString().Split('>').Select(ClashGroupKey.NormalizeType).ToArray();
         for (int index = 1; index < nodes.Length - 1; index++)
         {
             string family = nodes[index - 1];
@@ -733,13 +736,15 @@ internal static class ClashReportReader
                 return nodes[index];
             }
         }
+
         return "";
     }
 
-    private static ReadOnlySpan<char> FindModelFile(ReadOnlySpan<char> path)
+    private static bool TryFindModelFile(ReadOnlySpan<char> path, out ReadOnlySpan<char> file, out ReadOnlySpan<char> pathBelowModel)
     {
-        ReadOnlySpan<char> lastFile = default;
-        ReadOnlySpan<char> fileAfterMarker = default;
+        file = default;
+        pathBelowModel = default;
+        bool hasModelFile = false;
         bool followsMarker = false;
         while (!path.IsEmpty)
         {
@@ -747,21 +752,29 @@ internal static class ClashReportReader
             ReadOnlySpan<char> node = (separator < 0 ? path : path[..separator]).Trim();
             path = separator < 0 ? default : path[(separator + 1)..];
 
-            if ((followsMarker || fileAfterMarker.IsEmpty) && GetExportExtension(node) is { } extension && extension != ".rfa")
+            string? extension = GetExportExtension(node);
+            if (extension is not null and not ".rfa")
             {
-                lastFile = node;
-                if (followsMarker)
+                bool isDiskRevit = extension == ".rvt" && LinkFileRules.IsDiskPath(node);
+                bool isMarkedModel = followsMarker && extension != ".nwd";
+                bool isModelFile = isDiskRevit || isMarkedModel;
+                if (isModelFile || !hasModelFile)
                 {
-                    // An NWD is a container. Its source model still comes from a later file node.
-                    fileAfterMarker = extension == ".nwd" ? default : node;
+                    file = node;
+                    pathBelowModel = path;
+                    hasModelFile |= isModelFile;
                 }
             }
 
-            followsMarker = node.Equals("Файл".AsSpan(), StringComparison.OrdinalIgnoreCase)
-                || node.Equals("File".AsSpan(), StringComparison.OrdinalIgnoreCase);
+            // An NWD is a container: keep the File/Файл marker so its inner model file still counts as marked.
+            if (!(followsMarker && extension == ".nwd"))
+            {
+                followsMarker = node.Equals("Файл".AsSpan(), StringComparison.OrdinalIgnoreCase)
+                    || node.Equals("File".AsSpan(), StringComparison.OrdinalIgnoreCase);
+            }
         }
 
-        return fileAfterMarker.IsEmpty ? lastFile : fileAfterMarker;
+        return !file.IsEmpty;
     }
 
     private static string ReadItemName(HtmlNodeCollection cells, IReadOnlyList<HtmlNode>? itemCells, int nameColumn, int itemStart) =>
@@ -840,7 +853,7 @@ internal static class ClashReportReader
         try
         {
             source = Uri.UnescapeDataString(HtmlEntity.DeEntitize(source).Trim());
-            string[] parts = source.Split(['/', '\\']);
+            string[] parts = source.Split(_pathSeparators);
             bool hasUnsafePart = false;
             for (int i = 0; i < parts.Length; i++)
             {

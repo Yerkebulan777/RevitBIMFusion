@@ -58,6 +58,7 @@ public sealed class LinkFileRulesTests
         Assert.False(IsOtherFolderCopy(Link(@"C:\K2\AR.rvt", loaded: false), reportPaths));
         Assert.False(IsOtherFolderCopy(Link(@"C:\old\KR.rvt", loaded: false), reportPaths));
         Assert.False(IsOtherFolderCopy(Link(@"C:\old\VK.rvt", loaded: false), reportPaths));
+        Assert.False(IsOtherFolderCopy(Link(@"C:\k2\AR.rvt", loaded: false), [@"C:\k1\AR.rvt", @"C:\k2\AR.rvt"]));
     }
 
     [Fact]
@@ -182,7 +183,12 @@ public sealed class LinkFileRulesTests
 
     [Theory]
     [InlineData(@"C:\a\AR.rvt", true)]
+    [InlineData("C:/a/AR.rvt", true)]
     [InlineData(@"\\server\a\AR.rvt", true)]
+    [InlineData("//server/a/AR.rvt", true)]
+    [InlineData("C:AR.rvt", false)]
+    [InlineData(@"\01_PROJECT\AR.rvt", false)]
+    [InlineData(@"\\", false)]
     [InlineData("BIM 360://proj/AR.rvt", false)]
     [InlineData("RSN://server/AR.rvt", false)]
     [InlineData("AR.rvt", false)]
@@ -194,6 +200,7 @@ public sealed class LinkFileRulesTests
     [InlineData("AR.RVT", "AR")]
     [InlineData("AR.v2", "AR.v2")]
     [InlineData("Z:/proj/a<b.rvt", "a<b")]
+    [InlineData(".rvt", "")]
     public void ModelNameDropsFolderAndRvtExtensionOnly(string input, string expected) =>
         Assert.Equal(expected, GetModelName(input));
 

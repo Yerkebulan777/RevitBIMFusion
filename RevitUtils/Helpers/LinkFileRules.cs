@@ -42,6 +42,9 @@ public static class LinkFileRules
     /// <summary>NeedsLoad is internal to the decision: the caller loads the link at <paramref name="index"/>.</summary>
     public enum Decision { Unidentified, Loaded, NeedsLoad, PathMismatch, NotInProject, FileNotFound }
 
+    // Three number fields and the section, a letter with or without a number: 3343_01_01_S2, 3343_02_01_P.
+    private static readonly Regex _section = new(@"^\d+_\d+_\d+_\p{L}\d*(?=_)", RegexOptions.CultureInvariant);
+
     public static (Decision Decision, int Index) Decide(IReadOnlyList<LinkEntry> links, string? reportPath, string? reportName, Func<string, bool> fileExists)
     {
         (string? targetPath, string? pathModelName, string? targetName) = ParseTarget(reportPath, reportName);
@@ -128,7 +131,7 @@ public static class LinkFileRules
         // Asked before the disk: the same-name link is another file whether or not the report's file is still there.
         // A nested link does not stop the report's file from being added.
         string modelName = GetModelName(targetPath!);
-        int other = FindFirst(links, link => !link.IsNested && MatchesCandidateName(link, modelName));
+        int other = FindFirst(links, link => !link.IsNested && MatchesCandidateName(link, modelName.AsSpan()));
         if (other >= 0)
         {
             return (Decision.PathMismatch, other);
@@ -151,7 +154,7 @@ public static class LinkFileRules
 
     /// <summary>True for a link that has the file name of a full report path and lies in none of the report's folders.</summary>
     public static bool IsOtherFolderCopy(LinkEntry link, IReadOnlyCollection<string> reportPaths) =>
-        reportPaths.Any(path => IsDiskPath(path) && MatchesCandidateName(link, GetModelName(path)))
+        reportPaths.Any(path => IsDiskPath(path) && MatchesCandidateName(link, GetModelNameSpan(path.AsSpan())))
         && !reportPaths.Any(path => MatchesPath(link, path));
 
     /// <summary>
@@ -221,8 +224,7 @@ public static class LinkFileRules
             || (link.CentralPath is not null && SamePath(link.CentralPath, targetPath));
     }
 
-    // Three number fields and the section, a letter with or without a number: 3343_01_01_S2, 3343_02_01_P.
-    private static string ReadSection(string name) => Regex.Match(name, @"^\d+_\d+_\d+_\p{L}\d*(?=_)").Value;
+    private static string ReadSection(string name) => _section.Match(name).Value;
 
     private static (string? TargetPath, string? PathModelName, string? TargetName) ParseTarget(string? reportPath, string? reportName)
     {
@@ -236,39 +238,46 @@ public static class LinkFileRules
         link.IsNested || link.Path is null || !IsDiskPath(link.Path) || fileExists(link.Path);
 
     private static bool MatchesName(LinkEntry link, string? targetName, string? pathModelName) =>
-        MatchesCandidateName(link, targetName) || MatchesCandidateName(link, pathModelName);
+        MatchesCandidateName(link, targetName.AsSpan()) || MatchesCandidateName(link, pathModelName.AsSpan());
 
-    private static bool MatchesCandidateName(LinkEntry link, string? expectedName)
+    private static bool MatchesCandidateName(LinkEntry link, ReadOnlySpan<char> expectedName)
     {
-        if (string.IsNullOrWhiteSpace(expectedName))
+        if (expectedName.Trim().IsEmpty)
         {
             return false;
         }
 
-        return (!string.IsNullOrWhiteSpace(link.Name) && SameName(link.Name, expectedName!))
-            || (!string.IsNullOrWhiteSpace(link.Path) && SameName(link.Path!, expectedName!))
-            || (!string.IsNullOrWhiteSpace(link.TypeName) && SameName(link.TypeName!, expectedName!))
-            || (!string.IsNullOrWhiteSpace(link.DocumentPath) && SameName(link.DocumentPath!, expectedName!))
-            || (!string.IsNullOrWhiteSpace(link.CentralPath) && SameName(link.CentralPath!, expectedName!));
+        return SameName(link.Name, expectedName)
+            || SameName(link.Path, expectedName)
+            || SameName(link.TypeName, expectedName)
+            || SameName(link.DocumentPath, expectedName)
+            || SameName(link.CentralPath, expectedName);
     }
 
     /// <summary>File name without ".rvt"; never throws on characters that Path.GetFileName rejects on .NET Framework.</summary>
-    public static string GetModelName(string pathOrName)
+    public static string GetModelName(string pathOrName) => GetModelNameSpan(pathOrName.AsSpan()).ToString();
+
+    private static ReadOnlySpan<char> GetModelNameSpan(ReadOnlySpan<char> pathOrName)
     {
-        string name = pathOrName.Trim();
-        name = name.Substring(name.LastIndexOfAny(['\\', '/']) + 1);
-        return name.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
+        ReadOnlySpan<char> name = pathOrName.Trim();
+        name = name[(name.LastIndexOfAny('\\', '/') + 1)..];
+        return name.EndsWith(".rvt".AsSpan(), StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
     }
 
     /// <summary>A copy saved from a detached open ("..._отсоединено"): never linked, removed when already linked.</summary>
     public static bool IsDetachedCopy(string pathOrName) =>
-        GetModelName(pathOrName).EndsWith("отсоединено", StringComparison.OrdinalIgnoreCase);
+        GetModelNameSpan(pathOrName.AsSpan()).EndsWith("отсоединено".AsSpan(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>True for "C:\..." and "\\server\..." paths, the only ones File.Exists can answer for.</summary>
-    public static bool IsDiskPath(string path)
+    public static bool IsDiskPath(string path) => IsDiskPath(path.AsSpan());
+
+    public static bool IsDiskPath(ReadOnlySpan<char> path)
     {
-        string full = NormalizePath(path);
-        return full.StartsWith(@"\\", StringComparison.Ordinal) || (full.Length > 2 && full[1] == ':' && char.IsLetter(full[0]));
+        path = path.Trim();
+        return path.Length > 2
+            && ((path[0] == '\\' && path[1] == '\\')
+                || (path[0] == '/' && path[1] == '/')
+                || (char.IsLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/'));
     }
 
     public static string NormalizePath(string path) => path.Trim().Replace('/', '\\');
@@ -286,17 +295,17 @@ public static class LinkFileRules
         // a drive maps to one share, so two paths that differ on it stay different.
         // shortcut: an IP against a host name, DFS or subst still differ; resolve them if such reports appear.
         bool oneDrive = normalizedFirst.Length > 1 && normalizedFirst[1] == ':'
-            && normalizedSecond.StartsWith(normalizedFirst.Substring(0, 2), StringComparison.OrdinalIgnoreCase);
+            && normalizedSecond.AsSpan().StartsWith(normalizedFirst.AsSpan(0, 2), StringComparison.OrdinalIgnoreCase);
         return !oneDrive
-            && string.Equals(GetModelName(normalizedFirst), GetModelName(normalizedSecond), StringComparison.OrdinalIgnoreCase)
+            && GetModelNameSpan(normalizedFirst.AsSpan()).Equals(GetModelNameSpan(normalizedSecond.AsSpan()), StringComparison.OrdinalIgnoreCase)
             && string.Equals(LinkFileSearch.ToUncPath(normalizedFirst), LinkFileSearch.ToUncPath(normalizedSecond), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool SameName(string linkName, string reportName)
+    private static bool SameName(string? linkName, ReadOnlySpan<char> reportName)
     {
-        string first = GetModelName(linkName);
-        string second = GetModelName(reportName);
-        return first.Length > 0 && string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+        ReadOnlySpan<char> first = GetModelNameSpan(linkName.AsSpan());
+        ReadOnlySpan<char> second = GetModelNameSpan(reportName);
+        return first.Length > 0 && first.Equals(second, StringComparison.OrdinalIgnoreCase);
     }
 
     private static int FindFirst(IReadOnlyList<LinkEntry> links, Func<LinkEntry, bool> match)

@@ -843,6 +843,9 @@ public sealed class ClashWorksTests : IDisposable
     [InlineData("Файл > AR.nwc > <Нет уровня> > Фундамент > Свая > Свая > Свая > Твердое тело", "Свая")]
     [InlineData("Файл > OV.nwc > Трубы > Типы\r\nтрубопроводов > Сталь\r\n  ГОСТ\u0001 > Типы трубопроводов", "Сталь ГОСТ")]
     [InlineData("Файл > AR.nwc > Стены", "")]
+    [InlineData("Файл > AR.nwc >   > Тип >   ", "")]
+    [InlineData("Файл > AR.nwc > > Стена > Тип > Стена >", "Тип")]
+    [InlineData("Файл > AR.nwc > Стена > Сталь\u0001\vГОСТ > Стена", "СтальГОСТ")]
     public void ReadsTheRevitTypeNameBetweenTheRepeatedFamilyNodes(string sourcePath, string expected)
     {
         string path = Path.Combine(_directory, "type-name.html");
@@ -857,13 +860,25 @@ public sealed class ClashWorksTests : IDisposable
         Assert.Equal(expected, issue.FirstElement?.TypeName);
     }
 
+    private const string DefaultModel = "3240_02_03_P1_OV01_01_M3";
+
     [Theory]
     [InlineData("Файл > 3240_02_03_P1_OV01_01_M3.nwc > Трубы > Пример.nwc")]
     [InlineData("Файл > Файл > 3240_02_03_P1_OV01_01_M3.nwc > 01 Этаж > Трубы > Типы трубопроводов > Сталь.dwg")]
     [InlineData("File > Export.nwc > FILE > File > 3240_02_03_P1_OV01_01_M3.NWC > Pipes > Label.nwc")]
     [InlineData("Файл > Сводная.nwd > 3240_02_03_P1_OV01_01_M3.nwc > Трубы")]
     [InlineData(@"Файл > C:\Models\3240_02_03_P1_OV01_01_M3.rvt > Трубы > Пример.nwc", @"C:\Models\3240_02_03_P1_OV01_01_M3.rvt")]
-    public void ReadsTheModelFileAfterTheLastFileNode(string sourcePath, string? expectedRevitPath = null)
+    [InlineData(@"B:\01_PROJECT\01_AR\01_RVT\3240_02_03_P1_OV01_01_M3.rvt > 01 Этаж > Стены > Базовая стена > Тип > Базовая стена > Тело", @"B:\01_PROJECT\01_AR\01_RVT\3240_02_03_P1_OV01_01_M3.rvt", "3240_02_03_P1_OV01_01_M3", "Тип")]
+    [InlineData("\\\\server\\A & B.rvt\n  >\n  01 Этаж > Трубы > Пример.nwc", @"\\server\A & B.rvt", "A & B")]
+    [InlineData(@"B:\Models\Outer.rvt > Файл > Другая.nwc > Стены", null, "Другая")]
+    [InlineData(@"Файл > Outer.nwc > B:\Models\Inner.rvt > Стены", @"B:\Models\Inner.rvt", "Inner")]
+    [InlineData(@"B:\Models\3240_02_03_P1_OV01_01_M3.rvt > 01 Этаж > C:\CAD\Plan.dwg", @"B:\Models\3240_02_03_P1_OV01_01_M3.rvt")]
+    [InlineData(@"C:\Host.rvt > C:\Link.rvt > Wall", @"C:\Link.rvt", "Link")]
+    [InlineData("Файл > Сводная.nwd > 3240_02_03_P1_OV01_01_M3.nwc > Трубы > Сталь.dwg")]
+    [InlineData(@"Файл > \01_PROJECT\AR.rvt > Стены", null, "AR")]
+    [InlineData(@"Файл > C:sub\AR.rvt > Стены", null, "AR")]
+    [InlineData("Файл > AR.nwc > 01 Этаж > Базовая стена > Тип1 > Базовая стена > AR.nwc", null, "AR", "Тип1")]
+    public void ReadsModelFileAndPathFromItemPath(string sourcePath, string? revitPath = null, string model = DefaultModel, string typeName = "")
     {
         string path = Path.Combine(_directory, "file-node.html");
         string encodedPath = System.Net.WebUtility.HtmlEncode(sourcePath);
@@ -875,7 +890,7 @@ public sealed class ClashWorksTests : IDisposable
             """);
 
         ClashIssue issue = Assert.Single(Assert.Single(ClashReportReader.Read(path)).Issues);
-        Assert.Equal(new ClashElement(10, "3240_02_03_P1_OV01_01_M3", expectedRevitPath), issue.FirstElement);
+        Assert.Equal(new ClashElement(10, model, revitPath, TypeName: typeName), issue.FirstElement);
     }
 
     [Fact]
