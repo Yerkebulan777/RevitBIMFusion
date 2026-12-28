@@ -1083,6 +1083,33 @@ public sealed class ClashReviewViewModelTests
         }
     }
 
+    [Theory]
+    [InlineData((int)ClashPreviewKind.Placement)]
+    [InlineData((int)ClashPreviewKind.WallFix)]
+    [InlineData((int)ClashPreviewKind.ResolveOnly)]
+    public async Task OnlyResolveCanRunWithoutZoneZoom(int kind)
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "report.html", @"C:\Model.rvt", "New");
+        var (vm, host) = await ImportReportsAsync(report);
+        host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
+        host.CanResolveResult = true;
+        host.WasZoneZoomedResult = false;
+        ClashIssue issue = Assert.Single(vm.ProjectIssues);
+        vm.SetSelection([issue], issue);
+        var preview = new ClashOpeningPanelState(issue, true, "Preview", "Fix", true, [], Kind: (ClashPreviewKind)kind);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, preview, true));
+
+        Assert.True(vm.ResolveCommand.CanExecute(null));
+        Assert.False(vm.ActiveCommand.CanExecute(null));
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+
+        host.WasZoneZoomedResult = true;
+        vm.SetSelection([issue], issue);
+        Assert.True(vm.ActiveCommand.CanExecute(null));
+        Assert.True(vm.OpeningCommand.CanExecute(null));
+    }
+
     [Fact]
     public async Task ClearPreviewResolvesOnlyAfterButtonClickAndLayerCheck()
     {
@@ -1355,12 +1382,15 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal(ClashStatus.Active, issue.Status);
     }
 
-    [Fact]
-    public async Task ForgottenZoomDoesNotReopenAResolvedClash()
+    [Theory]
+    [InlineData("New")]
+    [InlineData("Active")]
+    [InlineData("Resolved")]
+    public async Task ForgottenZoomPreventsChangingActivity(string status)
     {
         using var temp = new TestSupport.TempDirectory();
         string report = WritePairedReport(temp.Create(), "report.html", @"C:\Model.rvt");
-        File.WriteAllText(report, File.ReadAllText(report).Replace("<td>Active</td>", "<td>Resolved</td>"));
+        File.WriteAllText(report, File.ReadAllText(report).Replace("<td>Active</td>", $"<td>{status}</td>"));
         var (vm, host) = await ImportReportsAsync(report);
         ClashIssue issue = Assert.Single(vm.ProjectIssues);
         host.WasZoneZoomedResult = true;
@@ -1372,7 +1402,7 @@ public sealed class ClashReviewViewModelTests
         vm.ActiveCommand.Execute(null);
         await vm.PendingResolution;
 
-        Assert.Contains("<td>Resolved</td>", File.ReadAllText(report));
+        Assert.Contains($"<td>{status}</td>", File.ReadAllText(report));
         Assert.False(vm.ActiveCommand.CanExecute(null));
     }
 

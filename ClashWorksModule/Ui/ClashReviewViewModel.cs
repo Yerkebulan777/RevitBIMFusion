@@ -1458,8 +1458,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
         {
             return;
         }
-        // The button can be stale: the zoom that allows a reopen may have been forgotten since it was lit.
-        if (selected.Any(issue => issue.Status == ClashStatus.Resolved && !_host.WasZoneZoomed(issue)))
+        // The zone zoom may have been forgotten since the button was enabled.
+        if (!IsAnyZoneZoomed(selected) || selected.Any(issue => issue.Status == ClashStatus.Resolved && !_host.WasZoneZoomed(issue)))
         {
             UpdateActions();
             return;
