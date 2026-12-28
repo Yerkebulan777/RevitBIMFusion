@@ -233,18 +233,7 @@ internal static class ClashOpeningGeometry
     public static (double Min, double Max) MeasureHostDepth(ClashOpeningElement host, Transform frame)
     {
         var hostObject = (HostObject)host.Element;
-        IList<Reference> firstSide;
-        IList<Reference> secondSide;
-        if (hostObject is Wall)
-        {
-            firstSide = HostObjectUtils.GetSideFaces(hostObject, ShellLayerType.Exterior);
-            secondSide = HostObjectUtils.GetSideFaces(hostObject, ShellLayerType.Interior);
-        }
-        else
-        {
-            firstSide = HostObjectUtils.GetTopFaces(hostObject);
-            secondSide = HostObjectUtils.GetBottomFaces(hostObject);
-        }
+        (IList<Reference> firstSide, IList<Reference> secondSide) = HostFaces(hostObject);
 
         double first = ReadFaceDepth(hostObject, firstSide, host.ToProject, frame.BasisZ);
         double second = ReadFaceDepth(hostObject, secondSide, host.ToProject, frame.BasisZ);
@@ -253,6 +242,56 @@ internal static class ClashOpeningGeometry
             throw new ClashOpeningException("Не удалось определить толщину конструкции.");
         }
         return (Math.Min(first, second), Math.Max(first, second));
+    }
+
+    private static (IList<Reference> First, IList<Reference> Second) HostFaces(HostObject host) =>
+        host is Wall
+            ? (HostObjectUtils.GetSideFaces(host, ShellLayerType.Exterior), HostObjectUtils.GetSideFaces(host, ShellLayerType.Interior))
+            : (HostObjectUtils.GetTopFaces(host), HostObjectUtils.GetBottomFaces(host));
+
+    /// <summary>
+    /// The outer contour of the host in the opening axes: the wall's exterior side, the slab's top. Inner loops (windows,
+    /// openings) are not edges. A door standing on the wall's base cuts the outer contour, so its jambs count.
+    /// </summary>
+    public static ClashPlanEdge[] MeasureHostEdges(ClashOpeningElement host, Transform frame)
+    {
+        var hostObject = (HostObject)host.Element;
+        using Transform toOpening = frame.Inverse;
+        List<ClashPlanEdge> edges = [];
+        foreach (Reference reference in HostFaces(hostObject).First)
+        {
+            if (hostObject.GetGeometryObjectFromReference(reference) is not PlanarFace face)
+            {
+                edges.Clear();
+                break;
+            }
+
+            using (face)
+            {
+                // The outer loop is the one that spans the most.
+                edges.AddRange(face.GetEdgesAsCurveLoops()
+                    .Select(loop => loop.SelectMany(Segments).ToArray())
+                    .OrderByDescending(Span)
+                    .First());
+            }
+        }
+        return edges.Count > 0 ? [.. edges] : throw new ClashOpeningException("Не удалось измерить края конструкции.");
+
+        IEnumerable<ClashPlanEdge> Segments(Curve curve)
+        {
+            IList<XYZ> points = curve.Tessellate();
+            return points.Skip(1).Select((to, index) => new ClashPlanEdge(Place(points[index]), Place(to)));
+        }
+
+        (double X, double Y) Place(XYZ point)
+        {
+            XYZ placed = toOpening.OfPoint(host.ToProject?.OfPoint(point) ?? point);
+            return (placed.X, placed.Y);
+        }
+
+        static double Span(ClashPlanEdge[] loop) =>
+            (loop.Max(edge => edge.From.X) - loop.Min(edge => edge.From.X))
+            * (loop.Max(edge => edge.From.Y) - loop.Min(edge => edge.From.Y));
     }
 
     public static ExtractedElementGeometry ExtractHostSolids(ClashOpeningElement host)

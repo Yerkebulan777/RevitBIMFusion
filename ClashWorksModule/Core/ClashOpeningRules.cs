@@ -37,8 +37,20 @@ internal readonly record struct ClashOpeningFacts(
     double[]? ServiceAxesZ = null,
     bool IsBox = true);
 
-/// <summary>The plan as the rules read it: its clashes, the box it asks for, and whether it places anything new.</summary>
-internal sealed record ClashOpeningPlanFacts(ClashOpeningMode Mode, IReadOnlyList<ClashOpeningFacts> Clashes, Box3D Sized, bool PlacesNew);
+/// <summary>A straight piece of the host's outer contour, in the opening plane.</summary>
+internal readonly record struct ClashPlanEdge((double X, double Y) From, (double X, double Y) To);
+
+/// <summary>
+/// The plan as the rules read it: its clashes, the box it asks for, and whether it places anything new.
+/// <see cref="HostEdges"/> are measured only when an edge margin is set for the host.
+/// </summary>
+internal sealed record ClashOpeningPlanFacts(
+    ClashOpeningMode Mode,
+    IReadOnlyList<ClashOpeningFacts> Clashes,
+    Box3D Sized,
+    bool PlacesNew,
+    bool HostIsWall = true,
+    IReadOnlyList<ClashPlanEdge>? HostEdges = null);
 
 /// <summary>
 /// The refusals of the opening rules («Правила коротко» in the guide), read in one fixed order over measured facts. Revit
@@ -79,7 +91,7 @@ internal static class ClashOpeningRules
 
     /// <summary>
     /// What is already in place cuts nothing new, so neither its category nor its size is judged. Otherwise rule 10 comes
-    /// first, then what stops short, then the diagonal of the opening.
+    /// first, then what stops short, then the diagonal of the opening and its distance to the host edges.
     /// </summary>
     public static ClashOpeningRefusal? RefusePlan(ClashOpeningPlanFacts plan, ClashOpeningSettings settings, double feetPerMm)
     {
@@ -95,13 +107,34 @@ internal static class ClashOpeningRules
         {
             return new ClashOpeningRefusal("Элемент не проходит конструкцию насквозь: отверстие запрещено.", ClashOpeningRefusalKind.Forbidden);
         }
-        if (!ClashOpeningSizing.ExceedsDiagonal(plan.Sized, settings.MaxOpeningDiagonalMm, feetPerMm))
+        string noun = plan.Mode == ClashOpeningMode.Opening ? "отверстия" : "задания";
+        if (ClashOpeningSizing.ExceedsDiagonal(plan.Sized, settings.MaxOpeningDiagonalMm, feetPerMm))
         {
-            return null;
+            return new ClashOpeningRefusal($"Диагональ {noun} превышает {settings.MaxOpeningDiagonalMm} мм. Сделайте вручную.");
+        }
+        if (ClashOpeningSizing.Diagonal(plan.Sized) < settings.MinOpeningDiagonalMm * feetPerMm - ClashOpeningSizing.Tolerance)
+        {
+            return new ClashOpeningRefusal($"Диагональ {noun} меньше {settings.MinOpeningDiagonalMm} мм. Сделайте вручную.");
         }
 
-        string noun = plan.Mode == ClashOpeningMode.Opening ? "отверстия" : "задания";
-        return new ClashOpeningRefusal($"Диагональ {noun} превышает {settings.MaxOpeningDiagonalMm} мм. Сделайте вручную.");
+        double marginMm = settings.GetEdgeMarginMm(plan.HostIsWall);
+        bool tooClose = marginMm > 0
+            && (plan.HostEdges is not { } edges || !KeepsFromEdges(plan.Sized, edges, marginMm * feetPerMm));
+        return tooClose
+            ? new ClashOpeningRefusal($"До края конструкции меньше {marginMm} мм. Сделайте вручную.")
+            : null;
+    }
+
+    /// <summary>Whether the opening stands at least the margin away from every edge; standing exactly at it is allowed.</summary>
+    public static bool KeepsFromEdges(Box3D opening, IReadOnlyList<ClashPlanEdge> edges, double margin)
+    {
+        // Grown a tolerance short of the margin, so an edge standing exactly at it stays outside despite float noise.
+        Box3D grown = ClashOpeningSizing.ExpandWithClearance(opening, margin - ClashOpeningSizing.Tolerance, opening.MinZ, opening.MaxZ);
+        // A segment enters the rectangle when its own box overlaps it and its line cuts it.
+        return !edges.Any(edge =>
+            Math.Max(edge.From.X, edge.To.X) > grown.MinX && Math.Min(edge.From.X, edge.To.X) < grown.MaxX
+            && Math.Max(edge.From.Y, edge.To.Y) > grown.MinY && Math.Min(edge.From.Y, edge.To.Y) < grown.MaxY
+            && ClashOpeningDecision.LineCrosses(grown, edge.From, edge.To));
     }
 
     /// <summary>Rule 9: a pipe or duct lying along a level slab would need a slot the length of its run. Every direction is level.</summary>

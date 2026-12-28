@@ -465,7 +465,11 @@ internal static class ClashOpeningTask
             bool placesNew = resolution.Action != ClashOpeningActionKind.AlreadyCurrent && decision.Linked is not { ReplacesOurs: true };
             ClashOpeningFacts[] clashes =
                 [.. pairs.Select((pair, index) => new ClashOpeningFacts(pair.Kind, measured.Bodies[index], measured.Host.Depth, pair.IsRun))];
-            var planFacts = new ClashOpeningPlanFacts(mode, clashes, resolution.Sized, placesNew);
+            // Read only when the rule is on: an unmeasurable contour must not refuse anything otherwise.
+            ClashPlanEdge[]? hostEdges = placesNew && settings.GetEdgeMarginMm(scope.IsWall) > 0
+                ? ClashOpeningGeometry.MeasureHostEdges(primary.Host, frame)
+                : null;
+            var planFacts = new ClashOpeningPlanFacts(mode, clashes, resolution.Sized, placesNew, scope.IsWall, hostEdges);
             ClashOpeningRefusal? planRefusal = ClashOpeningRules.RefusePlan(planFacts, settings, UnitManager.MmToFoot(1));
             if (planRefusal is not null)
             {

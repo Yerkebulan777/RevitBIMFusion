@@ -44,7 +44,10 @@ internal sealed record ClashOpeningSettings(
     double MaxOpeningDiagonalMm = 3000,
     double MaxExcessFactor = 3,
     double MinHostThicknessMm = 100,
-    double DuplicatePercent = 95)
+    double DuplicatePercent = 95,
+    double MinOpeningDiagonalMm = 0,
+    double WallEdgeMarginMm = 0,
+    double FloorEdgeMarginMm = 0)
 {
     internal static readonly string FilePath = ClashSettingsFile.PathOf("ClashOpening.xml");
 
@@ -74,6 +77,9 @@ internal sealed record ClashOpeningSettings(
     public ClashOpeningMode ResolveMode(bool hostIsLocal) =>
         hostIsLocal ? LocalHostMode : ClashOpeningMode.Task;
 
+    /// <summary>How far an opening keeps from the outer edges of its host; 0 turns the rule off.</summary>
+    public double GetEdgeMarginMm(bool isWall) => isWall ? WallEdgeMarginMm : FloorEdgeMarginMm;
+
     public string GetPreferredSymbolName(bool isWall) =>
         isWall ? WallSymbolName : FloorSymbolName;
 
@@ -93,6 +99,9 @@ internal sealed record ClashOpeningSettings(
         MaxExcessFactor = Clamp(MaxExcessFactor, 0, 10_000),
         MinHostThicknessMm = Clamp(MinHostThicknessMm, 0, 10_000),
         DuplicatePercent = Clamp(DuplicatePercent, 50, 100),
+        MinOpeningDiagonalMm = Clamp(MinOpeningDiagonalMm, 0, 10_000),
+        WallEdgeMarginMm = Clamp(WallEdgeMarginMm, 0, 10_000),
+        FloorEdgeMarginMm = Clamp(FloorEdgeMarginMm, 0, 10_000),
         WallSymbolName = WallSymbolName ?? "",
         FloorSymbolName = FloorSymbolName ?? "",
     };
@@ -120,7 +129,10 @@ internal sealed record ClashOpeningSettings(
             MaxOpeningDiagonalMm: ReadDouble(root, nameof(MaxOpeningDiagonalMm), defaults.MaxOpeningDiagonalMm),
             MaxExcessFactor: ReadDouble(root, nameof(MaxExcessFactor), defaults.MaxExcessFactor),
             MinHostThicknessMm: ReadDouble(root, nameof(MinHostThicknessMm), defaults.MinHostThicknessMm),
-            DuplicatePercent: ReadDouble(root, nameof(DuplicatePercent), defaults.DuplicatePercent));
+            DuplicatePercent: ReadDouble(root, nameof(DuplicatePercent), defaults.DuplicatePercent),
+            MinOpeningDiagonalMm: ReadDouble(root, nameof(MinOpeningDiagonalMm), defaults.MinOpeningDiagonalMm),
+            WallEdgeMarginMm: ReadDouble(root, nameof(WallEdgeMarginMm), defaults.WallEdgeMarginMm),
+            FloorEdgeMarginMm: ReadDouble(root, nameof(FloorEdgeMarginMm), defaults.FloorEdgeMarginMm));
         return loaded.Sanitize();
     }
 
@@ -143,7 +155,10 @@ internal sealed record ClashOpeningSettings(
             new XElement(nameof(MaxOpeningDiagonalMm), clean.MaxOpeningDiagonalMm.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(MaxExcessFactor), clean.MaxExcessFactor.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(MinHostThicknessMm), clean.MinHostThicknessMm.ToString(CultureInfo.InvariantCulture)),
-            new XElement(nameof(DuplicatePercent), clean.DuplicatePercent.ToString(CultureInfo.InvariantCulture)));
+            new XElement(nameof(DuplicatePercent), clean.DuplicatePercent.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(MinOpeningDiagonalMm), clean.MinOpeningDiagonalMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(WallEdgeMarginMm), clean.WallEdgeMarginMm.ToString(CultureInfo.InvariantCulture)),
+            new XElement(nameof(FloorEdgeMarginMm), clean.FloorEdgeMarginMm.ToString(CultureInfo.InvariantCulture)));
 
         ClashSettingsFile.Save(root, path ?? FilePath);
     }

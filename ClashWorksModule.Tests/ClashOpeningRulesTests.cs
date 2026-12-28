@@ -162,6 +162,64 @@ public sealed class ClashOpeningRulesTests
         Assert.False(refusal?.Forbidden == true);
     }
 
+    [Theory]
+    [InlineData(0, 30, 40, null)] // off
+    [InlineData(50, 30, 40, null)] // exactly 50 mm
+    [InlineData(60, 30, 40, "Диагональ отверстия меньше 60 мм. Сделайте вручную.")]
+    public void UndersizedOpeningIsLeftByHand(double minMm, double widthMm, double heightMm, string? message)
+    {
+        var plan = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [Clash(ClashOpeningServiceKind.Pipe, 20, 20)], Sized(widthMm, heightMm), PlacesNew: true);
+
+        ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings with { MinOpeningDiagonalMm = minMm }, FeetPerMm);
+
+        Assert.Equal(message, refusal?.Message);
+    }
+
+    // A 200×200 opening at (x, y) in a 1000×1000 host, with a 100 mm margin.
+    [Theory]
+    [InlineData(400, 400, true)] // in the middle
+    [InlineData(100, 100, true)] // exactly at the margin
+    [InlineData(99, 400, false)] // left edge
+    [InlineData(400, 701, false)] // top edge
+    [InlineData(-50, 400, false)] // across the edge
+    public void OpeningKeepsItsMarginFromTheHostEdges(double xMm, double yMm, bool kept)
+    {
+        var opening = new Box3D(xMm * FeetPerMm, yMm * FeetPerMm, 0, (xMm + 200) * FeetPerMm, (yMm + 200) * FeetPerMm, 1);
+
+        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000)), 100 * FeetPerMm));
+    }
+
+    // A slanted edge: the corner of the grown opening decides, not the box around the edge.
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(400, false)]
+    public void SlantedEdgeIsJudgedByItsLine(double xMm, bool kept)
+    {
+        var opening = new Box3D(xMm * FeetPerMm, xMm * FeetPerMm, 0, (xMm + 100) * FeetPerMm, (xMm + 100) * FeetPerMm, 1);
+
+        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, Outline((0, 0), (1000, 0), (0, 1000)), 50 * FeetPerMm));
+    }
+
+    [Theory]
+    [InlineData(true, false)] // the wall margin is set, the edges are of a wall
+    [InlineData(false, true)] // a floor has its own margin, here off
+    public void EdgeMarginIsTheOneOfTheHost(bool isWall, bool allowed)
+    {
+        var plan = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(500, 500),
+            PlacesNew: true, isWall, Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000)));
+
+        ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings with { WallEdgeMarginMm = 100 }, FeetPerMm);
+
+        Assert.Equal(allowed, refusal is null);
+    }
+
+    private static ClashPlanEdge[] Outline(params (double X, double Y)[] corners) =>
+        [.. corners.Select((from, index) =>
+        {
+            (double X, double Y) to = corners[(index + 1) % corners.Length];
+            return new ClashPlanEdge((from.X * FeetPerMm, from.Y * FeetPerMm), (to.X * FeetPerMm, to.Y * FeetPerMm));
+        })];
+
     [Fact]
     public void ElementsThatNoLongerMeetCountAsSolvedNotForbidden()
     {

@@ -132,6 +132,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private string _mergeGapText = "";
     private string _maxTrimText = "";
     private string _maxOpeningDiagonalText = "";
+    private string _minOpeningDiagonalText = "";
+    private string _wallEdgeMarginText = "";
+    private string _floorEdgeMarginText = "";
     private string _maxExcessFactorText = "";
     private string _minHostThicknessText = "";
     private string _duplicatePercentText = "";
@@ -380,6 +383,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
     public string MergeGapText { get => _mergeGapText; set => Set(ref _mergeGapText, value); }
     public string MaxTrimText { get => _maxTrimText; set => Set(ref _maxTrimText, value); }
     public string MaxOpeningDiagonalText { get => _maxOpeningDiagonalText; set => Set(ref _maxOpeningDiagonalText, value); }
+    public string MinOpeningDiagonalText { get => _minOpeningDiagonalText; set => Set(ref _minOpeningDiagonalText, value); }
+    public string WallEdgeMarginText { get => _wallEdgeMarginText; set => Set(ref _wallEdgeMarginText, value); }
+    public string FloorEdgeMarginText { get => _floorEdgeMarginText; set => Set(ref _floorEdgeMarginText, value); }
     public string MaxExcessFactorText { get => _maxExcessFactorText; set => Set(ref _maxExcessFactorText, value); }
     public string MinHostThicknessText { get => _minHostThicknessText; set => Set(ref _minHostThicknessText, value); }
     public string DuplicatePercentText { get => _duplicatePercentText; set => Set(ref _duplicatePercentText, value); }
@@ -1644,6 +1650,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
             MergeGapText = FormatMm(_openingSettings.MergeGapMm);
             MaxTrimText = FormatMm(_openingSettings.MaxTrimMm);
             MaxOpeningDiagonalText = FormatMm(_openingSettings.MaxOpeningDiagonalMm);
+            MinOpeningDiagonalText = FormatMm(_openingSettings.MinOpeningDiagonalMm);
+            WallEdgeMarginText = FormatMm(_openingSettings.WallEdgeMarginMm);
+            FloorEdgeMarginText = FormatMm(_openingSettings.FloorEdgeMarginMm);
             MaxExcessFactorText = _openingSettings.MaxExcessFactor.ToString("0.###", CultureInfo.CurrentCulture);
             MinHostThicknessText = FormatMm(_openingSettings.MinHostThicknessMm);
             DuplicatePercentText = FormatMm(_openingSettings.DuplicatePercent);
@@ -1684,6 +1693,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
             || !TryReadLength(MergeGapText, out double mergeGap)
             || !TryReadLength(MaxTrimText, out double maxTrim)
             || !TryReadLength(MaxOpeningDiagonalText, out double maxOpening)
+            || !TryReadLength(MinOpeningDiagonalText, out double minOpening)
+            || !TryReadLength(WallEdgeMarginText, out double wallMargin)
+            || !TryReadLength(FloorEdgeMarginText, out double floorMargin)
             || !TryReadFactor(MaxExcessFactorText, out double maxExcessFactor)
             || !TryReadLength(MinHostThicknessText, out double minHost)
             || !TryReadLength(DuplicatePercentText, out double duplicate)
@@ -1706,6 +1718,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
             MergeGapMm = mergeGap,
             MaxTrimMm = maxTrim,
             MaxOpeningDiagonalMm = maxOpening,
+            MinOpeningDiagonalMm = minOpening,
+            WallEdgeMarginMm = wallMargin,
+            FloorEdgeMarginMm = floorMargin,
             MaxExcessFactor = maxExcessFactor,
             MinHostThicknessMm = minHost,
             DuplicatePercent = duplicate,

@@ -5,11 +5,14 @@ internal static class ClashOpeningSizing
     public const double Tolerance = 1e-6;
 
     /// <summary>The diagonal in the opening plane; the depth through the host does not count.</summary>
-    public static bool ExceedsDiagonal(Box3D box, double maxMm, double feetPerMm)
+    public static bool ExceedsDiagonal(Box3D box, double maxMm, double feetPerMm) =>
+        Diagonal(box) > maxMm * feetPerMm + Tolerance;
+
+    public static double Diagonal(Box3D box)
     {
         double width = box.MaxX - box.MinX;
         double height = box.MaxY - box.MinY;
-        return Math.Sqrt(width * width + height * height) > maxMm * feetPerMm + Tolerance;
+        return Math.Sqrt(width * width + height * height);
     }
 
     public static Box3D Size(Box3D required, double levelElevation, double sizeStep, double elevationStep, bool isWall)

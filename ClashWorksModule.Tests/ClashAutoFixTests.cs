@@ -94,11 +94,12 @@ public sealed class ClashAutoFixTests
         try
         {
             Assert.Equal(1500, ClashOpeningSettings.Load(path).MaxTrimMm);
-            new ClashOpeningSettings(MaxTrimMm: 700, DuplicatePercent: 10).Save(path);
+            new ClashOpeningSettings(MaxTrimMm: 700, DuplicatePercent: 10, MinOpeningDiagonalMm: 80, WallEdgeMarginMm: 90, FloorEdgeMarginMm: 120).Save(path);
 
             ClashOpeningSettings loaded = ClashOpeningSettings.Load(path);
 
             Assert.Equal((700d, 50d, 3000d), (loaded.MaxTrimMm, loaded.DuplicatePercent, loaded.MaxOpeningDiagonalMm));
+            Assert.Equal((80d, 90d, 120d), (loaded.MinOpeningDiagonalMm, loaded.WallEdgeMarginMm, loaded.FloorEdgeMarginMm));
         }
         finally
         {
