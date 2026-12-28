@@ -31,12 +31,11 @@ internal static class ClashWallJoinTask
         first.Element is Wall or Floor && second.Element is Wall or Floor
         && (IsLocalBasicWall(first) || IsLocalBasicWall(second));
 
-    public static ClashOpeningPreview BuildPreview(OpeningPreviewRequest request, out bool noIntersection)
+    public static (ClashOpeningPreview Preview, bool NoIntersection) BuildPreview(OpeningPreviewRequest request)
     {
-        noIntersection = false;
         if (IsUnchecked(request.First, request.Second))
         {
-            return Preview(request.Issue, UncheckedText, canExecute: false, ClashMessageSeverity.Error);
+            return (Preview(request.Issue, UncheckedText, canExecute: false, ClashMessageSeverity.Error), false);
         }
 
         ClashOpeningSettings settings = request.Settings.Sanitize();
@@ -49,20 +48,20 @@ internal static class ClashWallJoinTask
                 || SolidsOf(request.Second, request.PreExtracted, extracted) is not { } second
                 || Intersect(first, second) is not { } pieces)
             {
-                return Preview(request.Issue, possible);
+                return (Preview(request.Issue, possible), false);
             }
 
             try
             {
                 double common = pieces.Sum(piece => Math.Abs(piece.Volume));
-                noIntersection = common <= ClashOpeningGeometry.MinimumIntersectionVolume;
+                bool noIntersection = common <= ClashOpeningGeometry.MinimumIntersectionVolume;
                 string? refusal = noIntersection
                     ? "Элементы уже не пересекаются."
                     : Refusal(request, settings, (common, TotalVolume(first), TotalVolume(second)), pieces);
                 ClashOpeningPreview preview = refusal is null
                     ? Preview(request.Issue, possible)
                     : Preview(request.Issue, refusal, canExecute: false);
-                return preview;
+                return (preview, noIntersection);
             }
             finally
             {
@@ -167,7 +166,7 @@ internal static class ClashWallJoinTask
 
     private static double TotalVolume(IReadOnlyList<Solid> solids) => solids.Sum(solid => Math.Abs(solid.Volume));
 
-    private static ClashOpeningPreview Preview(ClashIssue issue, string summary, bool canExecute = true, ClashMessageSeverity severity = ClashMessageSeverity.Info) =>
+    internal static ClashOpeningPreview Preview(ClashIssue issue, string summary, bool canExecute = true, ClashMessageSeverity severity = ClashMessageSeverity.Info) =>
         new(issue, IsWall: true, summary, "Исправить стену", canExecute, [], [], severity, ClashPreviewKind.WallFix);
 
     private static ClashFixResult JoinOrTrim(ClashWallFixRequest request)

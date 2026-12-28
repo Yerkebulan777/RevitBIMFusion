@@ -1303,10 +1303,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
         IsolateClashEnabled = zoneZoomed;
         IsolateToolTip = zoneZoomed ? IsolateToolTipText : $"{IsolateToolTipText} {ZoneZoomToolTip}";
         _resolveEnabled = _reportPath is not null && singleIssue is { IsLinkMissing: false } && _host.CanResolve(singleIssue) && !_activity.IsWritingStatus && _activity.AutoFix is null;
-        _activeEnabled = _reportPath is not null && !_activity.IsWritingStatus && _activity.AutoFix is null && zoneZoomed && selected.All(issue =>
-            issue.HasStatusCell && !issue.HasReviewDecision
-            // A resolved clash goes back to work only after its zoom has shown it.
-            && (issue.Status != ClashStatus.Resolved || _host.WasZoneZoomed(issue)));
+        _activeEnabled = _reportPath is not null && !_activity.IsWritingStatus && _activity.AutoFix is null
+            && CanChangeActivity(selected, zoneZoomed);
         _autoFixEnabled = _currentReport is not null && editableDocument && !_activity.IsWritingStatus && _activity.AutoFix is null && _activity.LinkSearch is null && _activity.ReadingReport is null;
         bool allActive = AllActive(selected);
         IsSelectedActive = allActive;
@@ -1417,6 +1415,11 @@ internal sealed class ClashReviewViewModel : ObservableObject
     // One clash is zoomed at a time, so a shared opening or status needs the zone of any one selected row.
     private bool IsAnyZoneZoomed(ClashIssue[] selected) => selected.Any(_host.WasZoneZoomed);
 
+    // A shared action needs one zoomed row. Reopening a resolved row requires its own zone zoom.
+    private bool CanChangeActivity(ClashIssue[] selected, bool zoneZoomed) =>
+        zoneZoomed && selected.All(issue => issue.HasStatusCell && !issue.HasReviewDecision
+            && (issue.Status != ClashStatus.Resolved || _host.WasZoneZoomed(issue)));
+
     private static bool CanPreview(ClashIssue issue) =>
         issue is { FirstElement: not null, SecondElement: not null, IsLinkMissing: false }
         && issue.Status != ClashStatus.Resolved && !issue.BlocksPlacement;
@@ -1459,7 +1462,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
             return;
         }
         // The zone zoom may have been forgotten since the button was enabled.
-        if (!IsAnyZoneZoomed(selected) || selected.Any(issue => issue.Status == ClashStatus.Resolved && !_host.WasZoneZoomed(issue)))
+        bool zoneZoomed = IsAnyZoneZoomed(selected);
+        if (!CanChangeActivity(selected, zoneZoomed))
         {
             UpdateActions();
             return;

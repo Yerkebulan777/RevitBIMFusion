@@ -102,6 +102,7 @@ internal sealed class ClashFocusHandler(
         public PointSearch? SearchAtPoint { get; set; }
         public ClashPointGeometry? PointGeometry { get; set; }
         public bool ResolvedFromType { get; set; }
+        public bool? AllLayersClear { get; set; }
         public bool HasDeletedLinkedElement { get; set; }
         public int MissingLinkItemCount { get; set; }
         public List<LoadedLink>? LoadedLinks { get; set; }
@@ -117,6 +118,7 @@ internal sealed class ClashFocusHandler(
             MissingInLoadedLinkCount = 0;
             SearchAtPoint = null;
             ResolvedFromType = false;
+            AllLayersClear = null;
             HasDeletedLinkedElement = false;
             MissingLinkItemCount = 0;
         }
@@ -310,7 +312,8 @@ internal sealed class ClashFocusHandler(
             {
                 InvalidateFocus(request.Document);
             }
-            pendingUpdate = new ClashHandlerUpdate(message, null, request is ClashFocusRequest or ClashOpeningPreviewRequest or ClashOpeningExecuteRequest)
+            bool resetPreview = request is ClashFocusRequest or ClashOpeningPreviewRequest or ClashOpeningExecuteRequest or ClashResolveRequest;
+            pendingUpdate = new ClashHandlerUpdate(message, null, resetPreview)
             {
                 Severity = ClashMessageSeverity.Error,
                 AutoFixStep = request is ClashAutoFixStepRequest failedStep
@@ -327,7 +330,8 @@ internal sealed class ClashFocusHandler(
         {
             if (pendingUpdate.UpdateOpeningPreview && request.Document.IsValidObject)
             {
-                _review.SetClearIssue(request.Document, pendingUpdate.OpeningPreview is { AllLayersClear: true } clear ? clear.Issue : null);
+                ClashIssue? verified = pendingUpdate.OpeningPreview is { AllLayersClear: true } clear ? clear.Issue : null;
+                _review.SetClearIssue(request.Document, verified);
             }
             reportUpdate(pendingUpdate);
         }
@@ -667,7 +671,7 @@ internal sealed class ClashFocusHandler(
                     target.SetOrientation(orientation);
                 }
                 // The opening preview is computed before the review view is activated.
-                var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, diagnostic, expansion);
+                var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, diagnostic, expansion, collected.AllLayersClear);
                 var geometryInput = new FocusGeometryInput(
                     issue.Name, collected.LocalElements, linkedElements, localBounds, clashPoint, mode, openingContext);
                 FocusGeometryResult geometry = ClashFocusGeometry.ComputeFocusGeometry(geometryInput, focusRequest.ResolvedNeighbourIds);
@@ -861,7 +865,8 @@ internal sealed class ClashFocusHandler(
         if (TryResolveIssuePair(document, request.Issue, collected, out string pairError) is { } pair)
         {
             // The solids the pair search resolved are measured afresh.
-            var previewRequest = new OpeningPreviewRequest(document, request.Issue, pair.First, pair.Second, request.OpeningSettings);
+            var previewRequest = new OpeningPreviewRequest(document, request.Issue, pair.First, pair.Second, request.OpeningSettings,
+                AllLayersClear: collected.AllLayersClear);
             preview = ClashOpeningTask.TryBuildPreview(previewRequest);
         }
         else
@@ -1080,7 +1085,6 @@ internal sealed class ClashFocusHandler(
         }
 
         // A preview only enables the button. Recheck the current model before writing the report.
-        _review.SetClearIssue(request.Document, null);
         try
         {
             CheckLayersClear(request.Document, request.Issue);
@@ -1231,7 +1235,7 @@ internal sealed class ClashFocusHandler(
             return search.Failure?.Pair;
         }
         BlockingPair? blocker = null;
-        ResolutionBlocker(document, issue, pair => blocker = pair);
+        collected.AllLayersClear = ResolutionBlocker(document, issue, pair => blocker = pair) is null;
         return blocker;
     }
 

@@ -9,7 +9,8 @@ namespace ClashWorksModule.Revit;
 /// <summary>An element of a link model involved in the clash: its instance, element and link transform.</summary>
 internal sealed record LinkedClashElement(RevitLinkInstance Instance, Element Element, Transform Transform);
 
-internal sealed record FocusOpeningContext(Document Document, ClashIssue Issue, ClashOpeningSettings Settings, bool Diagnostic, ClashOpeningElement? PipeExpansion);
+internal sealed record FocusOpeningContext(Document Document, ClashIssue Issue, ClashOpeningSettings Settings,
+    bool Diagnostic, ClashOpeningElement? PipeExpansion, bool? AllLayersClear);
 
 internal sealed record FocusGeometryResult(Box3D FocusBox, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview)
 {
@@ -174,8 +175,9 @@ internal static class ClashFocusGeometry
                 first.Opening.Element, first.Solids, first.HasMeshes,
                 second.Opening.Element, second.Solids, second.HasMeshes,
                 intersects);
-            return ClashOpeningTask.TryBuildPreview(new OpeningPreviewRequest(
-                context.Document, context.Issue, firstService, secondService, context.Settings, preExtracted));
+            var request = new OpeningPreviewRequest(context.Document, context.Issue, firstService, secondService,
+                context.Settings, preExtracted, context.AllLayersClear);
+            return ClashOpeningTask.TryBuildPreview(request);
         }
 
         Box3D? IntersectionBox(ClashGeometryExtractor.IntersectionResult result, bool hasMeshes)

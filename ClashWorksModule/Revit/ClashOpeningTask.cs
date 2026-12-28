@@ -54,7 +54,8 @@ internal sealed record OpeningPreviewRequest(
     ClashOpeningElement First,
     ClashOpeningElement Second,
     ClashOpeningSettings Settings,
-    PreExtractedClashSolids? PreExtracted = null);
+    PreExtractedClashSolids? PreExtracted = null,
+    bool? AllLayersClear = null);
 
 /// <summary>One plan: the clashes it serves and what they need. <paramref name="Clash"/> names the request in the log.</summary>
 internal sealed record OpeningPlanRequest(
@@ -196,14 +197,32 @@ internal static class ClashOpeningTask
 
     public static ClashOpeningPreview? TryBuildPreview(OpeningPreviewRequest request)
     {
-        if (ClashWallJoinTask.CanFix(request.First, request.Second))
+        bool wallPair = ClashWallJoinTask.CanFix(request.First, request.Second);
+        bool openingPair = !wallPair && IsOpeningPair(request.First.Element, request.Second.Element);
+        string? blocker = null;
+        // A zoom already compared the solids. Check the report rows before planning a fix that may be inapplicable.
+        bool? intersects = request.PreExtracted?.HasSolidIntersection;
+        bool checkFirst = intersects == false || (intersects is null && !wallPair && !openingPair);
+        if (request.AllLayersClear == true || (checkFirst && CheckLayers()))
         {
-            var preview = ClashWallJoinTask.BuildPreview(request, out bool noIntersection);
-            return noIntersection ? CheckClearPreview(preview) : preview;
+            return ClearPreview(request, wallPair);
         }
-        if (!IsOpeningPair(request.First.Element, request.Second.Element))
+        if (wallPair)
         {
-            return request.PreExtracted?.HasSolidIntersection == true ? null : CheckClearPreview(null);
+            var (preview, noIntersection) = ClashWallJoinTask.BuildPreview(request);
+            if (!noIntersection)
+            {
+                return preview;
+            }
+            if (CheckLayers())
+            {
+                return ClearPreview(request, wallPair);
+            }
+            return preview with { SummaryText = blocker ?? preview.SummaryText, Severity = ClashMessageSeverity.Error };
+        }
+        if (!openingPair)
+        {
+            return null;
         }
 
         try
@@ -213,13 +232,19 @@ internal static class ClashOpeningTask
             using OpeningPlan plan = BuildPlan(planRequest);
             return ToPreview(request.Issue, plan);
         }
-        catch (ClashOpeningException ex) when (ex.NoIntersection)
-        {
-            return CheckClearPreview(UnavailablePreview(request, ex.Message));
-        }
         catch (ClashOpeningException ex)
         {
-            // The preview shows the reason; this is the only line written for it.
+            if (ex.NoIntersection || request.PreExtracted is null)
+            {
+                if (CheckLayers())
+                {
+                    return ClearPreview(request, wallPair);
+                }
+                if (ex.NoIntersection && blocker is not null)
+                {
+                    return UnavailablePreview(request, blocker);
+                }
+            }
             _logger.LogWarning(ex, "Clash {Clash}: opening preview unavailable: {Reason}", request.Issue.Name, ex.Message);
             return UnavailablePreview(request, ex.Message, ex.Forbidden);
         }
@@ -230,23 +255,28 @@ internal static class ClashOpeningTask
             return UnavailablePreview(request, "Не удалось рассчитать отверстие. Подробности в журнале.");
         }
 
-        ClashOpeningPreview? CheckClearPreview(ClashOpeningPreview? preview)
+        bool CheckLayers()
         {
-            // A replacement can be clear while the reported point or another layer still clashes.
-            if (ClashFocusHandler.ResolutionBlocker(request.Document, request.Issue) is { } reason)
+            if (request.AllLayersClear == false)
             {
-                return preview is null ? null : preview with { SummaryText = reason, Severity = ClashMessageSeverity.Error };
+                return false;
             }
-            preview ??= new ClashOpeningPreview(request.Issue, false, "",
-                ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, request.Settings.LocalHostMode),
-                false, [], []);
-            return preview with
-            {
-                SummaryText = "Коллизия устранена. Элементы не пересекаются.",
-                Severity = ClashMessageSeverity.Success,
-                AllLayersClear = true,
-            };
+            blocker ??= ClashFocusHandler.ResolutionBlocker(request.Document, request.Issue);
+            return blocker is null;
         }
+    }
+
+    private static ClashOpeningPreview ClearPreview(OpeningPreviewRequest request, bool wallPair)
+    {
+        const string message = "Коллизия устранена. Элементы не пересекаются.";
+        if (wallPair)
+        {
+            var preview = ClashWallJoinTask.Preview(request.Issue, message, canExecute: false, ClashMessageSeverity.Success);
+            return preview with { AllLayersClear = true };
+        }
+        string label = ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, request.Settings.LocalHostMode);
+        return new ClashOpeningPreview(request.Issue, false, message, label, false, [], [], ClashMessageSeverity.Success)
+            { AllLayersClear = true };
     }
 
     private static bool IsOpeningPair(Element first, Element second) =>

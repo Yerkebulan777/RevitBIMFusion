@@ -57,6 +57,30 @@ public sealed class ClashReviewSessionTests
     }
 
     [Fact]
+    public void VerifiedRowDoesNotClearAnotherRowsHighlight()
+    {
+        ClashIssue shown = CreateIssue("Clash 1");
+        ClashIssue verified = CreateIssue("Clash 2");
+        Focus(shown, Original);
+        Focus(shown, Preview);
+        _session.SetClearIssue(Project, verified);
+
+        Assert.True(_session.TryResolve(Project, verified, () => true));
+        Assert.False(_session.HasPendingClear(Project));
+        Assert.True(_session.WasZoneZoomed(Project, shown));
+        Assert.False(_session.WasZoneZoomed(Project, verified));
+    }
+
+    [Fact]
+    public void ClosingProjectForgetsVerificationEvenWithoutAReviewView()
+    {
+        ClashIssue issue = CreateIssue("Clash 1");
+        _session.SetClearIssue(Project, issue);
+        Assert.Equal(Project, Assert.Single(_session.RemoveClosedProjects(project => project == Project)));
+        Assert.False(_session.CanResolve(Project, issue));
+    }
+
+    [Fact]
     public void ClearPreviewAppliesOnlyToTheCheckedRowUntilReplacedOrInvalidated()
     {
         ClashIssue issue = CreateIssue("Clash 1");
