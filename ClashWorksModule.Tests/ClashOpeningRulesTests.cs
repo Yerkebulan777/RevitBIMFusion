@@ -188,7 +188,7 @@ public sealed class ClashOpeningRulesTests
     {
         var opening = new Box3D(xMm * FeetPerMm, yMm * FeetPerMm, 0, (xMm + 200) * FeetPerMm, (yMm + 200) * FeetPerMm, 1);
 
-        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000)), 100 * FeetPerMm));
+        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000)), 100 * FeetPerMm, isWall: false));
     }
 
     // A slanted edge: the corner of the grown opening decides, not the box around the edge.
@@ -199,7 +199,7 @@ public sealed class ClashOpeningRulesTests
     {
         var opening = new Box3D(xMm * FeetPerMm, xMm * FeetPerMm, 0, (xMm + 100) * FeetPerMm, (xMm + 100) * FeetPerMm, 1);
 
-        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, Outline((0, 0), (1000, 0), (0, 1000)), 50 * FeetPerMm));
+        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, Outline((0, 0), (1000, 0), (0, 1000)), 50 * FeetPerMm, isWall: false));
     }
 
     // An L-shaped slab: the line of an inner edge runs across an opening that the edge itself does not reach.
@@ -211,7 +211,37 @@ public sealed class ClashOpeningRulesTests
         var opening = new Box3D(xMm * FeetPerMm, yMm * FeetPerMm, 0, (xMm + 200) * FeetPerMm, (yMm + 200) * FeetPerMm, 1);
         ClashPlanEdge[] slab = Outline((0, 0), (1000, 0), (1000, 500), (500, 500), (500, 1000), (0, 1000));
 
-        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, slab, 100 * FeetPerMm));
+        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, slab, 100 * FeetPerMm, isWall: false));
+    }
+
+    // A join can split a side into parts: where two parts meet is no edge, where only one of them runs it still is.
+    [Theory]
+    [InlineData(400, true)] // across the seam of both parts
+    [InlineData(850, false)] // above the right part
+    public void SeamBetweenFacePartsIsNotAnEdge(double yMm, bool kept)
+    {
+        var opening = new Box3D(400 * FeetPerMm, yMm * FeetPerMm, 0, 600 * FeetPerMm, (yMm + 100) * FeetPerMm, 1);
+        ClashPlanEdge[] side =
+        [
+            .. Outline((0, 0), (500, 0), (500, 1000), (0, 1000)),
+            .. Outline((500, 200), (1000, 200), (1000, 700), (500, 700)),
+        ];
+
+        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, side, 50 * FeetPerMm, isWall: true));
+    }
+
+    // A wall's margin is measured from its ends only: at the top and bottom the opening just has to stay inside.
+    [Theory]
+    [InlineData(true, 400, 900, true)] // at the top
+    [InlineData(true, 400, 950, false)] // across the top
+    [InlineData(true, 50, 400, false)] // near an end
+    [InlineData(false, 400, 900, false)] // a slab keeps the margin on every side
+    public void WallKeepsTheMarginFromItsEndsOnly(bool isWall, double xMm, double yMm, bool kept)
+    {
+        var opening = new Box3D(xMm * FeetPerMm, yMm * FeetPerMm, 0, (xMm + 100) * FeetPerMm, (yMm + 100) * FeetPerMm, 1);
+        ClashPlanEdge[] outline = Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000));
+
+        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, outline, 100 * FeetPerMm, isWall));
     }
 
     // At a corner the two sides of a wall differ in length, and the opening has to keep the margin on both.

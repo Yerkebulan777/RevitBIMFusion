@@ -118,25 +118,37 @@ internal static class ClashOpeningRules
         }
 
         double marginMm = settings.GetEdgeMarginMm(plan.HostIsWall);
-        bool tooClose = marginMm > 0 && !plan.MeasureHostSides().All(side => KeepsFromEdges(plan.Sized, side, marginMm * feetPerMm));
+        bool tooClose = marginMm > 0 && !plan.MeasureHostSides().All(side => KeepsFromEdges(plan.Sized, side, marginMm * feetPerMm, plan.HostIsWall));
         return tooClose
             ? new ClashOpeningRefusal($"До края конструкции меньше {marginMm} мм. Сделайте вручную.")
             : null;
     }
 
     /// <summary>
-    /// Whether the opening stands inside one side's contour, at least the margin away from every edge; standing exactly
-    /// at it is allowed.
+    /// Whether the opening stands inside one side's contour, at least the margin away from its edges; standing exactly
+    /// at it is allowed. A wall keeps the margin sideways from its ends only, not from its top and bottom.
     /// </summary>
-    public static bool KeepsFromEdges(Box3D opening, IReadOnlyList<ClashPlanEdge> edges, double margin)
+    public static bool KeepsFromEdges(Box3D opening, IReadOnlyList<ClashPlanEdge> edges, double margin, bool isWall)
     {
+        List<ClashPlanEdge> outline = WithoutSeams(edges);
+
         // Grown a tolerance short of the margin, so an edge standing exactly at it stays outside despite float noise.
-        Box3D grown = ClashOpeningSizing.ExpandWithClearance(opening, margin - ClashOpeningSizing.Tolerance, opening.MinZ, opening.MaxZ);
-        // A segment enters the rectangle when its own box overlaps it and its line cuts it.
-        bool entered = edges.Any(edge =>
-            Math.Max(edge.From.X, edge.To.X) > grown.MinX && Math.Min(edge.From.X, edge.To.X) < grown.MaxX
-            && Math.Max(edge.From.Y, edge.To.Y) > grown.MinY && Math.Min(edge.From.Y, edge.To.Y) < grown.MaxY
-            && ClashOpeningDecision.LineCrosses(grown, edge.From, edge.To));
+        Box3D around = ClashOpeningSizing.ExpandWithClearance(opening, margin - ClashOpeningSizing.Tolerance, opening.MinZ, opening.MaxZ);
+        // At the top and bottom of a wall the opening may touch an edge but not cross it.
+        Box3D inside = ClashOpeningSizing.ExpandWithClearance(opening, -ClashOpeningSizing.Tolerance, opening.MinZ, opening.MaxZ);
+        Box3D sideways = around with { MinY = inside.MinY, MaxY = inside.MaxY };
+        bool entered = outline.Any(edge =>
+        {
+            // An end of a wall is steeper than 45 degrees; its top, bottom and gable slopes are not.
+            bool isEnd = Math.Abs(edge.To.Y - edge.From.Y) > Math.Abs(edge.To.X - edge.From.X);
+            Box3D wallZone = isEnd ? sideways : inside;
+            Box3D zone = isWall ? wallZone : around;
+
+            // A segment enters the zone when its own box overlaps it and its line cuts it.
+            return Math.Max(edge.From.X, edge.To.X) > zone.MinX && Math.Min(edge.From.X, edge.To.X) < zone.MaxX
+                && Math.Max(edge.From.Y, edge.To.Y) > zone.MinY && Math.Min(edge.From.Y, edge.To.Y) < zone.MaxY
+                && ClashOpeningDecision.LineCrosses(zone, edge.From, edge.To);
+        });
         if (entered)
         {
             return false;
@@ -145,9 +157,66 @@ internal static class ClashOpeningRules
         // With no edge inside, the opening is wholly in or wholly out. From inside, a ray from its centre crosses an odd
         // number of edges. PlanarMath needs an ordered XYZ polygon; these are loose segments without the Revit API.
         double x = (opening.MinX + opening.MaxX) / 2;
-        double y = (opening.MinY + opening.MaxY) / 2;
-        return edges.Count(edge => (edge.From.Y > y) != (edge.To.Y > y)
+        // Just above the centre, which often stands level with a vertex: vertices that meet there need not match to the last bit.
+        double y = ((opening.MinY + opening.MaxY) / 2) + (2 * ClashOpeningSizing.Tolerance);
+        return outline.Count(edge => (edge.From.Y > y) != (edge.To.Y > y)
             && x < edge.From.X + ((edge.To.X - edge.From.X) * (y - edge.From.Y) / (edge.To.Y - edge.From.Y))) % 2 == 1;
+    }
+
+    // A join can split a side into parts. Where two of them run along each other is a seam, not an edge of the host.
+    private static List<ClashPlanEdge> WithoutSeams(IReadOnlyList<ClashPlanEdge> edges)
+    {
+        const double tolerance = ClashOpeningSizing.Tolerance;
+        List<ClashPlanEdge> kept = [];
+        for (int i = 0; i < edges.Count; i++)
+        {
+            ClashPlanEdge edge = edges[i];
+            double dx = edge.To.X - edge.From.X;
+            double dy = edge.To.Y - edge.From.Y;
+            double length = Math.Sqrt((dx * dx) + (dy * dy));
+            if (length <= tolerance)
+            {
+                continue;
+            }
+
+            // The stretches of this edge that other edges cover, as distances from its start.
+            List<(double From, double To)> covered = [];
+            for (int j = 0; j < edges.Count; j++)
+            {
+                (double Along, double Aside) from = Read(edges[j].From);
+                (double Along, double Aside) to = Read(edges[j].To);
+                if (j != i && Math.Abs(from.Aside) <= tolerance && Math.Abs(to.Aside) <= tolerance)
+                {
+                    covered.Add((Math.Min(from.Along, to.Along), Math.Max(from.Along, to.Along)));
+                }
+            }
+
+            double free = 0;
+            foreach ((double from, double to) in covered.OrderBy(stretch => stretch.From))
+            {
+                Keep(free, Math.Min(from, length));
+                free = Math.Max(free, to);
+            }
+            Keep(free, length);
+
+            (double Along, double Aside) Read((double X, double Y) point)
+            {
+                double px = point.X - edge.From.X;
+                double py = point.Y - edge.From.Y;
+                return (((px * dx) + (py * dy)) / length, ((py * dx) - (px * dy)) / length);
+            }
+
+            (double X, double Y) At(double along) => (edge.From.X + (dx * along / length), edge.From.Y + (dy * along / length));
+
+            void Keep(double from, double to)
+            {
+                if (to - from > tolerance)
+                {
+                    kept.Add(new ClashPlanEdge(At(from), At(to)));
+                }
+            }
+        }
+        return kept;
     }
 
     /// <summary>Rule 9: a pipe or duct lying along a level slab would need a slot the length of its run. Every direction is level.</summary>

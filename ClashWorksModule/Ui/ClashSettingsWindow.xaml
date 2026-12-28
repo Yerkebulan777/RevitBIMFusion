@@ -227,7 +227,7 @@
                                  Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
 
                         <TextBlock Grid.Row="7" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Отступ в стене, мм" />
-                        <TextBox Grid.Row="7" Grid.Column="4" ToolTip="От торцов, верха и низа стены. 0 — без ограничения"
+                        <TextBox Grid.Row="7" Grid.Column="4" ToolTip="От торцов стены, по горизонтали. 0 — без ограничения"
                                  Text="{Binding WallEdgeMarginText, UpdateSourceTrigger=PropertyChanged}" />
 
                         <TextBlock Grid.Row="8" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Отступ в плите, мм" />
