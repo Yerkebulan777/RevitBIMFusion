@@ -54,14 +54,8 @@ internal sealed class SupportUsage
                 continue;
             }
 
-            int count = 0;
-            foreach (XYZ direction in directions)
-            {
-                if (VectorHelper.IsParallel(direction, left.Direction) && VectorHelper.IsParallel(direction, right.Direction))
-                {
-                    count++;
-                }
-            }
+            int count = directions.Count(direction =>
+                VectorHelper.IsParallel(direction, left.Direction) && VectorHelper.IsParallel(direction, right.Direction));
 
             if (count < 2)
             {

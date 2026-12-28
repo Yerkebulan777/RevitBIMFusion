@@ -173,20 +173,10 @@ internal static class DimensionCopyGeometry
             return null;
         }
 
-        double minimum = double.MaxValue;
-        double maximum = double.MinValue;
-        foreach (double along in alongs)
-        {
-            if (!IsFinite(along))
-            {
-                return null;
-            }
-
-            minimum = Math.Min(minimum, along);
-            maximum = Math.Max(maximum, along);
-        }
-
-        if (maximum <= minimum)
+        // NaN и бесконечность распространяются через Min/Max, поэтому двух проверок хватает вместо per-элементной.
+        double minimum = alongs.Min();
+        double maximum = alongs.Max();
+        if (!IsFinite(minimum) || !IsFinite(maximum) || maximum <= minimum)
         {
             return null;
         }

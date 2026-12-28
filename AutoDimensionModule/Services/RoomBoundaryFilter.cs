@@ -56,15 +56,10 @@ internal static class RoomBoundaryFilter
 
     internal static double MaxRoomAreaM2(IReadOnlyList<DimLine> lines)
     {
-        double maxFtSq = double.NegativeInfinity;
-        foreach (DimLine line in lines)
-        {
-            foreach (RoomRef room in line.Rooms)
-            {
-                maxFtSq = Math.Max(maxFtSq, room.IsoperimetricAreaFtSq);
-            }
-        }
-
+        double maxFtSq = lines.SelectMany(static line => line.Rooms)
+            .Select(static room => room.IsoperimetricAreaFtSq)
+            .DefaultIfEmpty(double.NegativeInfinity)
+            .Max();
         return double.IsNegativeInfinity(maxFtSq) ? double.MaxValue : UnitManager.FootSqToMeterSq(maxFtSq);
     }
 

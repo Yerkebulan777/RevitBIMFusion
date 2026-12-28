@@ -41,17 +41,9 @@ internal static class BoundaryWeightExtensions
     internal static (BoundaryWeight Weight, long HostId, string Why)? ElectLineWeight(
         IEnumerable<KeyValuePair<long, BoundaryWeightVote>> votes, long preferredHostId)
     {
-        var byWeight = new Dictionary<BoundaryWeight, List<(long Id, string Why)>>();
-        foreach (KeyValuePair<long, BoundaryWeightVote> pair in votes)
-        {
-            BoundaryWeight weight = pair.Value.Weight.NormalizeUnknown();
-            if (!byWeight.TryGetValue(weight, out List<(long Id, string Why)>? list))
-            {
-                byWeight[weight] = list = [];
-            }
-
-            list.Add((pair.Key, pair.Value.Why));
-        }
+        var byWeight = votes
+            .GroupBy(static pair => pair.Value.Weight.NormalizeUnknown(), static pair => (Id: pair.Key, pair.Value.Why))
+            .ToDictionary(static group => group.Key, static group => group.ToList());
 
         if (byWeight.Count == 0)
         {

@@ -204,14 +204,10 @@ internal static class PerimeterEdgeOuterFace
             return 0;
         }
 
-        double maxHalfWidth = 0;
-        foreach (PackLayer wall in walls)
-        {
-            if (wall.IsFace)
-            {
-                maxHalfWidth = Math.Max(maxHalfWidth, wall.HalfWidth);
-            }
-        }
+        double maxHalfWidth = walls.Where(static wall => wall.IsFace)
+            .Select(static wall => wall.HalfWidth)
+            .DefaultIfEmpty(0)
+            .Max();
         return maxPerpendicularGap + floodGrid.ProbeOffset(maxHalfWidth);
     }
 
@@ -307,16 +303,10 @@ internal static class PerimeterEdgeOuterFace
 
     private static XYZ CalculateCentroid(IReadOnlyList<WallContourEdge> edges)
     {
-        double sumX = 0;
-        double sumY = 0;
-
-        foreach (WallContourEdge edge in edges)
-        {
-            sumX += edge.Start.X + edge.End.X;
-            sumY += edge.Start.Y + edge.End.Y;
-        }
-
         double count = edges.Count * 2;
-        return new XYZ(sumX / count, sumY / count, 0);
+        return new XYZ(
+            edges.Sum(static edge => edge.Start.X + edge.End.X) / count,
+            edges.Sum(static edge => edge.Start.Y + edge.End.Y) / count,
+            0);
     }
 }

@@ -67,17 +67,7 @@ internal static class DimensionAnalysis
             : DimensionThresholds.MergeMaxPerpMm;
 
     internal static bool ShareRoom(ChainFact first, ChainFact second)
-    {
-        for (int i = 0; i < first.RoomIds.Count; i++)
-        {
-            if (second.RoomIds.Contains(first.RoomIds[i]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => first.RoomIds.Intersect(second.RoomIds).Any();
 
     internal static bool ShareElement(ChainFact first, ChainFact second)
         => Elements(first).Intersect(Elements(second)).Any();
@@ -86,46 +76,10 @@ internal static class DimensionAnalysis
         => chain.ElementIds.Concat(chain.Witnesses.Select(static witness => witness.HostId)).Where(static id => id != 0);
 
     internal static bool ShareRoom(DimLine first, DimLine second)
-    {
-        for (int i = 0; i < first.Rooms.Count; i++)
-        {
-            if (HasRoom(second, ElementIdHelper.GetRaw(first.Rooms[i].Id)))
-            {
-                return true;
-            }
-        }
+        => RoomIds(first).Intersect(RoomIds(second)).Any();
 
-        for (int i = 0; i < first.EnteredRooms.Count; i++)
-        {
-            if (HasRoom(second, ElementIdHelper.GetRaw(first.EnteredRooms[i].Id)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-
-        static bool HasRoom(DimLine line, long id)
-        {
-            for (int i = 0; i < line.Rooms.Count; i++)
-            {
-                if (ElementIdHelper.GetRaw(line.Rooms[i].Id) == id)
-                {
-                    return true;
-                }
-            }
-
-            for (int i = 0; i < line.EnteredRooms.Count; i++)
-            {
-                if (ElementIdHelper.GetRaw(line.EnteredRooms[i].Id) == id)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
+    private static IEnumerable<long> RoomIds(DimLine line)
+        => line.Rooms.Concat(line.EnteredRooms).Select(static room => ElementIdHelper.GetRaw(room.Id));
 
     internal static double MaxMergePerpMm(DimLine first, DimLine second, ILookup<long, PlanWallAxes.Axis> own)
         => ShareRoom(first, second)

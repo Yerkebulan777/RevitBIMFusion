@@ -235,39 +235,20 @@ internal static class DimensionChainRequests
     }
 
     internal static IReadOnlyList<long> CollectRoomIds(DimLine line)
-    {
-        var ids = new HashSet<long>();
-        for (int i = 0; i < line.Rooms.Count; i++)
-        {
-            ids.Add(ElementIdHelper.GetRaw(line.Rooms[i].Id));
-        }
-
-        for (int i = 0; i < line.EnteredRooms.Count; i++)
-        {
-            ids.Add(ElementIdHelper.GetRaw(line.EnteredRooms[i].Id));
-        }
-
-        return [.. ids];
-    }
+        => [.. line.Rooms.Concat(line.EnteredRooms)
+            .Select(static room => ElementIdHelper.GetRaw(room.Id))
+            .Distinct()];
 
     internal static (double MinMm, double MaxMm)? FindRetainedExtent(ChainFact chain, bool[] keep, double minMm, double maxMm)
     {
-        double min = double.PositiveInfinity;
-        double max = double.NegativeInfinity;
-        for (int k = 0; k < keep.Length; k++)
-        {
-            if (keep[k])
-            {
-                min = Math.Min(min, chain.Witnesses[k].AlongMm);
-                max = Math.Max(max, chain.Witnesses[k].AlongMm);
-            }
-        }
-
-        if (double.IsPositiveInfinity(min))
+        double[] kept = [.. chain.Witnesses.Where((_, index) => keep[index]).Select(static witness => witness.AlongMm)];
+        if (kept.Length == 0)
         {
             return null;
         }
 
+        double min = kept.Min();
+        double max = kept.Max();
         double start = min - chain.AlongMinMm > DimensionThresholds.CornerJoinMm ? min - TrimTailMm : minMm;
         double end = chain.AlongMaxMm - max > DimensionThresholds.CornerJoinMm ? max + TrimTailMm : maxMm;
         return (start, end);

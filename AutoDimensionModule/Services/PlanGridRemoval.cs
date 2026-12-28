@@ -192,11 +192,7 @@ internal static class PlanGridRemoval
             return double.PositiveInfinity;
         }
         LabelCandidate[] final = ExpandPlaced(layout);
-        double sum = 0;
-        for (int i = 0; i < layout.Labels.Length; i++)
-        {
-            sum += AcrossShift(layout.Labels[i], final[i]);
-        }
+        double sum = layout.Labels.Zip(final, static (label, candidate) => AcrossShift(label, candidate)).Sum();
         return UnitManager.FootToMm(sum);
     }
 
