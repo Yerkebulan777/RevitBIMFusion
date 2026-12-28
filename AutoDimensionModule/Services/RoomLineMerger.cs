@@ -84,7 +84,7 @@ internal static class RoomLineMerger
             lines.Add(merged);
             List<DimLine> refreshed = exhaustive
                 ? context.RefreshCrowding(lines)
-                : DimLineCrowding.RefreshAfterMerge(lines, removed, merged, context.GapObstacles);
+                : context.RefreshCrowding(lines, removed, merged);
             counts.TrackRefresh(lines, refreshed);
             lines = refreshed;
             lines.Sort(LineScoreComparer);

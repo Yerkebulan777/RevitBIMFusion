@@ -131,10 +131,10 @@ public class DimLineContextTests
         {
             List<DimLine> before = context.Score([horizontal, obstacle, far]);
             DimLine moved = context.PrepareAndScoreLine(far with { TraceId = 5, PerpOffset = 1 });
-            List<DimLine> after = DimLineCrowding.RefreshAfterMerge([before[0], moved], [before[1], before[2]], moved, []);
+            List<DimLine> after = context.RefreshCrowding([before[0], moved], [before[1], before[2]], moved);
             Assert.NotEqual(before[0].Score, after[0].Score);
             Assert.Equal(context.RefreshCrowding([before[0], moved])[0].Score, after[0].Score);
-            List<DimLine> restored = DimLineCrowding.RefreshAfterMerge([after[0], before[1]], [moved], before[1], []);
+            List<DimLine> restored = context.RefreshCrowding([after[0], before[1]], [moved], before[1]);
             Assert.Equal(before[0].Score, restored[0].Score);
         }
     }

@@ -7,7 +7,7 @@
 - **Прогон:** `PlanDimensionCoordinator.DimensionPlanView` — фазы над `DimensionRunState`. Транзакции и чтение Revit остаются в координаторе, исход разбирает `RunCompletion.Resolve`. Параметры вида собраны в `PlanViewRun`.
 - **Периметр:** `PerimeterElementFinder` → `PerimeterFacadePack` → `PerimeterContour` → `PerimeterEdgeOuterFace`.
 - **Помещения и план:** `RoomBoundaryPipeline`, [точки по этапам](../Docs/AutoDimension-Rooms.md#жизненный-цикл-dimline).
-- **Счёт:** `DimLineScore`, `DimPairScore`, `DimLineCrowding`. `DimLineContext` — один на прогон: `Score` считает свежий набор, `Rescore` — после склеек и обрезок, оба сами обновляют тесноту всего набора. `RefreshCrowding` вызывайте отдельно только сразу после изменения набора. Замер Revit — за `IDimLineMeasurer`.
+- **Счёт:** `DimLineScore`, `DimPairScore`, `DimLineCrowding`. `DimLineContext` — один на прогон: `Score` считает свежий набор, `Rescore` — после склеек и обрезок, оба сами обновляют тесноту всего набора. `RefreshCrowding` зовите только сразу после изменения набора; после склейки передайте снятые линии и объединённую (`removed`, `merged`) — контекст сам обновит тесноту точечно, результат тот же, что у полного обновления. Замер Revit — за `IDimLineMeasurer`.
 - **Склейка:** [где менять правила](../Docs/AutoDimension-Merging.md#где-менять-правила).
 - **Отбор граней:** `UnifiedDuplicateMerge`, `DuplicateSegmentRemoval`, `FaceKeepRules`; запросы цепочек — `DimensionChainRequests`.
 - **Размещение:** `DimensionPlan`, `PlanEvaluation`, `PlanSearch`, `PlanVerification`.

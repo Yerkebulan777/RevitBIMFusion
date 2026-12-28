@@ -126,9 +126,13 @@ internal sealed class DimLineContext(
     /// <summary>
     /// Refreshes Gap, Crowding and LineCrossings of a set of lines against <see cref="GapObstacles"/>; the result keeps the input order.
     /// The completion boundary after a line set changed: <see cref="Score"/> and <see cref="Rescore"/> bundle it — call directly only right after a set mutation.
+    /// Pass <paramref name="removed"/> and <paramref name="merged"/> when the mutation was one merge: the context then re-checks
+    /// only the lines the merge can reach, and the result stays the full-refresh one.
     /// </summary>
-    internal List<DimLine> RefreshCrowding(IReadOnlyList<DimLine> lines)
-        => DimLineCrowding.RecalculateCrowdingAndCrossings(lines, GapObstacles);
+    internal List<DimLine> RefreshCrowding(IReadOnlyList<DimLine> lines, List<DimLine>? removed = null, DimLine? merged = null)
+        => removed is null || merged is null
+            ? DimLineCrowding.RecalculateCrowdingAndCrossings(lines, GapObstacles)
+            : DimLineCrowding.RefreshAfterMerge(lines, removed, merged, GapObstacles);
 
     internal DimLine CompleteMeasuredScore(DimLine measured, bool includeTextRows = true)
     {
