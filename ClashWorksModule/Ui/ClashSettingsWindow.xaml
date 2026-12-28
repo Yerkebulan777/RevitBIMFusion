@@ -355,7 +355,7 @@
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding HasUnsavedChanges}" Value="True">
                                         <Setter Property="Text" Value="Есть несохранённые изменения групп." />
-                                        <Setter Property="Foreground" Value="#C25E00" />
+                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
                                         <Setter Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </Style.Triggers>

@@ -111,33 +111,13 @@ public sealed partial class ClashReviewWindow : Window
             _viewModel.InitialWallScanForWindow,
             _viewModel.CountReportWallClashes(),
             onRefreshFromModel: () => _viewModel.RequestWallScan(),
-            onSave: SaveWallGroups,
-            onCancel: RevertWallGroups);
+            onSave: settings => _viewModel.ApplyWallGroupSettings(settings) ? null : _viewModel.StatusText);
 
         var window = new ClashSettingsWindow(_viewModel, wallGroups) { Owner = this };
         window.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow = window;
         window.Show();
     }
-
-    private void SaveWallGroups(ClashWallGroupSettings settings)
-    {
-        if (_settingsWindow is not { } window)
-        {
-            return;
-        }
-
-        if (_viewModel.ApplyWallGroupSettings(settings))
-        {
-            window.WallGroups.AcceptSaved();
-        }
-        else
-        {
-            window.WallGroups.ShowSaveError(_viewModel.StatusText);
-        }
-    }
-
-    private void RevertWallGroups() => _settingsWindow?.WallGroups.Revert();
 
     private void OnWallScanUpdated(ClashWallScanSnapshot? snapshot, IReadOnlyDictionary<ClashGroupKey, int>? clashCounts, bool isScanning) =>
         _settingsWindow?.WallGroups.UpdateFromScan(snapshot, clashCounts, isScanning);

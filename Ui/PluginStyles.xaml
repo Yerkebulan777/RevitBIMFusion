@@ -4,6 +4,7 @@
     <SolidColorBrush x:Key="PanelBrush" Color="{DynamicResource {x:Static SystemColors.ControlColorKey}}" />
     <SolidColorBrush x:Key="MutedBrush" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
     <SolidColorBrush x:Key="AccentBrush" Color="#1F5FAD" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#C25E00" />
 
     <Style x:Key="PluginSurface" TargetType="Control">
         <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlBrushKey}}" />

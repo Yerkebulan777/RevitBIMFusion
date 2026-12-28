@@ -58,8 +58,7 @@ internal sealed class ClashWallGroupRow(
 internal sealed class ClashWallGroupsViewModel : ObservableObject
 {
     private readonly Action _onRefreshFromModel;
-    private readonly RelayCommand _saveCommand;
-    private readonly RelayCommand _cancelCommand;
+    private readonly Func<ClashWallGroupSettings, string?> _onSave;
     private readonly HashSet<ClashGroupKey> _editedKeys = new();
 
     private ClashWallGroupSettings _savedSettings;
@@ -67,7 +66,6 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
     private ClashWallScanSnapshot? _snapshot;
     private IReadOnlyDictionary<ClashGroupKey, int>? _clashCounts;
     private bool _isScanning;
-    private bool _hasUnsavedChanges;
     private string _summaryText = "";
     private ClashWallGroupRow? _selectedRow;
 
@@ -76,8 +74,7 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
         ClashWallScanSnapshot? initialSnapshot,
         IReadOnlyDictionary<ClashGroupKey, int>? clashCounts,
         Action onRefreshFromModel,
-        Action<ClashWallGroupSettings> onSave,
-        Action onCancel)
+        Func<ClashWallGroupSettings, string?> onSave)
     {
         _savedSettings = initialSettings;
         _settings = initialSettings;
@@ -85,10 +82,9 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
         _clashCounts = clashCounts;
         _onRefreshFromModel = onRefreshFromModel;
         RefreshFromModelCommand = new RelayCommand(RefreshFromModel, () => !_isScanning && _clashCounts is not null);
-        _saveCommand = new RelayCommand(() => onSave(_settings), () => _hasUnsavedChanges);
-        _cancelCommand = new RelayCommand(onCancel, () => _hasUnsavedChanges);
-        SaveCommand = _saveCommand;
-        CancelCommand = _cancelCommand;
+        _onSave = onSave;
+        SaveCommand = new RelayCommand(Save, () => HasUnsavedChanges);
+        CancelCommand = new RelayCommand(Revert, () => HasUnsavedChanges);
 
         RebuildRows();
         UpdateSummary();
@@ -108,15 +104,11 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
         private set => Set(ref _summaryText, value);
     }
 
-    public bool HasUnsavedChanges
-    {
-        get => _hasUnsavedChanges;
-        private set => Set(ref _hasUnsavedChanges, value);
-    }
+    public bool HasUnsavedChanges => _editedKeys.Count > 0;
 
     public RelayCommand RefreshFromModelCommand { get; }
-    public ICommand SaveCommand { get; }
-    public ICommand CancelCommand { get; }
+    public RelayCommand SaveCommand { get; }
+    public RelayCommand CancelCommand { get; }
 
     public void UpdateFromScan(
         ClashWallScanSnapshot? snapshot,
@@ -138,35 +130,39 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
         UpdateSummary();
     }
 
-    internal void ShowSaveError(string message) => SummaryText = message;
-
-    internal void AcceptSaved()
+    // A failed save keeps the edits and shows why.
+    private void Save()
     {
+        if (_onSave(_settings) is { } error)
+        {
+            SummaryText = error;
+            return;
+        }
+
         _savedSettings = _settings;
-        _editedKeys.Clear();
-        SetUnsavedChanges(false);
+        ClearEdits();
         UpdateSummary();
     }
 
-    internal void Revert()
+    private void Revert()
     {
         _settings = _savedSettings;
-        _editedKeys.Clear();
-        SetUnsavedChanges(false);
+        ClearEdits();
         RebuildRows();
         UpdateSummary();
     }
 
-    private void SetUnsavedChanges(bool value)
+    private void ClearEdits()
     {
-        if (HasUnsavedChanges == value)
-        {
-            return;
-        }
+        _editedKeys.Clear();
+        NotifyUnsavedChanges();
+    }
 
-        HasUnsavedChanges = value;
-        _saveCommand.RaiseCanExecuteChanged();
-        _cancelCommand.RaiseCanExecuteChanged();
+    private void NotifyUnsavedChanges()
+    {
+        RaiseChanged(nameof(HasUnsavedChanges));
+        SaveCommand.RaiseCanExecuteChanged();
+        CancelCommand.RaiseCanExecuteChanged();
     }
 
     private void RefreshFromModel()
@@ -192,7 +188,7 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
 
         _editedKeys.Add(row.Key);
         _settings = updated;
-        SetUnsavedChanges(true);
+        NotifyUnsavedChanges();
         row.Show(_settings.Classify(row.Key));
         UpdateSummary();
     }

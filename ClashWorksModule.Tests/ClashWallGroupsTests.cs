@@ -12,7 +12,7 @@ public sealed class ClashWallGroupsTests
     {
         int requests = 0;
         var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), null, null,
-            () => requests++, _ => { }, () => { });
+            () => requests++, _ => null);
         var command = vm.RefreshFromModelCommand;
         var enabledStates = new List<bool>();
         command.CanExecuteChanged += (_, _) => enabledStates.Add(command.CanExecute(null));
@@ -45,7 +45,7 @@ public sealed class ClashWallGroupsTests
     {
         var scan = ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "ПМ-1")]);
         var counts = new Dictionary<ClashGroupKey, int> { [new(ClashHostKind.Wall, "ПМ")] = 1 };
-        var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => { }, () => { });
+        var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => null);
         Assert.Single(vm.Rows).SetCutCommand.Execute(null);
         vm.UpdateFromScan(null, null, false);
         Assert.True(Assert.Single(vm.Rows).IsCut);
@@ -63,7 +63,7 @@ public sealed class ClashWallGroupsTests
             [new(ClashHostKind.Wall, "ПМ")] = 3,
             [new(ClashHostKind.Floor, "ПМ")] = 7,
         };
-        var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => { }, () => { });
+        var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => null);
         var rows = vm.Rows;
         vm.UpdateFromScan(scan, counts, true);
         vm.UpdateFromScan(scan, counts, false);
@@ -313,8 +313,11 @@ public sealed class ClashWallGroupsTests
             snapshot,
             clashCounts,
             onRefreshFromModel: () => { },
-            onSave: settings => saved = settings,
-            onCancel: () => { });
+            onSave: settings =>
+            {
+                saved = settings;
+                return null;
+            });
 
         // Saved rules without clashes are hidden but retained on save.
         // Note: Latin 'O' in "OLD" normalizes to Cyrillic 'О'.
@@ -356,8 +359,11 @@ public sealed class ClashWallGroupsTests
             snapshot,
             clashCounts: null,
             onRefreshFromModel: () => { },
-            onSave: settings => saved = settings,
-            onCancel: () => { });
+            onSave: settings =>
+            {
+                saved = settings;
+                return null;
+            });
 
         ClashWallGroupRow oldRow = vm.Rows.Single(row => row.Prefix == "ОLD");
         Assert.False(oldRow.IsInModel);
@@ -456,8 +462,11 @@ public sealed class ClashWallGroupsTests
             snapshot,
             clashCounts: null,
             onRefreshFromModel: () => { },
-            onSave: settings => saved = settings,
-            onCancel: () => { });
+            onSave: settings =>
+            {
+                saved = settings;
+                return null;
+            });
 
         ClashWallGroupRow wallRow = vm.Rows.Single(row => row.HostKind == ClashHostKind.Wall && row.Prefix == "ПМ");
         ClashWallGroupRow floorRow = vm.Rows.Single(row => row.HostKind == ClashHostKind.Floor && row.Prefix == "ПМ");
@@ -515,7 +524,7 @@ public sealed class ClashWallGroupsTests
             [new(ClashHostKind.Wall, "ПМ", "Труба")] = 3,
             [new(ClashHostKind.Wall, "ПМ", "Воздуховод")] = 2,
         };
-        var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => { }, () => { });
+        var vm = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), scan, counts, () => { }, _ => null);
         Assert.Equal(["Воздуховод", "Труба"], vm.Rows.Select(row => row.ElementTypeText));
         Assert.Equal(["2", "3"], vm.Rows.Select(row => row.ClashCountText));
 
@@ -581,18 +590,22 @@ public sealed class ClashWallGroupsTests
     }
 
     [Fact]
-    public void HasUnsavedChangesTracksEditsAcceptSavedAndRevert()
+    public void HasUnsavedChangesTracksEditsSaveAndCancel()
     {
         var scan = ClashWallScanSnapshot.Build("Model", [(1, ClashHostKind.Wall, "ПМ-1")]);
         var counts = new Dictionary<ClashGroupKey, int> { [new(ClashHostKind.Wall, "ПМ")] = 2 };
         ClashWallGroupSettings? saved = null;
+        string? saveError = "disk full";
         var vm = new ClashWallGroupsViewModel(
             new ClashWallGroupSettings(),
             scan,
             counts,
             () => { },
-            settings => saved = settings,
-            () => { });
+            settings =>
+            {
+                saved = settings;
+                return saveError;
+            });
 
         Assert.False(vm.HasUnsavedChanges);
         Assert.False(vm.SaveCommand.CanExecute(null));
@@ -605,7 +618,7 @@ public sealed class ClashWallGroupsTests
         Assert.True(vm.CancelCommand.CanExecute(null));
         Assert.Equal(ClashWallGroup.Cut, row.Group);
 
-        vm.Revert();
+        vm.CancelCommand.Execute(null);
         Assert.False(vm.HasUnsavedChanges);
         Assert.False(vm.SaveCommand.CanExecute(null));
         Assert.False(vm.CancelCommand.CanExecute(null));
@@ -614,15 +627,18 @@ public sealed class ClashWallGroupsTests
         Assert.Single(vm.Rows).SetSkipCommand.Execute(null);
         Assert.True(vm.HasUnsavedChanges);
         vm.SaveCommand.Execute(null);
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.Equal("disk full", vm.SummaryText);
+        saveError = null;
+        vm.SaveCommand.Execute(null);
         Assert.NotNull(saved);
         Assert.Equal(["ПМ"], saved!.SkipPrefixes);
-        vm.AcceptSaved();
         Assert.False(vm.HasUnsavedChanges);
         Assert.False(vm.SaveCommand.CanExecute(null));
         Assert.False(vm.CancelCommand.CanExecute(null));
 
         Assert.Single(vm.Rows).SetCutCommand.Execute(null);
-        vm.Revert();
+        vm.CancelCommand.Execute(null);
         Assert.Equal(ClashWallGroup.Skip, Assert.Single(vm.Rows).Group);
     }
 }

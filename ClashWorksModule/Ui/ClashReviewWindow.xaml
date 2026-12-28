@@ -12,7 +12,6 @@
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
             <SolidColorBrush x:Key="ToolbarBrush" Color="#E6E6E6" />
-            <SolidColorBrush x:Key="WarningBrush" Color="#C25E00" />
             <Style x:Key="ToolbarAction" TargetType="ButtonBase">
                 <Setter Property="Background" Value="{StaticResource ToolbarBrush}" />
                 <Setter Property="Foreground" Value="#202A35" />
