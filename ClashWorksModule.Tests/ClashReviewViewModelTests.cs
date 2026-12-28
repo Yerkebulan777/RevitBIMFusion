@@ -82,7 +82,15 @@ internal sealed class FakeHost : IClashReviewHost
         OnConfirmAutoFix?.Invoke();
         return ConfirmAutoFixResult;
     }
-    public void SaveSettings(ClashOpeningSettings settings) => Saved.Add(settings);
+    public bool FailSettingsSave { get; set; }
+    public void SaveSettings(ClashOpeningSettings settings)
+    {
+        if (FailSettingsSave)
+        {
+            throw new UnauthorizedAccessException();
+        }
+        Saved.Add(settings);
+    }
     public bool FailWallGroupSave { get; set; }
     public void SaveWallGroupSettings(ClashWallGroupSettings settings)
     {
@@ -586,6 +594,40 @@ public sealed class ClashReviewViewModelTests
 
         Assert.Equal(1, vm.LocalHostModeIndex);
         Assert.Equal(ClashOpeningMode.Task, Assert.Single(host.Saved).LocalHostMode);
+    }
+
+    [Fact]
+    public void SaveSettingsKeepsWindowOpenUntilBothTabsAreSaved()
+    {
+        var (vm, host) = Create();
+        var counts = new Dictionary<ClashGroupKey, int> { [new(ClashHostKind.Wall, "ПМ")] = 1 };
+        var groups = new ClashWallGroupsViewModel(new ClashWallGroupSettings(), null, counts,
+            () => { }, settings => vm.ApplyWallGroupSettings(settings) ? null : vm.StatusText);
+        Assert.Single(groups.Rows).SetCutCommand.Execute(null);
+
+        vm.PipeClearanceText = "";
+        Assert.False(vm.TrySaveSettings(groups));
+        Assert.True(vm.HasSettingsError);
+        Assert.Empty(host.SavedWallGroups);
+
+        vm.PipeClearanceText = "75";
+        host.FailSettingsSave = true;
+        vm.CommitSettingsCommand.Execute(null);
+        Assert.False(vm.TrySaveSettings(groups));
+        Assert.Contains("ClashOpening.xml", vm.SettingsErrorText);
+        Assert.Empty(host.SavedWallGroups);
+
+        host.FailSettingsSave = false;
+        host.FailWallGroupSave = true;
+        Assert.False(vm.TrySaveSettings(groups));
+        Assert.False(vm.HasSettingsError);
+        Assert.True(groups.HasUnsavedChanges);
+
+        host.FailWallGroupSave = false;
+        Assert.True(vm.TrySaveSettings(groups));
+        Assert.False(groups.HasUnsavedChanges);
+        Assert.Equal(75, Assert.Single(host.Saved).PipeClearanceMm);
+        Assert.Single(host.SavedWallGroups);
     }
 
     [Fact]

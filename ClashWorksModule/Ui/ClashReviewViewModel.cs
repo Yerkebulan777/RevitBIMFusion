@@ -139,6 +139,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private string _minHostThicknessText = "";
     private string _duplicatePercentText = "";
     private bool _hasSettingsError;
+    private bool _settingsSaveFailed;
     private string _settingsErrorText = "";
     private string[] _symbolChoices = [AutoSymbolLabel];
     private string? _selectedSymbol = AutoSymbolLabel;
@@ -321,7 +322,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
                 return;
             }
             _openingSettings = _openingSettings with { AutoFixMarkResolved = value };
-            _host.SaveSettings(_openingSettings);
+            SaveOpeningSettings();
             _resetSettingsCommand.RaiseCanExecuteChanged();
         }
     }
@@ -951,6 +952,32 @@ internal sealed class ClashReviewViewModel : ObservableObject
         {
             _updatingReportChoice = false;
         }
+    }
+
+    internal bool TrySaveSettings(ClashWallGroupsViewModel wallGroups)
+    {
+        if (!TryCommitSettings())
+        {
+            return false;
+        }
+
+        // Automatic application may already have updated the in-memory values before a failed write.
+        if (_settingsSaveFailed)
+        {
+            SaveOpeningSettings();
+            if (_settingsSaveFailed)
+            {
+                SettingsErrorText = "Не удалось сохранить параметры. Проверьте доступ к ClashOpening.xml.";
+                HasSettingsError = true;
+                return false;
+            }
+        }
+
+        if (wallGroups.HasUnsavedChanges)
+        {
+            wallGroups.SaveCommand.Execute(null);
+        }
+        return !wallGroups.HasUnsavedChanges;
     }
 
     /// <summary>For the closing limits window: a wrong value must not stay behind it and block the fix buttons.</summary>
@@ -1739,9 +1766,23 @@ internal sealed class ClashReviewViewModel : ObservableObject
         return true;
     }
 
+    private void SaveOpeningSettings()
+    {
+        try
+        {
+            _host.SaveSettings(_openingSettings);
+            _settingsSaveFailed = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _settingsSaveFailed = true;
+            _logger.LogWarning(ex, "Could not save ClashOpening settings");
+        }
+    }
+
     private void SaveAndRefreshOpeningPreview()
     {
-        _host.SaveSettings(_openingSettings);
+        SaveOpeningSettings();
         _resetSettingsCommand.RaiseCanExecuteChanged();
         _selectionPreviews.Clear();
         UpdateActions();

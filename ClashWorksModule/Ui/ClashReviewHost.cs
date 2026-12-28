@@ -210,17 +210,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         return answer == System.Windows.MessageBoxResult.Yes;
     }
 
-    public void SaveSettings(ClashOpeningSettings settings)
-    {
-        try
-        {
-            settings.Save();
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
-        {
-            _logger.LogWarning(ex, "Could not save ClashOpening settings");
-        }
-    }
+    public void SaveSettings(ClashOpeningSettings settings) => settings.Save();
 
     public void SaveWallGroupSettings(ClashWallGroupSettings settings) => settings.Save();
 

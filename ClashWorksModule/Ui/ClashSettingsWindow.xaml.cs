@@ -50,6 +50,18 @@ public sealed partial class ClashSettingsWindow : Window
         _viewModel.CommitOrRestoreSettings();
     }
 
+    private void OnSaveClick(object sender, RoutedEventArgs args)
+    {
+        _typingPause.Stop();
+        if (_viewModel.TrySaveSettings(WallGroups))
+        {
+            Close();
+            return;
+        }
+
+        Tabs.SelectedItem = _viewModel.HasSettingsError ? ParametersTab : WallGroupsTab;
+    }
+
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         // DataGrid.SelectionChanged bubbles up to the TabControl.
