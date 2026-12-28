@@ -25,6 +25,7 @@ internal sealed record ClashOpeningPreview(
 {
     /// <summary>The rules forbid an opening here: the clash goes to «Активн.».</summary>
     public bool Forbidden { get; init; }
+    public bool AllLayersClear { get; init; }
 }
 
 internal sealed record ClashOpeningExecutionResult(bool Succeeded, string Message, ClashOpeningPreview? UpdatedPreview, bool ResolveNow = false, ElementId? ElementId = null)
@@ -197,11 +198,12 @@ internal static class ClashOpeningTask
     {
         if (ClashWallJoinTask.CanFix(request.First, request.Second))
         {
-            return ClashWallJoinTask.BuildPreview(request);
+            var preview = ClashWallJoinTask.BuildPreview(request, out bool noIntersection);
+            return noIntersection ? CheckClearPreview(preview) : preview;
         }
         if (!IsOpeningPair(request.First.Element, request.Second.Element))
         {
-            return null;
+            return request.PreExtracted?.HasSolidIntersection == true ? null : CheckClearPreview(null);
         }
 
         try
@@ -213,13 +215,7 @@ internal static class ClashOpeningTask
         }
         catch (ClashOpeningException ex) when (ex.NoIntersection)
         {
-            // A replacement can be clear while the reported point or another layer still clashes.
-            if (ClashFocusHandler.ResolutionBlocker(request.Document, request.Issue) is { } reason)
-            {
-                return UnavailablePreview(request, reason);
-            }
-            return UnavailablePreview(request, "Коллизия устранена. Элементы не пересекаются.")
-                with { Severity = ClashMessageSeverity.Success };
+            return CheckClearPreview(UnavailablePreview(request, ex.Message));
         }
         catch (ClashOpeningException ex)
         {
@@ -232,6 +228,24 @@ internal static class ClashOpeningTask
             // The clash is still shown and zoomed when only its opening cannot be calculated.
             _logger.LogError(ex, "Clash {Clash}: opening preview failed", request.Issue.Name);
             return UnavailablePreview(request, "Не удалось рассчитать отверстие. Подробности в журнале.");
+        }
+
+        ClashOpeningPreview? CheckClearPreview(ClashOpeningPreview? preview)
+        {
+            // A replacement can be clear while the reported point or another layer still clashes.
+            if (ClashFocusHandler.ResolutionBlocker(request.Document, request.Issue) is { } reason)
+            {
+                return preview is null ? null : preview with { SummaryText = reason, Severity = ClashMessageSeverity.Error };
+            }
+            preview ??= new ClashOpeningPreview(request.Issue, false, "",
+                ClashOpeningPresentation.FormatButtonLabel(ClashOpeningActionKind.Create, request.Settings.LocalHostMode),
+                false, [], []);
+            return preview with
+            {
+                SummaryText = "Коллизия устранена. Элементы не пересекаются.",
+                Severity = ClashMessageSeverity.Success,
+                AllLayersClear = true,
+            };
         }
     }
 

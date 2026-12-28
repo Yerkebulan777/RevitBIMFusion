@@ -11,12 +11,27 @@ internal sealed class ClashReviewSession<TProject, TViewId>
     }
 
     private readonly Dictionary<TProject, Preview> _previews = [];
+    private readonly Dictionary<TProject, ClashIssue> _clearIssues = [];
+
+    // A selection preview can verify all layers before a review view exists.
+    public void SetClearIssue(TProject project, ClashIssue? issue)
+    {
+        if (issue is null)
+        {
+            _clearIssues.Remove(project);
+        }
+        else
+        {
+            _clearIssues[project] = issue;
+        }
+    }
 
     public sealed record Target(TViewId ActiveView, ClashIssue Issue, bool ForceZone = false);
 
     public string Show<TPrepared>(TProject project, Target target, Func<ClashFocusMode, (TViewId ViewId, TPrepared Preview)> prepare, Func<TPrepared, (bool Zoomed, string Message)> show)
     {
         var (activeView, issue, forceZone) = target;
+        _clearIssues.Remove(project);
         _previews.TryGetValue(project, out Preview? previous);
         Preview? continuing = previous is not null && IsActive(previous, activeView) ? previous : null;
         ClashFocusMode lastMode = continuing?.LastMode ?? ClashFocusMode.LocalElement;
@@ -37,6 +52,7 @@ internal sealed class ClashReviewSession<TProject, TViewId>
 
     public void InvalidateFocus(TProject project)
     {
+        _clearIssues.Remove(project);
         if (_previews.TryGetValue(project, out Preview? preview))
         {
             _previews[project] = preview with { LastIssue = null, LastMode = ClashFocusMode.LocalElement, ZoomSucceeded = false };
@@ -47,7 +63,7 @@ internal sealed class ClashReviewSession<TProject, TViewId>
 
     /// <summary>
     /// True while the last successful zoom shows this clash's zone (the second zoom); switching views keeps it true.
-    /// Every correction button (cut, task, mark active, mark resolved) requires it.
+    /// Model edits and marking active require it. A verified clear row can be resolved without a zoom.
     /// </summary>
     public bool WasZoneZoomed(TProject project, ClashIssue issue) => WhyNotZoneZoomed(project, issue) is null;
 
@@ -62,7 +78,9 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         {
             return "already resolved";
         }
-        return WhyNotZoneZoomed(project, issue);
+        return _clearIssues.TryGetValue(project, out ClashIssue? clear) && ReferenceEquals(clear, issue)
+            ? null
+            : WhyNotZoneZoomed(project, issue);
     }
 
     private string? WhyNotZoneZoomed(TProject project, ClashIssue issue)
@@ -86,7 +104,11 @@ internal sealed class ClashReviewSession<TProject, TViewId>
         }
 
         issue.MarkedResolved = true;
-        _previews[project] = _previews[project] with { ClearPending = true };
+        _clearIssues.Remove(project);
+        if (_previews.TryGetValue(project, out Preview? preview) && ReferenceEquals(preview.LastIssue, issue))
+        {
+            _previews[project] = preview with { ClearPending = true };
+        }
         return true;
     }
 
@@ -110,10 +132,11 @@ internal sealed class ClashReviewSession<TProject, TViewId>
 
     public TProject[] RemoveClosedProjects(Func<TProject, bool> isClosed)
     {
-        TProject[] closed = _previews.Keys.Where(isClosed).ToArray();
+        TProject[] closed = _previews.Keys.Union(_clearIssues.Keys).Where(isClosed).ToArray();
         foreach (TProject project in closed)
         {
             _ = _previews.Remove(project);
+            _clearIssues.Remove(project);
         }
 
         return closed;

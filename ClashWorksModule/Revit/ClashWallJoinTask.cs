@@ -31,8 +31,9 @@ internal static class ClashWallJoinTask
         first.Element is Wall or Floor && second.Element is Wall or Floor
         && (IsLocalBasicWall(first) || IsLocalBasicWall(second));
 
-    public static ClashOpeningPreview BuildPreview(OpeningPreviewRequest request)
+    public static ClashOpeningPreview BuildPreview(OpeningPreviewRequest request, out bool noIntersection)
     {
+        noIntersection = false;
         if (IsUnchecked(request.First, request.Second))
         {
             return Preview(request.Issue, UncheckedText, canExecute: false, ClashMessageSeverity.Error);
@@ -54,7 +55,8 @@ internal static class ClashWallJoinTask
             try
             {
                 double common = pieces.Sum(piece => Math.Abs(piece.Volume));
-                string? refusal = common <= ClashOpeningGeometry.MinimumIntersectionVolume
+                noIntersection = common <= ClashOpeningGeometry.MinimumIntersectionVolume;
+                string? refusal = noIntersection
                     ? "Элементы уже не пересекаются."
                     : Refusal(request, settings, (common, TotalVolume(first), TotalVolume(second)), pieces);
                 ClashOpeningPreview preview = refusal is null

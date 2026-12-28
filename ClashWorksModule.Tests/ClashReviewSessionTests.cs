@@ -41,6 +41,43 @@ public sealed class ClashReviewSessionTests
     }
 
     [Fact]
+    public void VerifiedClearRowCanBeResolvedBeforeAnyZoom()
+    {
+        ClashIssue issue = CreateIssue("Clash 1");
+        _session.SetClearIssue(Project, issue);
+
+        Assert.True(_session.CanResolve(Project, issue));
+        Assert.False(_session.WasZoneZoomed(Project, issue));
+        Assert.False(_session.CanResolve("other project", issue));
+        Assert.False(_session.CanResolve(Project, issue with { }));
+        Assert.False(_session.TryResolve(Project, issue, () => false));
+        Assert.True(_session.TryResolve(Project, issue, () => true));
+        Assert.Equal(ClashStatus.Resolved, issue.Status);
+        Assert.False(_session.HasPendingClear(Project));
+    }
+
+    [Fact]
+    public void ClearPreviewAppliesOnlyToTheCheckedRowUntilReplacedOrInvalidated()
+    {
+        ClashIssue issue = CreateIssue("Clash 1");
+        Focus(issue, Original);
+        _session.SetClearIssue(Project, issue);
+        Assert.True(_session.CanResolve(Project, issue));
+        Assert.False(_session.WasZoneZoomed(Project, issue));
+
+        _session.SetClearIssue(Project, null);
+        Assert.False(_session.CanResolve(Project, issue));
+
+        _session.SetClearIssue(Project, issue);
+        Focus(CreateIssue("Clash 2"), Preview);
+        Assert.False(_session.CanResolve(Project, issue));
+
+        _session.SetClearIssue(Project, issue);
+        _session.InvalidateFocus(Project);
+        Assert.False(_session.CanResolve(Project, issue));
+    }
+
+    [Fact]
     public void CorrectionsAreAllowedOnlyAtTheClashZoneZoom()
     {
         ClashIssue issue = CreateIssue("Clash 1");

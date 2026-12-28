@@ -325,6 +325,10 @@ internal sealed class ClashFocusHandler(
 
         if (pendingUpdate is not null)
         {
+            if (pendingUpdate.UpdateOpeningPreview && request.Document.IsValidObject)
+            {
+                _review.SetClearIssue(request.Document, pendingUpdate.OpeningPreview is { AllLayersClear: true } clear ? clear.Issue : null);
+            }
             reportUpdate(pendingUpdate);
         }
         if (showMissingLinksDialog)
@@ -1075,9 +1079,12 @@ internal sealed class ClashFocusHandler(
             throw new ClashOpeningException("Статус «Исправлено» не записан. Приблизьте зону коллизии и повторите.");
         }
 
+        // A preview only enables the button. Recheck the current model before writing the report.
+        _review.SetClearIssue(request.Document, null);
         try
         {
             CheckLayersClear(request.Document, request.Issue);
+            _review.SetClearIssue(request.Document, request.Issue);
         }
         catch (ClashOpeningException ex) when (ex.Pair is not null && _lastFocus is { } focus
             && ReferenceEquals(focus.Issue, request.Issue) && focus.Document.Equals(request.Document))
