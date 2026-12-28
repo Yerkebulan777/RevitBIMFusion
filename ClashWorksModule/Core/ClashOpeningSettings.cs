@@ -41,11 +41,11 @@ internal sealed record ClashOpeningSettings(
     string FloorSymbolName = "",
     bool AutoFixMarkResolved = true,
     double MaxTrimMm = 1500,
-    double MaxOpeningDiagonalMm = 3000,
+    double MaxOpeningDiagonalMm = 1500,
     double MaxExcessFactor = 3,
     double MinHostThicknessMm = 100,
     double DuplicatePercent = 95,
-    double MinOpeningDiagonalMm = 0,
+    double MinOpeningDiagonalMm = 150,
     double WallEdgeMarginMm = 0,
     double FloorEdgeMarginMm = 0)
 {

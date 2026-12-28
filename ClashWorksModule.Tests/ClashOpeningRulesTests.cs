@@ -57,8 +57,8 @@ public sealed class ClashOpeningRulesTests
         Assert.Null(ClashOpeningRules.RefuseClash(Clash(ClashOpeningServiceKind.Equipment, 4000, 200, minZMm: 0, maxZMm: 100), Settings, FeetPerMm));
 
     [Theory]
-    [InlineData(1800, 2400, null)] // exactly 3000 mm
-    [InlineData(3100, 100, "Диагональ коллизии превышает 3000 мм.")]
+    [InlineData(900, 1200, null)] // exactly 1500 mm
+    [InlineData(1500, 100, "Диагональ коллизии превышает 1500 мм.")]
     public void LongClashIsLeftByHandByItsDiagonal(double widthMm, double heightMm, string? message)
     {
         var pipe = Clash(ClashOpeningServiceKind.Pipe, widthMm, heightMm);
@@ -149,9 +149,9 @@ public sealed class ClashOpeningRulesTests
     }
 
     [Theory]
-    [InlineData(nameof(ClashOpeningMode.Opening), 1800, 2400, null)] // exactly 3000 mm
-    [InlineData(nameof(ClashOpeningMode.Opening), 3000, 3000, "Диагональ отверстия превышает 3000 мм. Сделайте вручную.")]
-    [InlineData(nameof(ClashOpeningMode.Task), 3000, 3000, "Диагональ задания превышает 3000 мм. Сделайте вручную.")]
+    [InlineData(nameof(ClashOpeningMode.Opening), 900, 1200, null)] // exactly 1500 mm
+    [InlineData(nameof(ClashOpeningMode.Opening), 1500, 1500, "Диагональ отверстия превышает 1500 мм. Сделайте вручную.")]
+    [InlineData(nameof(ClashOpeningMode.Task), 1500, 1500, "Диагональ задания превышает 1500 мм. Сделайте вручную.")]
     public void OversizedOpeningIsLeftByHand(string mode, double widthMm, double heightMm, string? message)
     {
         var plan = new ClashOpeningPlanFacts(Enum.Parse<ClashOpeningMode>(mode), [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(widthMm, heightMm), PlacesNew: true, true, NoEdgeRule);
