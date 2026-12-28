@@ -130,6 +130,59 @@ public sealed partial class ClashReviewWindow : Window
         }
     }
 
+    // A narrow window moves the side panel under the table: links and preview on the left, buttons and messages on the right.
+    private void OnWindowSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        // Below this width the 280 side column leaves the table less than about 380.
+        bool stacked = args.NewSize.Width < 720;
+        if (stacked)
+        {
+            SideColumn.Width = GridLength.Auto;
+            SideSecondColumn.Width = new GridLength(1, GridUnitType.Star);
+            Grid.SetColumnSpan(TableArea, 2);
+
+            double preferredHeight = args.NewSize.Height * 0.3;
+            double raisedHeight = Math.Max(130, preferredHeight);
+            SidePanel.Height = Math.Min(200, raisedHeight);
+            SidePanel.Margin = new Thickness(0, 8, 0, 0);
+            Grid.SetRow(SidePanel, 3);
+            Grid.SetColumn(SidePanel, 0);
+            Grid.SetColumnSpan(SidePanel, 2);
+
+            LinksScroll.MaxHeight = 60;
+            // A short panel shrinks the preview instead of clipping it.
+            PreviewRow.MinHeight = 0;
+            ActionsRow.Height = new GridLength(0);
+            Grid.SetRowSpan(SidePreview, 3);
+            SideActions.Margin = new Thickness(8, 0, 0, 0);
+            Grid.SetRow(SideActions, 0);
+            Grid.SetRowSpan(SideActions, 4);
+            Grid.SetColumn(SideActions, 1);
+        }
+        else
+        {
+            SideColumn.Width = new GridLength(280);
+            SideSecondColumn.Width = new GridLength(0);
+            Grid.SetColumnSpan(TableArea, 1);
+
+            SidePanel.Height = double.NaN;
+            SidePanel.Margin = new Thickness(12, 0, 0, 0);
+            Grid.SetRow(SidePanel, 2);
+            Grid.SetColumn(SidePanel, 1);
+            Grid.SetColumnSpan(SidePanel, 1);
+
+            LinksScroll.MaxHeight = 110;
+            PreviewRow.MinHeight = 96;
+            // The buttons' height and gap stay out of the two star rows, so preview and messages split the rest equally.
+            ActionsRow.Height = new GridLength(46);
+            Grid.SetRowSpan(SidePreview, 1);
+            SideActions.Margin = new Thickness(0, 8, 0, 0);
+            Grid.SetRow(SideActions, 2);
+            Grid.SetRowSpan(SideActions, 2);
+            Grid.SetColumn(SideActions, 0);
+        }
+    }
+
     // The handler alternates element/clash-zone zoom on repeated requests for the same clash.
     private void FocusIssue(object sender, RoutedEventArgs args) => _viewModel.FocusCommand.Execute(null);
 

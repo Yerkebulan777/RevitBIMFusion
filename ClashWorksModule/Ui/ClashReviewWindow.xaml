@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:core="clr-namespace:ClashWorksModule.Core"
              Title="Коллизии" WindowStartupLocation="CenterOwner"
-             Width="860" Height="720" MinWidth="800" MinHeight="520"
+             Width="860" Height="720" MinWidth="480" MinHeight="520" SizeChanged="OnWindowSizeChanged"
              Style="{DynamicResource PluginSurface}" Background="White" Foreground="#263342">
     <Window.Resources>
         <ResourceDictionary>
@@ -92,13 +92,13 @@
         </Grid.Style>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="280" />
+            <!-- OnWindowSizeChanged sets every size and margin that differs between the wide and the narrow layout. -->
+            <ColumnDefinition x:Name="SideColumn" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -168,177 +168,189 @@
             </StackPanel>
         </StackPanel>
 
-        <!-- Округление из PluginSurface скрывает разделители при дробной ширине столбцов. -->
-        <DataGrid x:Name="Issues" Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True"
-                  CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Extended"
-                  Background="White" Foreground="#263342" MinRowHeight="32" ColumnHeaderHeight="34"
-                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                  VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
-                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                  SelectionChanged="OnIssueSelectionChanged" PreviewKeyDown="FocusIssueOnEnter" Sorting="SortIssues" AutomationProperties.Name="Коллизии"
-                  UseLayoutRounding="False"
-                  GridLinesVisibility="All" BorderBrush="#ABABAB" BorderThickness="1"
-                  VerticalGridLinesBrush="{StaticResource LineBrush}"
-                  HorizontalGridLinesBrush="{StaticResource LineBrush}">
-            <DataGrid.Resources>
-                <Style TargetType="DataGridColumnHeader">
-                    <Setter Property="Background" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="HorizontalContentAlignment" Value="Center" />
-                    <Setter Property="BorderBrush" Value="#BEBEBE" />
-                    <Setter Property="BorderThickness" Value="0,0,1,1" />
-                </Style>
-                <Style x:Key="WrappedCellText" TargetType="TextBlock">
-                    <Setter Property="TextWrapping" Value="Wrap" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                    <Setter Property="Padding" Value="5,3" />
-                </Style>
-                <Style x:Key="CenteredCellText" TargetType="TextBlock" BasedOn="{StaticResource WrappedCellText}">
-                    <Setter Property="TextAlignment" Value="Center" />
-                    <Setter Property="Padding" Value="2,3" />
-                </Style>
-                <Style x:Key="NameCellText" TargetType="TextBlock" BasedOn="{StaticResource WrappedCellText}">
-                    <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                </Style>
-            </DataGrid.Resources>
-            <DataGrid.RowStyle>
-                <Style TargetType="DataGridRow">
-                    <EventSetter Event="MouseDoubleClick" Handler="FocusIssue" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsLinkMissing}" Value="True">
-                            <Setter Property="IsEnabled" Value="False" />
-                            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-                            <Setter Property="ToolTip" Value="Связь не найдена" />
-                            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </DataGrid.RowStyle>
-            <DataGrid.GroupStyle>
-                <GroupStyle>
-                    <GroupStyle.HeaderTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" Padding="8,4" Background="#EFF1F3" />
-                        </DataTemplate>
-                    </GroupStyle.HeaderTemplate>
-                </GroupStyle>
-            </DataGrid.GroupStyle>
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="№" Binding="{Binding Number}" Width="2*" MinWidth="40"
-                                    ElementStyle="{StaticResource CenteredCellText}" />
-                <DataGridTextColumn Header="Этаж" Binding="{Binding ListPlacement.Level.Label}"
-                                    SortMemberPath="ListPlacement.Level.Elevation" Width="3*" MinWidth="60"
-                                    ElementStyle="{StaticResource CenteredCellText}" />
-                <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="5*" MinWidth="70"
-                                    ElementStyle="{StaticResource NameCellText}" />
-                <DataGridTextColumn Header="Элемент 2" Binding="{Binding SecondElementName}" Width="5*" MinWidth="70"
-                                    ElementStyle="{StaticResource NameCellText}" />
-                <DataGridTextColumn Header="Файл связи" Binding="{Binding LinkFile}" Width="5*" MinWidth="70"
-                                    ElementStyle="{StaticResource NameCellText}" />
-                <DataGridTextColumn Header="Группа" Binding="{Binding WallGroupLabel}" SortMemberPath="WallGroupLabel"
-                                    Width="3*" MinWidth="68">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource CenteredCellText}">
-                            <Setter Property="ToolTip" Value="{Binding WallGroupToolTip}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Cut}">
-                                    <Setter Property="Foreground" Value="#1E6F3D" />
-                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Skip}">
-                                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Manual}">
-                                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-            </DataGrid.Columns>
-        </DataGrid>
+        <Grid x:Name="TableArea" Grid.Row="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-        <Border Grid.Row="3" Margin="0,8,0,0" Padding="12" Background="#F7F9FB" CornerRadius="5"
-                BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
-                Visibility="{Binding IsChecked, ElementName=AutoFixPanelToggle, Converter={StaticResource BoolToVisibility}}">
-            <DockPanel>
-                <Button DockPanel.Dock="Right" VerticalAlignment="Center" Height="32" Padding="12,0" Margin="12,0,0,0"
-                        FontWeight="SemiBold" Command="{Binding AutoFixCommand}" Content="Запустить…"
-                        ToolTipService.ShowOnDisabled="True"
-                        ToolTip="Нужны отчёт и его модель. Перед запуском появится подтверждение." />
-                <StackPanel>
-                    <TextBlock FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"
-                               ToolTip="Режим меняется в окне «Настройки»">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Text" Value="Вырезание отверстий" />
+            <!-- Округление из PluginSurface скрывает разделители при дробной ширине столбцов. -->
+            <DataGrid x:Name="Issues" AutoGenerateColumns="False" IsReadOnly="True"
+                      CanUserAddRows="False" RowHeaderWidth="0" SelectionMode="Extended"
+                      Background="White" Foreground="#263342" MinRowHeight="32" ColumnHeaderHeight="34"
+                      ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                      VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
+                      VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                      SelectionChanged="OnIssueSelectionChanged" PreviewKeyDown="FocusIssueOnEnter" Sorting="SortIssues" AutomationProperties.Name="Коллизии"
+                      UseLayoutRounding="False"
+                      GridLinesVisibility="All" BorderBrush="#ABABAB" BorderThickness="1"
+                      VerticalGridLinesBrush="{StaticResource LineBrush}"
+                      HorizontalGridLinesBrush="{StaticResource LineBrush}">
+                <DataGrid.Resources>
+                    <Style TargetType="DataGridColumnHeader">
+                        <Setter Property="Background" Value="White" />
+                        <Setter Property="FontWeight" Value="SemiBold" />
+                        <Setter Property="HorizontalContentAlignment" Value="Center" />
+                        <Setter Property="BorderBrush" Value="#BEBEBE" />
+                        <Setter Property="BorderThickness" Value="0,0,1,1" />
+                    </Style>
+                    <Style x:Key="WrappedCellText" TargetType="TextBlock">
+                        <Setter Property="TextWrapping" Value="Wrap" />
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                        <Setter Property="Padding" Value="5,3" />
+                    </Style>
+                    <Style x:Key="CenteredCellText" TargetType="TextBlock" BasedOn="{StaticResource WrappedCellText}">
+                        <Setter Property="TextAlignment" Value="Center" />
+                        <Setter Property="Padding" Value="2,3" />
+                    </Style>
+                    <Style x:Key="NameCellText" TargetType="TextBlock" BasedOn="{StaticResource WrappedCellText}">
+                        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    </Style>
+                </DataGrid.Resources>
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow">
+                        <EventSetter Event="MouseDoubleClick" Handler="FocusIssue" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsLinkMissing}" Value="True">
+                                <Setter Property="IsEnabled" Value="False" />
+                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                <Setter Property="ToolTip" Value="Связь не найдена" />
+                                <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.GroupStyle>
+                    <GroupStyle>
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" Padding="8,4" Background="#EFF1F3" />
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </DataGrid.GroupStyle>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="№" Binding="{Binding Number}" Width="2*" MinWidth="40"
+                                        ElementStyle="{StaticResource CenteredCellText}" />
+                    <DataGridTextColumn Header="Этаж" Binding="{Binding ListPlacement.Level.Label}"
+                                        SortMemberPath="ListPlacement.Level.Elevation" Width="3*" MinWidth="60"
+                                        ElementStyle="{StaticResource CenteredCellText}" />
+                    <DataGridTextColumn Header="Элемент 1" Binding="{Binding FirstElementName}" Width="5*" MinWidth="70"
+                                        ElementStyle="{StaticResource NameCellText}" />
+                    <DataGridTextColumn Header="Элемент 2" Binding="{Binding SecondElementName}" Width="5*" MinWidth="70"
+                                        ElementStyle="{StaticResource NameCellText}" />
+                    <DataGridTextColumn Header="Файл связи" Binding="{Binding LinkFile}" Width="5*" MinWidth="70"
+                                        ElementStyle="{StaticResource NameCellText}" />
+                    <DataGridTextColumn Header="Группа" Binding="{Binding WallGroupLabel}" SortMemberPath="WallGroupLabel"
+                                        Width="3*" MinWidth="68">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource CenteredCellText}">
+                                <Setter Property="ToolTip" Value="{Binding WallGroupToolTip}" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding LocalHostModeIndex}" Value="1">
-                                        <Setter Property="Text" Value="Создание заданий" />
+                                    <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Cut}">
+                                        <Setter Property="Foreground" Value="#1E6F3D" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
-                               Text="{Binding WallGroupsSummaryText}">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasUnassignedWallPrefixes}" Value="True">
+                                    <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Skip}">
+                                        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Manual}">
                                         <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
-                               Text="Обрабатывает всю группу «Авто» в отчёте, без учёта фильтров и выделения." />
-                </StackPanel>
-            </DockPanel>
-        </Border>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
 
-        <Border Grid.Row="4" Visibility="{Binding IsFixPanelOpen, Converter={StaticResource BoolToVisibility}}"
-                Margin="0,8,0,0" Padding="8" Background="#F7F9FB" CornerRadius="5"
-                BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
-            <UniformGrid Rows="1" MinHeight="40">
-                <Button Tag="&#xE91B;" FontWeight="SemiBold" Margin="0,0,4,0" Padding="4,0"
-                        Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
-                        ToolTipService.ShowOnDisabled="True" ToolTip="{Binding OpeningToolTip}" />
-                <Button Margin="2,0,2,0" Padding="4,0"
-                        Command="{Binding ActiveCommand}" Content="{Binding ActiveButtonText}"
-                        ToolTipService.ShowOnDisabled="True"
-                        ToolTip="«Активн.» запрещает исправлять коллизию и записывается в отчёт. Сначала откройте строку ещё раз">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource ToolbarAction}">
-                            <Setter Property="Tag" Value="&#xE769;" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsSelectedActive}" Value="True">
-                                    <Setter Property="Tag" Value="&#xE7A7;" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-                <Button Tag="&#xE73E;" Margin="4,0,0,0" Padding="4,0"
-                        Command="{Binding ResolveCommand}" Content="Пометить решённым"
-                        ToolTipService.ShowOnDisabled="True" ToolTip="Откройте строку ещё раз, чтобы приблизить коллизию" />
-            </UniformGrid>
-        </Border>
+            <Border Grid.Row="1" Margin="0,8,0,0" Padding="12" Background="#F7F9FB" CornerRadius="5"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                    Visibility="{Binding IsChecked, ElementName=AutoFixPanelToggle, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" VerticalAlignment="Center" Height="32" Padding="12,0" Margin="12,0,0,0"
+                            FontWeight="SemiBold" Command="{Binding AutoFixCommand}" Content="Запустить…"
+                            ToolTipService.ShowOnDisabled="True"
+                            ToolTip="Нужны отчёт и его модель. Перед запуском появится подтверждение." />
+                    <StackPanel>
+                        <TextBlock FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"
+                                   ToolTip="Режим меняется в окне «Настройки»">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="Вырезание отверстий" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding LocalHostModeIndex}" Value="1">
+                                            <Setter Property="Text" Value="Создание заданий" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="{Binding WallGroupsSummaryText}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasUnassignedWallPrefixes}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="Обрабатывает всю группу «Авто» в отчёте, без учёта фильтров и выделения." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
 
-        <Grid Grid.Column="1" Grid.Row="2" Grid.RowSpan="3" Margin="12,0,0,0">
+            <Border Grid.Row="2" Visibility="{Binding IsFixPanelOpen, Converter={StaticResource BoolToVisibility}}"
+                    Margin="0,8,0,0" Padding="8" Background="#F7F9FB" CornerRadius="5"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                <UniformGrid Rows="1" MinHeight="40">
+                    <Button Tag="&#xE91B;" FontWeight="SemiBold" Margin="0,0,4,0" Padding="4,0"
+                            Command="{Binding OpeningCommand}" Content="{Binding OpeningButtonText}"
+                            ToolTipService.ShowOnDisabled="True" ToolTip="{Binding OpeningToolTip}" />
+                    <Button Margin="2,0,2,0" Padding="4,0"
+                            Command="{Binding ActiveCommand}" Content="{Binding ActiveButtonText}"
+                            ToolTipService.ShowOnDisabled="True"
+                            ToolTip="«Активн.» запрещает исправлять коллизию и записывается в отчёт. Сначала откройте строку ещё раз">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ToolbarAction}">
+                                <Setter Property="Tag" Value="&#xE769;" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSelectedActive}" Value="True">
+                                        <Setter Property="Tag" Value="&#xE7A7;" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Tag="&#xE73E;" Margin="4,0,0,0" Padding="4,0"
+                            Command="{Binding ResolveCommand}" Content="Пометить решённым"
+                            ToolTipService.ShowOnDisabled="True" ToolTip="Откройте строку ещё раз, чтобы приблизить коллизию" />
+                </UniformGrid>
+            </Border>
+        </Grid>
+
+        <Grid x:Name="SidePanel" Grid.Column="1" Grid.Row="2">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" MinHeight="96" MaxHeight="200" />
-                <RowDefinition Height="Auto" />
+                <RowDefinition x:Name="PreviewRow" Height="*" MaxHeight="200" />
+                <RowDefinition x:Name="ActionsRow" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="SideSecondColumn" />
+            </Grid.ColumnDefinitions>
             <Border Margin="0,0,0,8" Padding="10,6" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
                     Visibility="{Binding HasLinkRows, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel>
                     <TextBlock FontWeight="SemiBold" Margin="0,0,0,2" Text="Связи в проверке" />
-                    <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="LinksScroll" VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding LinkRows}" AutomationProperties.Name="Связи в проверке">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -364,7 +376,7 @@
                     </ScrollViewer>
                 </StackPanel>
             </Border>
-            <Border Grid.Row="1" Background="#F6F6F6" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+            <Border x:Name="SidePreview" Grid.Row="1" Background="#F6F6F6" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
                 <Grid>
                     <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="Нет снимка">
                         <TextBlock.Style>
@@ -381,90 +393,92 @@
                     <Image x:Name="Preview" Stretch="Uniform" AutomationProperties.Name="Снимок коллизии" />
                 </Grid>
             </Border>
-            <UniformGrid Grid.Row="2" Columns="2" Height="38" Margin="0,8,0,0">
-                <ToggleButton Margin="0,0,4,0" Padding="6,0" FontSize="13"
-                              Checked="OnFixPanelOpened" IsChecked="{Binding IsFixPanelOpen, Mode=TwoWay}">
-                    <ToggleButton.Style>
-                        <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
-                            <Setter Property="Content" Value="Исправить" />
-                            <Setter Property="Tag" Value="&#xE90F;" />
-                            <Setter Property="ToolTip" Value="Панель ручного исправления" />
-                            <Style.Triggers>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter Property="Content" Value="Скрыть" />
-                                    <Setter Property="Tag" Value="&#xE711;" />
-                                    <Setter Property="ToolTip" Value="Скрыть панель исправления" />
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ToggleButton.Style>
-                </ToggleButton>
-                <ToggleButton x:Name="AutoFixPanelToggle" Checked="OnAutoFixOpened" Margin="4,0,0,0"
-                              Tag="&#xE768;" Content="Авто" Padding="6,0" FontSize="13"
-                              ToolTip="Панель автоисправления" />
-            </UniformGrid>
-            <ScrollViewer Grid.Row="3" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <Border Background="{StaticResource ToolbarBrush}" Padding="12,8">
-                        <Border.Style>
-                            <Style TargetType="Border">
+            <DockPanel x:Name="SideActions" Grid.Row="2">
+                <UniformGrid DockPanel.Dock="Top" Columns="2" Height="38">
+                    <ToggleButton Margin="0,0,4,0" Padding="6,0" FontSize="13"
+                                  Checked="OnFixPanelOpened" IsChecked="{Binding IsFixPanelOpen, Mode=TwoWay}">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                                <Setter Property="Content" Value="Исправить" />
+                                <Setter Property="Tag" Value="&#xE90F;" />
+                                <Setter Property="ToolTip" Value="Панель ручного исправления" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IssueCountText}" Value="">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter Property="Content" Value="Скрыть" />
+                                        <Setter Property="Tag" Value="&#xE711;" />
+                                        <Setter Property="ToolTip" Value="Скрыть панель исправления" />
+                                    </Trigger>
                                 </Style.Triggers>
                             </Style>
-                        </Border.Style>
-                        <TextBlock TextWrapping="Wrap" Text="{Binding IssueCountText}" />
-                    </Border>
-                    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap"
-                               Text="{Binding OpeningSummaryText}"
-                               Visibility="{Binding OpeningSummaryVisible, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock.Style>
-                            <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Success}">
-                                        <Setter Property="Foreground" Value="#1E6F3D" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
-                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Error}">
-                                        <Setter Property="Foreground" Value="Firebrick" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding StatusText}">
-                        <TextBlock.Style>
-                            <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding StatusSeverity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
-                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding StatusSeverity}" Value="{x:Static core:ClashMessageSeverity.Error}">
-                                        <Setter Property="Foreground" Value="Firebrick" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Text="{Binding SelectedItem.Comment, ElementName=Issues}" />
-                </StackPanel>
-            </ScrollViewer>
+                        </ToggleButton.Style>
+                    </ToggleButton>
+                    <ToggleButton x:Name="AutoFixPanelToggle" Checked="OnAutoFixOpened" Margin="4,0,0,0"
+                                  Tag="&#xE768;" Content="Авто" Padding="6,0" FontSize="13"
+                                  ToolTip="Панель автоисправления" />
+                </UniformGrid>
+                <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Border Background="{StaticResource ToolbarBrush}" Padding="12,8">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IssueCountText}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock TextWrapping="Wrap" Text="{Binding IssueCountText}" />
+                        </Border>
+                        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Text="{Binding OpeningSummaryText}"
+                                   Visibility="{Binding OpeningSummaryVisible, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock.Style>
+                                <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Success}">
+                                            <Setter Property="Foreground" Value="#1E6F3D" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
+                                            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Error}">
+                                            <Setter Property="Foreground" Value="Firebrick" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding StatusText}">
+                            <TextBlock.Style>
+                                <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding StatusSeverity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
+                                            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding StatusSeverity}" Value="{x:Static core:ClashMessageSeverity.Error}">
+                                            <Setter Property="Foreground" Value="Firebrick" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Text="{Binding SelectedItem.Comment, ElementName=Issues}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
         </Grid>
 
-        <DockPanel Grid.Row="5" Grid.Column="0" Margin="0,8,0,0">
+        <DockPanel Grid.Row="4" Grid.Column="0" Margin="0,8,0,0">
             <Button DockPanel.Dock="Left" Height="38" Padding="8,0"
                     Tag="&#xE8E5;" Command="{Binding OpenReportCommand}" Content="{Binding ReportButtonText}" />
             <TextBlock VerticalAlignment="Center" Margin="12,0,0,0" Foreground="Firebrick" FontSize="11" TextWrapping="Wrap"
                        Text="Проверьте значения в окне «Настройки»."
                        Visibility="{Binding HasSettingsError, Converter={StaticResource BoolToVisibility}}" />
         </DockPanel>
-        <DockPanel Grid.Row="5" Grid.Column="1" Margin="12,8,0,0">
+        <DockPanel Grid.Row="4" Grid.Column="1" Margin="12,8,0,0">
             <Button DockPanel.Dock="Right" Height="38" Padding="12,0"
                     Tag="&#xE713;" Click="OpenSettingsWindow" Content="Настройки"
                     ToolTip="Режим, семейство, пороги и группы конструкций" />
