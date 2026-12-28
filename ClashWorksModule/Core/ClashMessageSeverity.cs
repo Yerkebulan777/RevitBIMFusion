@@ -1,6 +1,6 @@
 namespace ClashWorksModule.Core;
 
-public enum ClashMessageSeverity
+internal enum ClashMessageSeverity
 {
     Info,
     Warning,

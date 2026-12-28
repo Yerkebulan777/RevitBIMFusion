@@ -62,6 +62,7 @@ internal static class ClashOpeningPresentation
             Math.Round(info.ThicknessMm));
 
         double roundedElevation = Math.Round(info.ElevationMm);
+        // The round of a small negative is -0, which would print as "-0"; keep a plain zero.
         if (roundedElevation == 0)
         {
             roundedElevation = 0;

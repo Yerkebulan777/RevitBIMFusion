@@ -103,10 +103,6 @@ internal sealed class ClashOpeningException : InvalidOperationException
 {
     public BlockingPair? Pair { get; init; }
 
-    public ClashOpeningException()
-    {
-    }
-
     public ClashOpeningException(string message) : base(message)
     {
     }

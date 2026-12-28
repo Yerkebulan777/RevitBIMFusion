@@ -1510,7 +1510,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
         IEnumerable<ClashIssue> forbidden = issues
             .Where(issue => !issue.BlocksPlacement && issue.Status != ClashStatus.Resolved)
             .SelectMany(issue => issue.WithInner())
-            .Where(row => row.HasStatusCell && row.OwnStatus != ClashStatus.Resolved && !KeepsUserChoice(row));
+            .Where(row => row.HasStatusCell && row.OwnStatus != ClashStatus.Resolved);
         return WithTests(forbidden);
     }
 
@@ -1531,9 +1531,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
     // The report, or a later mark over it, does not say «Исправлено» yet.
     private static bool NeedsResolvedWrite(ClashIssue row) =>
         !row.MarkedResolved && (row.MarkedStatus is not null || row.ReportStatus != ClashStatus.Resolved);
-
-    // TODO(human): decide whether a manual «Снять активность» holds against the automatic mark.
-    private static bool KeepsUserChoice(ClashIssue row) => false;
 
     // The rows follow the report, or the status line says why they keep what the window knows.
     private void CompleteStatusMark(ClashStatusWrite write, string reportPath, string? reason)
