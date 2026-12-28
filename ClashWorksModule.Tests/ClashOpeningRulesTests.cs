@@ -230,11 +230,14 @@ public sealed class ClashOpeningRulesTests
         Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, side, 50 * FeetPerMm, isWall: true));
     }
 
-    // A wall's margin is measured from its ends only: at the top and bottom the opening just has to stay inside.
+    // A wall's margin is measured from its ends only: its top and bottom are not judged.
     [Theory]
-    [InlineData(true, 400, 900, true)] // at the top
-    [InlineData(true, 400, 950, false)] // across the top
+    [InlineData(true, 400, 950, true)] // across the top
+    [InlineData(true, 400, 970, true)] // mostly above the top
+    [InlineData(true, 400, -80, true)] // mostly below the base
     [InlineData(true, 50, 400, false)] // near an end
+    [InlineData(true, 50, 970, false)] // near an end, mostly above the top
+    [InlineData(true, 1100, 400, false)] // past an end
     [InlineData(false, 400, 900, false)] // a slab keeps the margin on every side
     public void WallKeepsTheMarginFromItsEndsOnly(bool isWall, double xMm, double yMm, bool kept)
     {
@@ -242,6 +245,38 @@ public sealed class ClashOpeningRulesTests
         ClashPlanEdge[] outline = Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000));
 
         Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, outline, 100 * FeetPerMm, isWall));
+    }
+
+    // Steeper than 45 degrees is an end of the wall, a shallower slope is its top.
+    [Theory]
+    [InlineData(200, 470, true)] // under the gable slope
+    [InlineData(200, 540, true)] // across the gable slope
+    [InlineData(550, 200, true)] // clear of the leaning end
+    [InlineData(650, 200, false)] // near the leaning end
+    public void SlopeIsAnEndOrATopByItsAngle(double xMm, double yMm, bool kept)
+    {
+        var opening = new Box3D(xMm * FeetPerMm, yMm * FeetPerMm, 0, (xMm + 200) * FeetPerMm, (yMm + 100) * FeetPerMm, 1);
+        ClashPlanEdge[] outline = Outline((0, 0), (1000, 0), (900, 500), (500, 700), (0, 500));
+
+        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, outline, 100 * FeetPerMm, isWall: true));
+    }
+
+    // Two joins split a side into three parts; the upper one comes first, so the covered stretches arrive out of order.
+    [Theory]
+    [InlineData(150, true)] // the lower seam
+    [InlineData(650, true)] // the upper seam
+    [InlineData(400, false)] // between them only the left part runs
+    public void EverySeamOfASplitFaceIsSkipped(double yMm, bool kept)
+    {
+        var opening = new Box3D(400 * FeetPerMm, yMm * FeetPerMm, 0, 600 * FeetPerMm, (yMm + 100) * FeetPerMm, 1);
+        ClashPlanEdge[] side =
+        [
+            .. Outline((0, 0), (500, 0), (500, 1000), (0, 1000)),
+            .. Outline((500, 600), (900, 600), (900, 800), (500, 800)),
+            .. Outline((500, 100), (900, 100), (900, 300), (500, 300)),
+        ];
+
+        Assert.Equal(kept, ClashOpeningRules.KeepsFromEdges(opening, side, 50 * FeetPerMm, isWall: true));
     }
 
     // At a corner the two sides of a wall differ in length, and the opening has to keep the margin on both.

@@ -126,7 +126,7 @@ internal static class ClashOpeningRules
 
     /// <summary>
     /// Whether the opening stands inside one side's contour, at least the margin away from its edges; standing exactly
-    /// at it is allowed. A wall keeps the margin sideways from its ends only, not from its top and bottom.
+    /// at it is allowed. A wall keeps the margin sideways from its ends only; its top and bottom are not judged.
     /// </summary>
     public static bool KeepsFromEdges(Box3D opening, IReadOnlyList<ClashPlanEdge> edges, double margin, bool isWall)
     {
@@ -134,18 +134,17 @@ internal static class ClashOpeningRules
 
         // Grown a tolerance short of the margin, so an edge standing exactly at it stays outside despite float noise.
         Box3D around = ClashOpeningSizing.ExpandWithClearance(opening, margin - ClashOpeningSizing.Tolerance, opening.MinZ, opening.MaxZ);
-        // At the top and bottom of a wall the opening may touch an edge but not cross it.
-        Box3D inside = ClashOpeningSizing.ExpandWithClearance(opening, -ClashOpeningSizing.Tolerance, opening.MinZ, opening.MaxZ);
-        Box3D sideways = around with { MinY = inside.MinY, MaxY = inside.MaxY };
+        // A wall's margin runs sideways, along the height the opening itself takes.
+        Box3D sideways = around with { MinY = opening.MinY + ClashOpeningSizing.Tolerance, MaxY = opening.MaxY - ClashOpeningSizing.Tolerance };
+        Box3D zone = isWall ? sideways : around;
         bool entered = outline.Any(edge =>
         {
             // An end of a wall is steeper than 45 degrees; its top, bottom and gable slopes are not.
             bool isEnd = Math.Abs(edge.To.Y - edge.From.Y) > Math.Abs(edge.To.X - edge.From.X);
-            Box3D wallZone = isEnd ? sideways : inside;
-            Box3D zone = isWall ? wallZone : around;
 
             // A segment enters the zone when its own box overlaps it and its line cuts it.
-            return Math.Max(edge.From.X, edge.To.X) > zone.MinX && Math.Min(edge.From.X, edge.To.X) < zone.MaxX
+            return (!isWall || isEnd)
+                && Math.Max(edge.From.X, edge.To.X) > zone.MinX && Math.Min(edge.From.X, edge.To.X) < zone.MaxX
                 && Math.Max(edge.From.Y, edge.To.Y) > zone.MinY && Math.Min(edge.From.Y, edge.To.Y) < zone.MaxY
                 && ClashOpeningDecision.LineCrosses(zone, edge.From, edge.To);
         });
@@ -159,6 +158,13 @@ internal static class ClashOpeningRules
         double x = (opening.MinX + opening.MaxX) / 2;
         // Just above the centre, which often stands level with a vertex: vertices that meet there need not match to the last bit.
         double y = ((opening.MinY + opening.MaxY) / 2) + (2 * ClashOpeningSizing.Tolerance);
+        if (isWall && outline.Count > 0)
+        {
+            // Past the top or the bottom of a wall, the ray is taken at the nearest height the wall has.
+            double bottom = outline.Min(edge => Math.Min(edge.From.Y, edge.To.Y));
+            double top = outline.Max(edge => Math.Max(edge.From.Y, edge.To.Y));
+            y = Math.Max(bottom + (2 * ClashOpeningSizing.Tolerance), Math.Min(y, top - (2 * ClashOpeningSizing.Tolerance)));
+        }
         return outline.Count(edge => (edge.From.Y > y) != (edge.To.Y > y)
             && x < edge.From.X + ((edge.To.X - edge.From.X) * (y - edge.From.Y) / (edge.To.Y - edge.From.Y))) % 2 == 1;
     }
