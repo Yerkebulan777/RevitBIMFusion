@@ -266,34 +266,18 @@ internal static class ClashOpeningGeometry
             List<ClashPlanEdge> edges = [];
             foreach (Reference reference in faces)
             {
-                if (hostObject.GetGeometryObjectFromReference(reference) is not PlanarFace face)
-                {
-                    throw Unmeasured();
-                }
-
-                using (face)
-                {
-                    // The outer loop is the one that spans the most.
-                    edges.AddRange(face.GetEdgesAsCurveLoops()
-                        .Select(loop => loop.SelectMany(curve => CurveHelper.TessellateSegments(curve, 0))
-                            .Select(segment => new ClashPlanEdge(Place(segment.Start), Place(segment.End)))
-                            .ToArray())
-                        .OrderByDescending(Span)
-                        .First());
-                }
+                using PlanarFace face = hostObject.GetGeometryObjectFromReference(reference) as PlanarFace ?? throw Unmeasured();
+                IEnumerable<IReadOnlyList<(XYZ Start, XYZ End)>> loops = face.GetEdgesAsCurveLoops().Select(Segments);
+                IReadOnlyList<(XYZ Start, XYZ End)> outer = SlabEdgeGaps.LargestLoop(loops) ?? throw Unmeasured();
+                edges.AddRange(outer.Select(segment => new ClashPlanEdge((segment.Start.X, segment.Start.Y), (segment.End.X, segment.End.Y))));
             }
             return edges.Count > 0 ? [.. edges] : throw Unmeasured();
         }
 
-        (double X, double Y) Place(XYZ point)
-        {
-            XYZ placed = toOpening.OfPoint(host.ToProject?.OfPoint(point) ?? point);
-            return (placed.X, placed.Y);
-        }
+        IReadOnlyList<(XYZ Start, XYZ End)> Segments(CurveLoop loop) =>
+            [.. loop.SelectMany(curve => CurveHelper.TessellateSegments(curve, 0)).Select(segment => (Place(segment.Start), Place(segment.End)))];
 
-        static double Span(ClashPlanEdge[] loop) =>
-            (loop.Max(edge => edge.From.X) - loop.Min(edge => edge.From.X))
-            * (loop.Max(edge => edge.From.Y) - loop.Min(edge => edge.From.Y));
+        XYZ Place(XYZ point) => toOpening.OfPoint(host.ToProject?.OfPoint(point) ?? point);
 
         static ClashOpeningException Unmeasured() => new("Не удалось измерить края конструкции.");
     }

@@ -143,7 +143,7 @@ public sealed class ClashOpeningRulesTests
     {
         ClashOpeningFacts tray = Clash(ClashOpeningServiceKind.Tray, 200, 200);
         ClashOpeningFacts sunk = Clash(ClashOpeningServiceKind.Equipment, 200, 200, minZMm: 0, maxZMm: 100);
-        var inPlace = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [tray, sunk], Sized(4000, 4000), PlacesNew: false);
+        var inPlace = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [tray, sunk], Sized(4000, 4000), PlacesNew: false, true, NoEdgeRule);
 
         Assert.Null(ClashOpeningRules.RefusePlan(inPlace, Settings, FeetPerMm));
     }
@@ -154,7 +154,7 @@ public sealed class ClashOpeningRulesTests
     [InlineData(nameof(ClashOpeningMode.Task), 3000, 3000, "Диагональ задания превышает 3000 мм. Сделайте вручную.")]
     public void OversizedOpeningIsLeftByHand(string mode, double widthMm, double heightMm, string? message)
     {
-        var plan = new ClashOpeningPlanFacts(Enum.Parse<ClashOpeningMode>(mode), [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(widthMm, heightMm), PlacesNew: true);
+        var plan = new ClashOpeningPlanFacts(Enum.Parse<ClashOpeningMode>(mode), [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(widthMm, heightMm), PlacesNew: true, true, NoEdgeRule);
 
         ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings, FeetPerMm);
 
@@ -168,7 +168,7 @@ public sealed class ClashOpeningRulesTests
     [InlineData(60, 30, 40, "Диагональ отверстия меньше 60 мм. Сделайте вручную.")]
     public void UndersizedOpeningIsLeftByHand(double minMm, double widthMm, double heightMm, string? message)
     {
-        var plan = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [Clash(ClashOpeningServiceKind.Pipe, 20, 20)], Sized(widthMm, heightMm), PlacesNew: true);
+        var plan = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [Clash(ClashOpeningServiceKind.Pipe, 20, 20)], Sized(widthMm, heightMm), PlacesNew: true, true, NoEdgeRule);
 
         ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings with { MinOpeningDiagonalMm = minMm }, FeetPerMm);
 
@@ -221,8 +221,8 @@ public sealed class ClashOpeningRulesTests
     [InlineData(900, false)] // the second side starts past the opening
     public void EverySideOfTheHostKeepsTheMargin(double secondSideStartMm, bool allowed)
     {
-        var plan = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(500, 500), PlacesNew: true,
-            HostSides:
+        var plan = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(500, 500), PlacesNew: true, HostIsWall: true,
+            () =>
             [
                 Outline((-200, -200), (2000, -200), (2000, 1000), (-200, 1000)),
                 Outline((secondSideStartMm, -200), (2000, -200), (2000, 1000), (secondSideStartMm, 1000)),
@@ -239,7 +239,7 @@ public sealed class ClashOpeningRulesTests
     public void EdgeMarginIsTheOneOfTheHost(bool isWall, bool allowed)
     {
         var plan = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(500, 500),
-            PlacesNew: true, isWall, [Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000))]);
+            PlacesNew: true, isWall, () => [Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000))]);
 
         ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings with { WallEdgeMarginMm = 100 }, FeetPerMm);
 
@@ -262,7 +262,11 @@ public sealed class ClashOpeningRulesTests
     }
 
     private static ClashOpeningRefusal? RefuseNewPlan(params ClashOpeningFacts[] clashes) =>
-        ClashOpeningRules.RefusePlan(new ClashOpeningPlanFacts(ClashOpeningMode.Opening, clashes, Sized(500, 500), PlacesNew: true), Settings, FeetPerMm);
+        ClashOpeningRules.RefusePlan(new ClashOpeningPlanFacts(ClashOpeningMode.Opening, clashes, Sized(500, 500), PlacesNew: true, true, NoEdgeRule), Settings, FeetPerMm);
+
+    // Edges cost a geometry read: a plan with no margin, or refused by an earlier rule, must not ask for them.
+    private static IReadOnlyList<IReadOnlyList<ClashPlanEdge>> NoEdgeRule() =>
+        throw new InvalidOperationException("Host edges were measured where no edge rule applies.");
 
     // The host faces are at Z 0 and 200 mm; a service through it runs from -10 to 210.
     private static ClashOpeningFacts Clash(ClashOpeningServiceKind kind, double widthMm, double heightMm, double minZMm = -10, double maxZMm = 210)

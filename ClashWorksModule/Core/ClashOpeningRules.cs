@@ -42,15 +42,15 @@ internal readonly record struct ClashPlanEdge((double X, double Y) From, (double
 
 /// <summary>
 /// The plan as the rules read it: its clashes, the box it asks for, and whether it places anything new.
-/// <see cref="HostSides"/>, a contour per host side, are measured only when an edge margin is set for the host.
+/// <see cref="MeasureHostSides"/> gives a contour per host side; it is called only where an edge margin applies.
 /// </summary>
 internal sealed record ClashOpeningPlanFacts(
     ClashOpeningMode Mode,
     IReadOnlyList<ClashOpeningFacts> Clashes,
     Box3D Sized,
     bool PlacesNew,
-    bool HostIsWall = true,
-    IReadOnlyList<IReadOnlyList<ClashPlanEdge>>? HostSides = null);
+    bool HostIsWall,
+    Func<IReadOnlyList<IReadOnlyList<ClashPlanEdge>>> MeasureHostSides);
 
 /// <summary>
 /// The refusals of the opening rules («Правила коротко» in the guide), read in one fixed order over measured facts. Revit
@@ -118,8 +118,7 @@ internal static class ClashOpeningRules
         }
 
         double marginMm = settings.GetEdgeMarginMm(plan.HostIsWall);
-        bool tooClose = marginMm > 0
-            && (plan.HostSides is not { Count: > 0 } sides || !sides.All(side => KeepsFromEdges(plan.Sized, side, marginMm * feetPerMm)));
+        bool tooClose = marginMm > 0 && !plan.MeasureHostSides().All(side => KeepsFromEdges(plan.Sized, side, marginMm * feetPerMm));
         return tooClose
             ? new ClashOpeningRefusal($"До края конструкции меньше {marginMm} мм. Сделайте вручную.")
             : null;
