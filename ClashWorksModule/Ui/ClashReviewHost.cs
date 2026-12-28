@@ -200,6 +200,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
     public void ForgetUnresolvedLinks() => _focusHandler.ForgetUnresolvedLinks();
 
     public bool IsolateClash { set => _focusHandler.IsolateClash = value; }
+    public bool HighlightClash { set => _focusHandler.HighlightClash = value; }
 
     public bool ConfirmAutoFix(ClashAutoFixPlan plan)
     {
@@ -294,6 +295,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
             new ClashAutoFixStepRequest(report, step.Issue, step.Settings, step.IsFirstStep, step.WallGroupSettings, step.IsCancelled),
         ClashPaneRefreshView when _activeDocument is { } active => new ClashRefreshViewRequest(active),
         ClashPaneApplyIsolation when _reportDocument is { } report => new ClashApplyIsolationRequest(report),
+        ClashPaneApplyHighlight when _reportDocument is { } report => new ClashApplyHighlightRequest(report),
         ClashPaneLoadLinks links when _reportDocument is { } report =>
             new ClashLoadLinksRequest(report, links.Links, links.ReportPath, links.Summary) { LinkFiles = links.LinkFiles },
         _ => null,
@@ -309,6 +311,7 @@ internal sealed class ClashReviewHost : IClashReviewHost, IDisposable
         ClashAutoFixStepRequest step => new ClashPaneAutoFixStep(step.Issue, step.OpeningSettings, step.IsFirstStep, step.WallGroupSettings, step.IsCancelled),
         ClashRefreshViewRequest => new ClashPaneRefreshView(),
         ClashApplyIsolationRequest => new ClashPaneApplyIsolation(),
+        ClashApplyHighlightRequest => new ClashPaneApplyHighlight(),
         ClashLoadLinksRequest links => new ClashPaneLoadLinks(links.Links, links.ReportPath, links.Summary) { LinkFiles = links.LinkFiles },
         _ => null,
     };

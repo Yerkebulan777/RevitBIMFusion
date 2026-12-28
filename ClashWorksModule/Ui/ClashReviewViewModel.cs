@@ -120,6 +120,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private string _openingToolTip = DefaultOpeningToolTip;
     private bool _isFixPanelOpen;
     private bool _isolateClash;
+    private bool _highlightClash = true;
     private bool _isolateClashEnabled;
     private string _isolateToolTip = IsolateToolTipText + " " + ZoneZoomToolTip;
     private int _localHostModeIndex;
@@ -342,6 +343,19 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
     /// <summary>The zoom hint is shown only while the checkbox is off.</summary>
     public string IsolateToolTip { get => _isolateToolTip; private set => Set(ref _isolateToolTip, value); }
+
+    public bool HighlightClash
+    {
+        get => _highlightClash;
+        set
+        {
+            if (Set(ref _highlightClash, value))
+            {
+                _host.HighlightClash = value;
+                RaiseView(new ClashPaneApplyHighlight(), "Подкраска изменится при следующем приближении.", allowSupersedePreview: true);
+            }
+        }
+    }
 
     public bool IsolateClash
     {

@@ -5,6 +5,9 @@ using RevitUtils.Helpers;
 
 namespace ClashWorksModule.Revit;
 
+// The elements themselves are disposed after zooming. Keep only their IDs for later display changes.
+internal sealed record ClashElementColors(HashSet<ElementId> Red, HashSet<ElementId> Green);
+
 internal static class ClashElementColorizer
 {
     private const int SurroundingTransparency = 50;
@@ -12,20 +15,8 @@ internal static class ClashElementColorizer
     private const int ClashElementTransparency = 1;
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashElementColorizer));
 
-    public static void Apply(Document document, View3D view, IReadOnlyList<Element> localElements, Element? secondLocal)
+    public static ClashElementColors Collect(IReadOnlyList<Element> localElements, Element? secondLocal)
     {
-        IList<ElementId> previousHighlights = ClashReviewView.GetHighlightedElements(view);
-        ViewGraphicsHelper.ResetElementOverrides(view, previousHighlights);
-        // Category overrides also reach linked elements shown "By host view"; element overrides and DirectContext3D win over them.
-        ViewGraphicsHelper.SetModelCategoryTransparency(view, SurroundingTransparency, _logger);
-
-        if (localElements.Count == 0)
-        {
-            ClashReviewView.SetHighlightedElements(view, []);
-            return;
-        }
-
-        ElementId? solidFillId = ViewGraphicsHelper.FindSolidFillPatternId(document);
         ElementId? secondId = secondLocal?.Id;
         HashSet<ElementId> redIds = [];
         HashSet<ElementId> greenIds = [];
@@ -42,9 +33,25 @@ internal static class ClashElementColorizer
             redIds.ExceptWith(greenIds);
         }
 
+        return new ClashElementColors(redIds, greenIds);
+    }
+
+    public static void Apply(View3D view, ClashElementColors? elements, bool highlight)
+    {
+        Document document = view.Document;
+        ViewGraphicsHelper.ResetElementOverrides(view, ClashReviewView.GetHighlightedElements(view));
+        // Category overrides also reach linked elements shown "By host view"; element overrides and DirectContext3D win over them.
+        ViewGraphicsHelper.SetModelCategoryTransparency(view, SurroundingTransparency, _logger);
+        if (elements is null)
+        {
+            ClashReviewView.SetHighlightedElements(view, []);
+            return;
+        }
+
+        ElementId? solidFillId = highlight ? ViewGraphicsHelper.FindSolidFillPatternId(document) : null;
         List<ElementId> highlighted = [];
-        ApplyColor(redIds, (220, 0, 0));
-        ApplyColor(greenIds, (0, 180, 0));
+        ApplyColor(elements.Red, (220, 0, 0));
+        ApplyColor(elements.Green, (0, 180, 0));
         ClashReviewView.SetHighlightedElements(view, highlighted);
 
         void ApplyColor(HashSet<ElementId> ids, (byte R, byte G, byte B) rgb)
@@ -57,7 +64,9 @@ internal static class ClashElementColorizer
             }
 
             using var color = new Color(rgb.R, rgb.G, rgb.B);
-            using OverrideGraphicSettings overrides = ViewGraphicsHelper.CreateSolidColorOverride(color, solidFillId);
+            using OverrideGraphicSettings overrides = highlight
+                ? ViewGraphicsHelper.CreateSolidColorOverride(color, solidFillId)
+                : new OverrideGraphicSettings();
             _ = overrides.SetSurfaceTransparency(ClashElementTransparency);
             if (ViewGraphicsHelper.ApplyElementOverrides(view, ids, overrides))
             {

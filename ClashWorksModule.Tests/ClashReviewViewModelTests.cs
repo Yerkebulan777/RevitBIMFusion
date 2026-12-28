@@ -73,6 +73,7 @@ internal sealed class FakeHost : IClashReviewHost
     }
     public void ForgetUnresolvedLinks() { }
     public bool IsolateClash { get; set; }
+    public bool HighlightClash { get; set; } = true;
     public bool ConfirmAutoFixResult { get; set; } = true;
     public Action? OnConfirmAutoFix { get; set; }
     public ClashAutoFixPlan? LastConfirmedAutoFixPlan { get; private set; }
@@ -117,6 +118,28 @@ internal sealed class FakeHost : IClashReviewHost
 
 public sealed class ClashReviewViewModelTests
 {
+    [Fact]
+    public void HighlightToggleUpdatesTheViewWithoutChangingIsolationOrSettings()
+    {
+        var (vm, host) = Create();
+        Assert.True(vm.HighlightClash);
+        vm.IsolateClash = true;
+        host.RaisedRequests.Clear();
+
+        vm.HighlightClash = false;
+        vm.HighlightClash = false;
+        Assert.False(host.HighlightClash);
+        var request = Assert.Single(host.RaisedRequests);
+        Assert.IsType<ClashPaneApplyHighlight>(request.Request);
+        Assert.True(request.AllowSupersedePreview);
+
+        vm.HighlightClash = true;
+        Assert.True(host.HighlightClash);
+        Assert.IsType<ClashPaneApplyHighlight>(host.RaisedRequests.Last().Request);
+        Assert.True(host.IsolateClash);
+        Assert.Empty(host.Saved);
+    }
+
     [Fact]
     public void IsolateToggleSetsHostAndRaisesApply()
     {

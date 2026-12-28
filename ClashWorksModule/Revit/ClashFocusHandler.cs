@@ -45,6 +45,7 @@ internal sealed record ClashAutoFixStepRequest(
 
 internal sealed record ClashRefreshViewRequest(Document Document) : ClashViewRequest(Document);
 internal sealed record ClashApplyIsolationRequest(Document Document) : ClashViewRequest(Document);
+internal sealed record ClashApplyHighlightRequest(Document Document) : ClashViewRequest(Document);
 
 internal sealed record ClashHandlerUpdate(string? StatusMessage, ClashOpeningPreview? OpeningPreview, bool UpdateOpeningPreview, ClashIssue? ResolveIssue = null)
 {
@@ -79,7 +80,8 @@ internal sealed class ClashFocusHandler(
 
 
 
-    private sealed record PreparedPreview(View3D View, ClashVisibilityResult Visibility, ClashOverlayGeometry? Overlay, ClashOpeningPreview? OpeningPreview, ClashFocusMode Mode, ClashIsolationScope Isolation, bool Isolated);
+    private sealed record PreparedPreview(View3D View, ClashVisibilityResult Visibility, ClashOverlayGeometry? Overlay,
+        ClashOpeningPreview? OpeningPreview, ClashFocusMode Mode, ClashElementColors Colors, ClashIsolationScope Isolation, bool Isolated);
 
 
 
@@ -150,12 +152,14 @@ internal sealed class ClashFocusHandler(
     private ElementId? _lastFocusedViewId;
     private ClashFocusRequest? _lastFocus;
     private ClashOverlayGeometry? _lastBaseOverlay;
-    // What the isolation works on; null once the overlay of that zoom is gone.
-    private (Document Document, ElementId ViewId, ClashIsolationScope Isolation, bool Isolated)? _lastShown;
+    private OverlaySegment[]? _lastPreviewSegments;
+    // The current zoom can be recolored or isolated without measuring it again.
+    private (Document Document, ElementId ViewId, ClashElementColors Colors, ClashIsolationScope Isolation, bool Isolated)? _lastShown;
 
     public ClashViewRequest? Request { get; set; }
 
     public bool IsolateClash { get; set; }
+    public bool HighlightClash { get; set; } = true;
 
     public bool CanSupersedePendingRequest => Request is ClashOpeningPreviewRequest;
 
@@ -234,7 +238,7 @@ internal sealed class ClashFocusHandler(
                 {
                     pendingUpdate = new ClashHandlerUpdate(null, null, false) { DeferredLinksSummary = deferred.Summary };
                 }
-                else if (request is ClashFocusRequest or ClashOpeningExecuteRequest or ClashResolveRequest or ClashApplyIsolationRequest)
+                else if (request is ClashFocusRequest or ClashOpeningExecuteRequest or ClashResolveRequest or ClashApplyIsolationRequest or ClashApplyHighlightRequest)
                 {
                     pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, false) { Severity = ClashMessageSeverity.Warning };
                 }
@@ -268,9 +272,9 @@ internal sealed class ClashFocusHandler(
                     uiDocument.RefreshActiveView();
                     pendingUpdate = new ClashHandlerUpdate(null, null, false);
                 }
-                else if (request is ClashApplyIsolationRequest)
+                else if (request is ClashApplyIsolationRequest or ClashApplyHighlightRequest)
                 {
-                    pendingUpdate = ApplyIsolation(uiDocument);
+                    pendingUpdate = ApplyViewOptions(uiDocument, request is ClashApplyHighlightRequest);
                 }
                 else if (request is ClashResolveRequest resolveRequest)
                 {
@@ -702,15 +706,16 @@ internal sealed class ClashFocusHandler(
                 ClashVisibilityResult ensuredVisibility = ClashViewVisibility.EnsureVisible(
                     issue.Name, document, target, painted, visibleLinks, linkedElementList);
                 Element? secondLocal = collected.LocalElements.Count == 2 ? collected.LocalElements[1] : null;
-                ClashElementColorizer.Apply(document, target, painted, secondLocal);
+                ClashElementColors colors = ClashElementColorizer.Collect(painted, secondLocal);
+                ClashElementColorizer.Apply(target, colors, HighlightClash);
                 var isolation = new ClashIsolationScope(
                     clashPoint,
                     UnitManager.MmToFoot(focusRequest.OpeningSettings.IsolationRadiusMm),
                     linkIds,
-                    geometry.Overlay?.DrawsLink == true);
+                    HighlightClash && geometry.Overlay?.DrawsLink == true);
                 // The checkbox is available at the clash zone zoom only; at the first zoom of a clash the value is kept for the zone.
                 bool isolated = IsolateClash && mode == ClashFocusMode.ClashZone && ClashViewVisibility.Isolate(target, isolation);
-                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, mode, isolation, isolated), viewOrigin);
+                return (target.Id, new PreparedPreview(target, ensuredVisibility, geometry.Overlay, geometry.OpeningPreview, mode, colors, isolation, isolated), viewOrigin);
             });
 
             if (origin is not null)
@@ -731,17 +736,8 @@ internal sealed class ClashFocusHandler(
             _lastFocusedViewId = preview.View.Id;
             _lastFocus = focusRequest;
             _lastBaseOverlay = preview.Overlay;
-            _lastShown = (document, preview.View.Id, preview.Isolation, preview.Isolated);
-
-            ClashOverlayGeometry? sceneOverlay = ClashGeometryExtractor.WithPreviewSegments(preview.Overlay, preview.OpeningPreview?.PreviewSegments);
-            if (sceneOverlay is not null)
-            {
-                _overlayServer.SetScene(document, preview.View.Id, sceneOverlay);
-            }
-            else
-            {
-                _overlayServer.Clear();
-            }
+            _lastShown = (document, preview.View.Id, preview.Colors, preview.Isolation, preview.Isolated);
+            UpdateOverlay(document, preview.View.Id, preview.OpeningPreview?.PreviewSegments);
 
             // Zoom only after the view window is current and repainted; a zoom issued while it is still opening is lost.
             if (!ViewHelper.ActivateAndRefresh(uiDocument, preview.View, _logger))
@@ -851,6 +847,14 @@ internal sealed class ClashFocusHandler(
         }
     }
 
+    private void UpdateOverlay(Document document, ElementId viewId, OverlaySegment[]? previewSegments)
+    {
+        _lastPreviewSegments = previewSegments;
+        ClashOverlayGeometry? overlay = ClashGeometryExtractor.WithPreviewSegments(
+            HighlightClash ? _lastBaseOverlay : null, previewSegments);
+        _overlayServer.SetScene(document, viewId, overlay);
+    }
+
     private ClashHandlerUpdate? HandleOpeningPreview(UIDocument uiDocument, ClashOpeningPreviewRequest request)
     {
         Document document = uiDocument.Document;
@@ -876,15 +880,7 @@ internal sealed class ClashFocusHandler(
         if (_lastFocusedDocument is not null && _lastFocusedDocument.Equals(document)
             && _lastFocusedViewId is { } viewId && ReferenceEquals(_lastFocus?.Issue, request.Issue))
         {
-            ClashOverlayGeometry? sceneOverlay = ClashGeometryExtractor.WithPreviewSegments(_lastBaseOverlay, preview?.PreviewSegments);
-            if (sceneOverlay is not null)
-            {
-                _overlayServer.SetScene(document, viewId, sceneOverlay);
-            }
-            else
-            {
-                _overlayServer.Clear();
-            }
+            UpdateOverlay(document, viewId, preview?.PreviewSegments);
             uiDocument.RefreshActiveView();
         }
         string note = pairError.Length > 0 ? pairError : string.Join(" ", collected.Replacements);
@@ -934,14 +930,7 @@ internal sealed class ClashFocusHandler(
             {
                 _lastBaseOverlay = ClashGeometryExtractor.WithoutIntersection(_lastBaseOverlay);
             }
-            if (_lastBaseOverlay is not null)
-            {
-                _overlayServer.SetScene(document, viewId, _lastBaseOverlay);
-            }
-            else
-            {
-                _overlayServer.Clear();
-            }
+            UpdateOverlay(document, viewId, null);
             uiDocument.RefreshActiveView();
         }
         if (result.Succeeded && result.ElementId is { } placedId
@@ -1351,6 +1340,7 @@ internal sealed class ClashFocusHandler(
         _lastFocusedViewId = null;
         _lastFocus = null;
         _lastBaseOverlay = null;
+        _lastPreviewSegments = null;
         LiftIsolation();
     }
 
@@ -1902,26 +1892,43 @@ internal sealed class ClashFocusHandler(
         }
     }
 
-    private ClashHandlerUpdate ApplyIsolation(UIDocument uiDocument)
+    private ClashHandlerUpdate ApplyViewOptions(UIDocument uiDocument, bool updateHighlight)
     {
         Document document = uiDocument.Document;
         if (!IsEditable(document) || _lastShown is not { } shown || !shown.Document.Equals(document)
             || shown.ViewId.ToElementOrDefault(document) is not View3D view)
         {
-            string? message = IsolateClash ? "Изоляция применится при следующем приближении." : null;
+            string? message = updateHighlight ? "Подкраска изменится при следующем приближении."
+                : IsolateClash ? "Изоляция применится при следующем приближении." : null;
             return new ClashHandlerUpdate(message, null, false);
         }
 
-        // Unchecking with nothing applied leaves the view alone.
-        if (IsolateClash || shown.Isolated)
+        // Without the green overlay the isolated view must keep the actual link instance visible.
+        bool linkDrawn = HighlightClash && _lastBaseOverlay?.DrawsLink == true;
+        ClashIsolationScope scope = shown.Isolation with { LinkDrawn = linkDrawn };
+        bool changeIsolation = updateHighlight
+            ? shown.Isolated && linkDrawn != shown.Isolation.LinkDrawn
+            : IsolateClash || shown.Isolated;
+        if (updateHighlight || changeIsolation)
         {
-            bool isolated = false;
-            TransactionHelper.CreateTransaction(document, "Изоляция коллизии", () =>
+            bool isolated = shown.Isolated;
+            TransactionHelper.CreateTransaction(document, updateHighlight ? "Подкраска коллизии" : "Изоляция коллизии", () =>
             {
-                ClashViewVisibility.DisableTemporaryHideIsolate(view);
-                isolated = IsolateClash && ClashViewVisibility.Isolate(view, shown.Isolation);
+                if (updateHighlight)
+                {
+                    ClashElementColorizer.Apply(view, shown.Colors, HighlightClash);
+                }
+                if (changeIsolation)
+                {
+                    ClashViewVisibility.DisableTemporaryHideIsolate(view);
+                    isolated = IsolateClash && ClashViewVisibility.Isolate(view, scope);
+                }
             });
-            _lastShown = shown with { Isolated = isolated };
+            _lastShown = shown with { Isolation = scope, Isolated = isolated };
+            if (updateHighlight)
+            {
+                UpdateOverlay(document, view.Id, _lastPreviewSegments);
+            }
             uiDocument.RefreshActiveView();
         }
 
@@ -1941,6 +1948,7 @@ internal sealed class ClashFocusHandler(
         // Kept: the focused document and view, so the next zoom does not reset the user's rotation.
         _lastFocus = null;
         _lastBaseOverlay = null;
+        _lastPreviewSegments = null;
         // Shows the fix in its surroundings; the next zoom isolates again.
         LiftIsolation();
         try
@@ -1948,7 +1956,7 @@ internal sealed class ClashFocusHandler(
             if (viewId?.ToElementOrDefault(document) is View3D view)
             {
                 TransactionHelper.CreateTransaction(document, "Убрать подсветку коллизии",
-                    () => ClashElementColorizer.Apply(document, view, [], null));
+                    () => ClashElementColorizer.Apply(view, null, highlight: false));
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
