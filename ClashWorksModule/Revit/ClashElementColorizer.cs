@@ -36,18 +36,28 @@ internal static class ClashElementColorizer
         return new ClashElementColors(redIds, greenIds);
     }
 
-    public static void Apply(View3D view, ClashElementColors? elements, bool highlight)
+    private static void ResetPrevious(View3D view)
     {
-        Document document = view.Document;
         ViewGraphicsHelper.ResetElementOverrides(view, ClashReviewView.GetHighlightedElements(view));
+    }
+
+    public static void Clear(View3D view)
+    {
+        ResetPrevious(view);
+        ClashReviewView.SetHighlightedElements(view, []);
+    }
+
+    public static void BeginFocus(View3D view, ClashElementColors elements, bool highlight)
+    {
+        ResetPrevious(view);
         // Category overrides also reach linked elements shown "By host view"; element overrides and DirectContext3D win over them.
         ViewGraphicsHelper.SetModelCategoryTransparency(view, SurroundingTransparency, _logger);
-        if (elements is null)
-        {
-            ClashReviewView.SetHighlightedElements(view, []);
-            return;
-        }
+        Apply(view, elements, highlight);
+    }
 
+    public static void Apply(View3D view, ClashElementColors elements, bool highlight)
+    {
+        Document document = view.Document;
         ElementId? solidFillId = highlight ? ViewGraphicsHelper.FindSolidFillPatternId(document) : null;
         List<ElementId> highlighted = [];
         ApplyColor(elements.Red, (220, 0, 0));
@@ -63,8 +73,8 @@ internal static class ClashElementColorizer
                 return;
             }
 
-            using var color = new Color(rgb.R, rgb.G, rgb.B);
-            using OverrideGraphicSettings overrides = highlight
+            using var color = highlight ? new Color(rgb.R, rgb.G, rgb.B) : null;
+            using OverrideGraphicSettings overrides = color is not null
                 ? ViewGraphicsHelper.CreateSolidColorOverride(color, solidFillId)
                 : new OverrideGraphicSettings();
             _ = overrides.SetSurfaceTransparency(ClashElementTransparency);

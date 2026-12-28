@@ -707,7 +707,7 @@ internal sealed class ClashFocusHandler(
                     issue.Name, document, target, painted, visibleLinks, linkedElementList);
                 Element? secondLocal = collected.LocalElements.Count == 2 ? collected.LocalElements[1] : null;
                 ClashElementColors colors = ClashElementColorizer.Collect(painted, secondLocal);
-                ClashElementColorizer.Apply(target, colors, HighlightClash);
+                ClashElementColorizer.BeginFocus(target, colors, HighlightClash);
                 var isolation = new ClashIsolationScope(
                     clashPoint,
                     UnitManager.MmToFoot(focusRequest.OpeningSettings.IsolationRadiusMm),
@@ -1341,11 +1341,11 @@ internal sealed class ClashFocusHandler(
         _lastFocus = null;
         _lastBaseOverlay = null;
         _lastPreviewSegments = null;
-        LiftIsolation();
+        LiftIsolation(clearHighlights: true);
     }
 
     // The overlay draws the linked element, so a view that loses it must not stay isolated. Call outside a transaction.
-    private void LiftIsolation()
+    private void LiftIsolation(bool clearHighlights = false)
     {
         if (_lastShown is not { } shown)
         {
@@ -1354,7 +1354,7 @@ internal sealed class ClashFocusHandler(
 
         _lastShown = null;
         // Only what was applied is lifted, whatever the checkbox says now: the user's own hide/isolate stays.
-        if (!shown.Isolated || !shown.Document.IsValidObject || !IsEditable(shown.Document)
+        if ((!shown.Isolated && !clearHighlights) || !shown.Document.IsValidObject || !IsEditable(shown.Document)
             || shown.ViewId.ToElementOrDefault(shown.Document) is not View3D view)
         {
             return;
@@ -1362,13 +1362,22 @@ internal sealed class ClashFocusHandler(
 
         try
         {
-            TransactionHelper.CreateTransaction(shown.Document, "Снять изоляцию коллизии",
-                () => ClashViewVisibility.DisableTemporaryHideIsolate(view));
+            TransactionHelper.CreateTransaction(shown.Document, "Закрыть показ коллизии", () =>
+            {
+                if (shown.Isolated)
+                {
+                    ClashViewVisibility.DisableTemporaryHideIsolate(view);
+                }
+                if (clearHighlights)
+                {
+                    ClashElementColorizer.Clear(view);
+                }
+            });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
             // Cosmetic: the request that follows must still run.
-            _logger.LogWarning(ex, "The isolation of the previous clash was not lifted");
+            _logger.LogWarning(ex, "Could not clear the previous clash view");
         }
     }
 
@@ -1906,12 +1915,12 @@ internal sealed class ClashFocusHandler(
         // Without the green overlay the isolated view must keep the actual link instance visible.
         bool linkDrawn = HighlightClash && _lastBaseOverlay?.DrawsLink == true;
         ClashIsolationScope scope = shown.Isolation with { LinkDrawn = linkDrawn };
+        bool isolated = shown.Isolated && view.IsTemporaryHideIsolateActive();
         bool changeIsolation = updateHighlight
-            ? shown.Isolated && linkDrawn != shown.Isolation.LinkDrawn
+            ? isolated && linkDrawn != shown.Isolation.LinkDrawn
             : IsolateClash || shown.Isolated;
         if (updateHighlight || changeIsolation)
         {
-            bool isolated = shown.Isolated;
             TransactionHelper.CreateTransaction(document, updateHighlight ? "Подкраска коллизии" : "Изоляция коллизии", () =>
             {
                 if (updateHighlight)
@@ -1956,7 +1965,7 @@ internal sealed class ClashFocusHandler(
             if (viewId?.ToElementOrDefault(document) is View3D view)
             {
                 TransactionHelper.CreateTransaction(document, "Убрать подсветку коллизии",
-                    () => ClashElementColorizer.Apply(view, null, highlight: false));
+                    () => ClashElementColorizer.Clear(view));
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)

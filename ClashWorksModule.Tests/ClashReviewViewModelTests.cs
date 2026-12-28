@@ -84,8 +84,10 @@ internal sealed class FakeHost : IClashReviewHost
         return ConfirmAutoFixResult;
     }
     public bool FailSettingsSave { get; set; }
+    public int SettingsSaveAttempts { get; private set; }
     public void SaveSettings(ClashOpeningSettings settings)
     {
+        SettingsSaveAttempts++;
         if (FailSettingsSave)
         {
             throw new UnauthorizedAccessException();
@@ -635,15 +637,20 @@ public sealed class ClashReviewViewModelTests
 
         vm.PipeClearanceText = "75";
         host.FailSettingsSave = true;
-        vm.CommitSettingsCommand.Execute(null);
         Assert.False(vm.TrySaveSettings(groups));
-        Assert.Contains("ClashOpening.xml", vm.SettingsErrorText);
+        Assert.Equal(1, host.SettingsSaveAttempts);
+        vm.CommitSettingsCommand.Execute(null);
+        Assert.False(vm.HasSettingsError);
+        Assert.True(vm.SettingsSaveFailed);
+        Assert.Equal(1, host.SettingsSaveAttempts);
         Assert.Empty(host.SavedWallGroups);
 
         host.FailSettingsSave = false;
         host.FailWallGroupSave = true;
         Assert.False(vm.TrySaveSettings(groups));
         Assert.False(vm.HasSettingsError);
+        Assert.False(vm.SettingsSaveFailed);
+        Assert.Equal(2, host.SettingsSaveAttempts);
         Assert.True(groups.HasUnsavedChanges);
 
         host.FailWallGroupSave = false;

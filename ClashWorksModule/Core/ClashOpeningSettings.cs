@@ -114,6 +114,14 @@ internal sealed record ClashOpeningSettings(
         }
 
         var defaults = new ClashOpeningSettings();
+        // Older files may specify just one limit. Keep that limit and use a compatible default for the other.
+        double maxDiagonal = ReadDouble(root, nameof(MaxOpeningDiagonalMm), defaults.MaxOpeningDiagonalMm);
+        double minDiagonal = ReadDouble(root, nameof(MinOpeningDiagonalMm),
+            maxDiagonal < defaults.MinOpeningDiagonalMm ? 0 : defaults.MinOpeningDiagonalMm);
+        if (root.Element(nameof(MaxOpeningDiagonalMm)) is null)
+        {
+            maxDiagonal = Math.Max(maxDiagonal, minDiagonal);
+        }
         var loaded = new ClashOpeningSettings(
             PipeClearanceMm: ReadDouble(root, nameof(PipeClearanceMm), defaults.PipeClearanceMm),
             DuctClearanceMm: ReadDouble(root, nameof(DuctClearanceMm), defaults.DuctClearanceMm),
@@ -126,11 +134,11 @@ internal sealed record ClashOpeningSettings(
             FloorSymbolName: root.Element(nameof(FloorSymbolName))?.Value ?? defaults.FloorSymbolName,
             AutoFixMarkResolved: ReadBool(root, nameof(AutoFixMarkResolved), defaults.AutoFixMarkResolved),
             MaxTrimMm: ReadDouble(root, nameof(MaxTrimMm), defaults.MaxTrimMm),
-            MaxOpeningDiagonalMm: ReadDouble(root, nameof(MaxOpeningDiagonalMm), defaults.MaxOpeningDiagonalMm),
+            MaxOpeningDiagonalMm: maxDiagonal,
             MaxExcessFactor: ReadDouble(root, nameof(MaxExcessFactor), defaults.MaxExcessFactor),
             MinHostThicknessMm: ReadDouble(root, nameof(MinHostThicknessMm), defaults.MinHostThicknessMm),
             DuplicatePercent: ReadDouble(root, nameof(DuplicatePercent), defaults.DuplicatePercent),
-            MinOpeningDiagonalMm: ReadDouble(root, nameof(MinOpeningDiagonalMm), defaults.MinOpeningDiagonalMm),
+            MinOpeningDiagonalMm: minDiagonal,
             WallEdgeMarginMm: ReadDouble(root, nameof(WallEdgeMarginMm), defaults.WallEdgeMarginMm),
             FloorEdgeMarginMm: ReadDouble(root, nameof(FloorEdgeMarginMm), defaults.FloorEdgeMarginMm));
         return loaded.Sanitize();

@@ -415,6 +415,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             }
         }
     }
+    public bool SettingsSaveFailed { get => _settingsSaveFailed; private set => Set(ref _settingsSaveFailed, value); }
     public string SettingsErrorText { get => _settingsErrorText; private set => Set(ref _settingsErrorText, value); }
 
     public string[] SymbolChoices { get => _symbolChoices; private set => Set(ref _symbolChoices, value); }
@@ -970,21 +971,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
     internal bool TrySaveSettings(ClashWallGroupsViewModel wallGroups)
     {
-        if (!TryCommitSettings())
+        if (!TryCommitSettings(retryFailedSave: true) || SettingsSaveFailed)
         {
             return false;
-        }
-
-        // Automatic application may already have updated the in-memory values before a failed write.
-        if (_settingsSaveFailed)
-        {
-            SaveOpeningSettings();
-            if (_settingsSaveFailed)
-            {
-                SettingsErrorText = "Не удалось сохранить параметры. Проверьте доступ к ClashOpening.xml.";
-                HasSettingsError = true;
-                return false;
-            }
         }
 
         if (wallGroups.HasUnsavedChanges)
@@ -1720,7 +1709,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
         LocalHostModeEnabled = !wallFix;
     }
 
-    private bool TryCommitSettings()
+    private bool TryCommitSettings(bool retryFailedSave = false)
     {
         if (_updatingSettingsUi)
         {
@@ -1772,6 +1761,11 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
         if (updated == _openingSettings)
         {
+            // Only an explicit save retries a failed automatic write of unchanged values.
+            if (retryFailedSave && SettingsSaveFailed)
+            {
+                SaveOpeningSettings();
+            }
             return true;
         }
 
@@ -1785,11 +1779,11 @@ internal sealed class ClashReviewViewModel : ObservableObject
         try
         {
             _host.SaveSettings(_openingSettings);
-            _settingsSaveFailed = false;
+            SettingsSaveFailed = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _settingsSaveFailed = true;
+            SettingsSaveFailed = true;
             _logger.LogWarning(ex, "Could not save ClashOpening settings");
         }
     }

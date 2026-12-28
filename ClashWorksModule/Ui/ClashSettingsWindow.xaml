@@ -110,6 +110,11 @@
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
                                     <Setter Property="Text" Value="Значения применяются после паузы, по Enter или при выходе из поля. Запущенное автоисправление использует прежние." />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SettingsSaveFailed}" Value="True">
+                                            <Setter Property="Text" Value="Не удалось сохранить параметры. Проверьте доступ к ClashOpening.xml." />
+                                            <Setter Property="Foreground" Value="Firebrick" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding HasSettingsError}" Value="True">
                                             <Setter Property="Text" Value="{Binding SettingsErrorText}" />
                                             <Setter Property="Foreground" Value="Firebrick" />

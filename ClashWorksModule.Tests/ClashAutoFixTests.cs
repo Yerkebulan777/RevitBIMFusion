@@ -110,6 +110,21 @@ public sealed class ClashAutoFixTests
     }
 
     [Theory]
+    [InlineData("MaxOpeningDiagonalMm", 100, 0, 100)]
+    [InlineData("MaxOpeningDiagonalMm", 3000, 150, 3000)]
+    [InlineData("MinOpeningDiagonalMm", 2000, 2000, 2000)]
+    public void OldSettingsWithOneDiagonalKeepAValidRange(string name, int value, double minimum, double maximum)
+    {
+        using var temp = new TempDirectory();
+        string path = Path.Combine(temp.Create(), "ClashOpening.xml");
+        File.WriteAllText(path, $"<ClashOpeningSettings><{name}>{value}</{name}></ClashOpeningSettings>");
+
+        var settings = ClashOpeningSettings.Load(path);
+
+        Assert.Equal((minimum, maximum), (settings.MinOpeningDiagonalMm, settings.MaxOpeningDiagonalMm));
+    }
+
+    [Theory]
     [InlineData((int)ClashWallGroup.Cut, (int)ClashWallGroup.Manual, (int)ClashWallGroup.Cut)]
     [InlineData((int)ClashWallGroup.Cut, (int)ClashWallGroup.Skip, (int)ClashWallGroup.Skip)]
     [InlineData((int)ClashWallGroup.Manual, (int)ClashWallGroup.Cut, (int)ClashWallGroup.Manual)]

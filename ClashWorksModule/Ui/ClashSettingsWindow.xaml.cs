@@ -14,6 +14,7 @@ public sealed partial class ClashSettingsWindow : Window
     // Applies a value once typing pauses: applied only on leaving the window, it would grey the fix button under the click.
     private readonly DispatcherTimer _typingPause = new() { Interval = TimeSpan.FromMilliseconds(700) };
     private bool _wallScanRequested;
+    private bool _saved;
 
     internal ClashSettingsWindow(ClashReviewViewModel viewModel, ClashWallGroupsViewModel wallGroups)
     {
@@ -30,7 +31,10 @@ public sealed partial class ClashSettingsWindow : Window
     protected override void OnDeactivated(EventArgs e)
     {
         base.OnDeactivated(e);
-        Commit();
+        if (!_saved)
+        {
+            Commit();
+        }
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -47,19 +51,27 @@ public sealed partial class ClashSettingsWindow : Window
     {
         base.OnClosing(e);
         _typingPause.Stop();
-        _viewModel.CommitOrRestoreSettings();
+        if (!_saved)
+        {
+            _viewModel.CommitOrRestoreSettings();
+        }
+        else if (e.Cancel)
+        {
+            _saved = false;
+        }
     }
 
     private void OnSaveClick(object sender, RoutedEventArgs args)
     {
         _typingPause.Stop();
-        if (_viewModel.TrySaveSettings(WallGroups))
+        _saved = _viewModel.TrySaveSettings(WallGroups);
+        if (_saved)
         {
             Close();
             return;
         }
 
-        Tabs.SelectedItem = _viewModel.HasSettingsError ? ParametersTab : WallGroupsTab;
+        Tabs.SelectedItem = _viewModel.HasSettingsError || _viewModel.SettingsSaveFailed ? ParametersTab : WallGroupsTab;
     }
 
     private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs args)
