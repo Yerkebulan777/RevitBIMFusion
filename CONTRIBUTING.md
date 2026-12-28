@@ -57,9 +57,13 @@ rg "File\.Move|Context\.UiApplication|NET5_0_OR_GREATER|REVIT20" -g "*.cs"
 
 To go back to the cloud runner, delete `CI_RUNNER`. On one runner, the R19/R23/R26 matrix runs one job after another. The runner executes code from pull requests, so do not enable it for a public repository or for PRs from forks.
 
+`.github/workflows/release.yml` uses the same `CI_RUNNER` variable (falling back to `["self-hosted","windows"]`) and signs the MSI packages with the GitHub Actions secrets `SIGN_PFX_BASE64` and `SIGN_PFX_PASSWORD`.
+
 ## Release Versioning & Process
 
 The version is SemVer 2.0.0. `major.minor` and the suffix come from [Directory.Version.props](Directory.Version.props) (`VersionPrefix`, `VersionSuffix`). In an MSI build, `Z` is the git commit count, so it needs the full history; other builds keep `0` from the file.
+
+Every non-doc push to `master` (or a manual run of **Release MSI**) automatically builds all 5 signed MSIs on the self-hosted runner and updates the rolling `latest` GitHub Release (MSI files only, empty description). Manual release steps:
 
 1. For a new major or minor version, update `Directory.Version.props`.
 2. Rename `[Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`. `Z` is `git rev-list --count HEAD` plus 1 (the release commit).

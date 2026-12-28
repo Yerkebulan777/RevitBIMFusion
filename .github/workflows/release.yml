@@ -1,0 +1,190 @@
+name: Release MSI
+
+# Автоматическая сборка и подпись 5 MSI при каждом пуше в master (кроме документации)
+# и обновление одного скользящего релиза `latest` (только MSI, пустое описание).
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - "**/*.md"
+      - "Docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-msi
+  cancel-in-progress: true
+
+jobs:
+  release-msi:
+    name: Build & Publish MSI
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '["self-hosted","windows"]') }}
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          # Нужна полная история: patch-версия MSI = git rev-list --count HEAD.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.environment == 'self-hosted' && format('{0}/dotnet', runner.tool_cache) || '' }}
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build and sign MSI packages
+        shell: pwsh
+        env:
+          SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
+          SIGN_PFX_PASSWORD: ${{ secrets.SIGN_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          if ([string]::IsNullOrWhiteSpace($env:SIGN_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGN_PFX_PASSWORD)) {
+            throw "GitHub Actions secrets SIGN_PFX_BASE64 and SIGN_PFX_PASSWORD must be configured."
+          }
+
+          $signtool = (Get-Command signtool -ErrorAction SilentlyContinue)?.Source
+          if (-not $signtool) {
+            $kitTool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+            if ($kitTool) {
+              $signtool = $kitTool.FullName
+            }
+          }
+          if (-not $signtool) {
+            $clickOnceTool = "C:\Program Files (x86)\Microsoft SDKs\ClickOnce\SignTool\signtool.exe"
+            if (Test-Path -LiteralPath $clickOnceTool) {
+              $signtool = $clickOnceTool
+            }
+          }
+          if (-not $signtool) {
+            throw "signtool.exe was not found on the runner."
+          }
+
+          [xml]$versionProps = Get-Content -LiteralPath "Directory.Version.props" -Raw
+          $basePrefix = $versionProps.SelectSingleNode("//VersionPrefix")?.InnerText?.Trim()
+          $suffix = $versionProps.SelectSingleNode("//VersionSuffix")?.InnerText?.Trim()
+          if ([string]::IsNullOrWhiteSpace($basePrefix)) {
+            throw "VersionPrefix was not found in Directory.Version.props."
+          }
+
+          $commitCount = (git rev-list --count HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not $commitCount) {
+            throw "Failed to compute git commit count."
+          }
+
+          $majorMinor = ([version]$basePrefix).ToString(2)
+          $msiVersion = "$majorMinor.$commitCount"
+          $fullVersion = if ($suffix) { "$msiVersion-$suffix" } else { $msiVersion }
+          "FULL_VERSION=$fullVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          if (Test-Path -LiteralPath "Output") {
+            Remove-Item -LiteralPath "Output" -Recurse -Force
+          }
+
+          $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:SIGN_PFX_BASE64.Trim()))
+
+          try {
+            $configs = @('Release.R19', 'Release.R23', 'Release.R24', 'Release.R25', 'Release.R26')
+            foreach ($config in $configs) {
+              Write-Host "Building $config (version $fullVersion)..."
+              dotnet build "Installer/RevitBIMFusion.Installer.wixproj" `
+                -c $config `
+                "-p:VersionPrefix=$msiVersion" `
+                "-p:SignToolExe=$signtool" `
+                "-p:SignPfxPath=$pfxPath" `
+                "-p:SignPfxPassword=$env:SIGN_PFX_PASSWORD"
+              if ($LASTEXITCODE -ne 0) {
+                exit $LASTEXITCODE
+              }
+            }
+          }
+          finally {
+            Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+          }
+
+          $msiFiles = @(Get-ChildItem "Output/ru-RU/*.msi" | Sort-Object Name)
+          if ($msiFiles.Count -ne 5) {
+            throw "Expected 5 MSI files in Output/ru-RU, found $($msiFiles.Count)."
+          }
+
+          foreach ($file in $msiFiles) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if (-not $sig.SignerCertificate) {
+              throw "MSI is not signed: $($file.Name)"
+            }
+            Write-Host "Signed OK: $($file.Name) ($($sig.SignerCertificate.Subject))"
+          }
+
+      - name: Cleanup signing certificate
+        if: always()
+        shell: pwsh
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          if (Test-Path -LiteralPath $pfxPath) {
+            Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Update rolling GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $msiFiles = @(Get-ChildItem "Output/ru-RU/*.msi" | Sort-Object Name)
+          if ($msiFiles.Count -ne 5) {
+            throw "Expected 5 MSI files in Output/ru-RU, found $($msiFiles.Count)."
+          }
+          $msiPaths = @($msiFiles.FullName)
+          $expectedNames = @($msiFiles.Name)
+
+          git tag -f latest $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          git push origin refs/tags/latest --force
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+          $null = gh release view latest --json id 2>$null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+
+          if (-not $releaseExists) {
+            gh release create latest @msiPaths --title "v$env:FULL_VERSION" --notes "" --latest
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+          }
+          else {
+            gh release upload latest @msiPaths --clobber
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+
+            $existingAssets = @(gh release view latest --json assets --jq '.assets[].name')
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+            foreach ($name in $existingAssets) {
+              if ($name -and ($name -notin $expectedNames)) {
+                gh release delete-asset latest $name --yes
+                if ($LASTEXITCODE -ne 0) {
+                  exit $LASTEXITCODE
+                }
+              }
+            }
+
+            gh release edit latest --title "v$env:FULL_VERSION" --notes "" --draft=false --prerelease=false --latest
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            }
+          }
