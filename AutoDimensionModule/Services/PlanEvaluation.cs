@@ -16,7 +16,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         internal Func<double, DimLine>? PositionAtShift { get; init; }
         internal Func<DimLine, DimLine>? Rescore { get; init; }
         internal IReadOnlyList<PlanWallAxes.Axis> ShiftObstacles { get; init; } = [];
-        internal IReadOnlyList<PlanWallAxes.Axis> ScoreObstacles { get; init; } = [];
+        internal IGapObstacles ScoreObstacles { get; init; } = new AxisObstacleList([]);
 
         internal double CalculateShiftRows(int axis) => Math.Abs(AxesMm[axis] - AxesMm[0]) / RowPitchMm;
 

@@ -443,7 +443,7 @@ public sealed class MergeAxisStepRuleTests
             DimLine second = Line(2, 0, length: 900) with { AlongMin = Mm(1800), AlongMax = Mm(2700), Weight = BoundaryWeight.Insulation, ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };
             var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [ownWall], [frontWall, behind], new TraceIds())
             {
-                GapObstacles = [frontWall, behind, columnEdge],
+                GapObstacles = new AxisObstacleList([frontWall, behind, columnEdge]),
             };
 
             DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));

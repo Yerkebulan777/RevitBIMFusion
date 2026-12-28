@@ -26,7 +26,7 @@ internal static class DimLineCrowding
 
     internal readonly record struct PreparedLine(
         DimLine Line,
-        IReadOnlyList<PlanWallAxes.Axis> GapObstacles,
+        IGapObstacles GapObstacles,
         double OwnAxisFt,
         double RoomAreaFtSq,
         double WallDepthFt);
@@ -35,10 +35,10 @@ internal static class DimLineCrowding
 
     internal static double ObstaclePadFt(double lineLengthFt) => Math.Max(lineLengthFt, UnitManager.MmToFoot(MaxDepthMm));
 
-    internal static List<DimLine> RecalculateCrowdingAndCrossings(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static List<DimLine> RecalculateCrowdingAndCrossings(IReadOnlyList<DimLine> lines, IGapObstacles walls)
         => Refresh(lines, walls, null);
 
-    internal static DimLine RecalculateCrowdingAndCrossings(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static DimLine RecalculateCrowdingAndCrossings(DimLine line, IReadOnlyList<DimLine> lines, IGapObstacles walls)
         => line.Score is null ? line : RecalculateCrowdingAndCrossings(Prepare(line, walls), lines);
 
     internal static DimLine RecalculateCrowdingAndCrossings(
@@ -69,10 +69,10 @@ internal static class DimLineCrowding
     // A changed axis can affect Gap, and its outline can affect Crowding or LineCrossings.
     // Only reject disjoint along-spans: free depth can extend far beyond the text outline.
     internal static List<DimLine> RefreshAfterMerge(
-        IReadOnlyList<DimLine> lines, List<DimLine> removed, DimLine merged, IReadOnlyList<PlanWallAxes.Axis> walls)
+        IReadOnlyList<DimLine> lines, List<DimLine> removed, DimLine merged, IGapObstacles walls)
         => Refresh(lines, walls, line => ReferenceEquals(line, merged) || MayAffect(line, merged) || removed.Exists(other => MayAffect(line, other)));
 
-    private static List<DimLine> Refresh(IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls, Func<DimLine, bool>? affected)
+    private static List<DimLine> Refresh(IReadOnlyList<DimLine> lines, IGapObstacles walls, Func<DimLine, bool>? affected)
     {
         // Small sets cost less to scan. Index both the full axis (Gap) and its shortened,
         // one-sided text outline (Crowding and crossings), including unscored obstacles.
@@ -126,7 +126,7 @@ internal static class DimLineCrowding
         return bounds.MaxX >= line.AlongMin - PlanWallAxes.ParallelEpsilon && bounds.MinX <= line.AlongMax + PlanWallAxes.ParallelEpsilon;
     }
 
-    internal static PreparedLine Prepare(DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static PreparedLine Prepare(DimLine line, IGapObstacles walls)
     {
         double ownAxis = OwnAxisFt(line, walls);
         double roomArea = SumRoomArea(line);
@@ -174,16 +174,16 @@ internal static class DimLineCrowding
     // Visible wall and column outlines in the line frame (x along the line, y depth from the own axis toward the shift); empty without outlines.
     // The line's own hosts are skipped: the wall the dimension measures never bounds its own free depth.
     private static LabelQuad[] BuildOutlineObstacles(
-        DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis, double maxDepth, bool crowding = false)
+        DimLine line, IGapObstacles walls, double ownAxis, double maxDepth, bool crowding = false)
     {
-        if (walls is not OutlineObstacleSet set)
+        if (!walls.DepthFromOutlines)
         {
             return [];
         }
 
         HashSet<long> own = line.BoundaryRawIds;
         var outlines = new List<LabelQuad>();
-        foreach ((long hostId, LabelQuad quad) in set.Outlines(line.Direction, crowding))
+        foreach ((long hostId, LabelQuad quad) in walls.Outlines(line.Direction, crowding))
         {
             if (own.Contains(hostId))
             {
@@ -213,7 +213,7 @@ internal static class DimLineCrowding
     }
 
     internal static DimLine OrientForText(
-        DimLine line, IReadOnlyList<DimLine> neighbours, IReadOnlyList<PlanWallAxes.Axis> obstacles, bool stopAtSufficientGap)
+        DimLine line, IReadOnlyList<DimLine> neighbours, IGapObstacles obstacles, bool stopAtSufficientGap)
     {
         double forwardGap = PlanWallAxes.MeasureTextGapMm(line.Span, obstacles);
         if (stopAtSufficientGap && forwardGap >= SufficientTextGapMm - 1e-9)
@@ -235,7 +235,7 @@ internal static class DimLineCrowding
     };
 
     internal static double MeasureTextSide(
-        DimLine line, IReadOnlyList<DimLine> neighbours, IReadOnlyList<PlanWallAxes.Axis> obstacles, double? gap = null)
+        DimLine line, IReadOnlyList<DimLine> neighbours, IGapObstacles obstacles, double? gap = null)
         => ((gap ?? PlanWallAxes.MeasureTextGapMm(line.Span, obstacles)) + MeasureRectangleDepthMm(line, neighbours, obstacles)) / 2;
 
     /// <summary>
@@ -243,7 +243,7 @@ internal static class DimLineCrowding
     /// It is the depth of a 1 m wide free rectangle of the same area, so it compares directly with a wall gap in mm.
     /// The own axis is the mean own parallel wall axis, or the line itself when it has none.
     /// </summary>
-    internal static double MeasureRectangleDepthMm(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static double MeasureRectangleDepthMm(DimLine line, IReadOnlyList<DimLine> lines, IGapObstacles walls)
     {
         double ownAxis = OwnAxisFt(line, walls);
         double maxDepth = UnitManager.MmToFoot(MaxDepthMm);
@@ -339,7 +339,7 @@ internal static class DimLineCrowding
     private static LabelQuad LineOutline(DimLine line, LabelPoint start, LabelPoint end)
         => Outline(start, end, new LabelPoint(line.ShiftNormal.X, line.ShiftNormal.Y), line.Score?.OutlineHeightFt ?? 0);
 
-    internal static double Measure(DimLine line, IReadOnlyList<DimLine> lines, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static double Measure(DimLine line, IReadOnlyList<DimLine> lines, IGapObstacles walls)
         => Measure(Prepare(line, walls), lines);
 
     internal static double Measure(PreparedLine prepared, IReadOnlyList<DimLine> lines)
@@ -392,9 +392,9 @@ internal static class DimLineCrowding
 
     // Axis-only callers supply segments and half-widths in place of plan outlines.
     private static AxisObstacle[] BuildAxisObstacles(
-        DimLine line, IReadOnlyList<PlanWallAxes.Axis> walls, double ownAxis, double depthLimit)
+        DimLine line, IGapObstacles walls, double ownAxis, double depthLimit)
     {
-        if (walls is OutlineObstacleSet)
+        if (walls.DepthFromOutlines)
         {
             return [];
         }

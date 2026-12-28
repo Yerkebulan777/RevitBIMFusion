@@ -30,7 +30,8 @@ public sealed class DimLineCrowdingPerformanceTests(ITestOutputHelper output)
         double sum = 0;
         foreach (DimLine line in lines)
         {
-            sum += DimLineCrowding.Measure(line, lines, walls);
+        IGapObstacles obstacles = new AxisObstacleList(walls);
+            sum += DimLineCrowding.Measure(line, lines, obstacles);
         }
 
         watch.Stop();
@@ -46,8 +47,8 @@ public sealed class DimLineCrowdingPerformanceTests(ITestOutputHelper output)
         DimLine[] lines = [.. Enumerable.Range(0, 300).Select(i =>
             Line(i + 1, i / 10 * 20000, i / 10 * 20000 + 10000, i % 10 * 700, i + 1) with { ScoreGapMm = 3000 })];
 
-        List<DimLine> Scan() => [.. lines.Select(line => DimLineCrowding.RecalculateCrowdingAndCrossings(line, lines, []))];
-        List<DimLine> Indexed() => DimLineCrowding.RecalculateCrowdingAndCrossings(lines, []);
+        List<DimLine> Scan() => [.. lines.Select(line => DimLineCrowding.RecalculateCrowdingAndCrossings(line, lines, new AxisObstacleList([])))];
+        List<DimLine> Indexed() => DimLineCrowding.RecalculateCrowdingAndCrossings(lines, new AxisObstacleList([]));
         Assert.Equal(Scan().Select(line => line.Score), Indexed().Select(line => line.Score));
 
         foreach (Func<List<DimLine>> refresh in new Func<List<DimLine>>[] { Scan, Indexed })

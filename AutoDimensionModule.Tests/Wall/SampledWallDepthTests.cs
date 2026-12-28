@@ -287,7 +287,7 @@ public sealed class SampledWallDepthTests
     }
 
     private static int Depth(RoomLineCornerJoin.AxisSpan span, PlanWallAxes.Axis[] walls, bool crossWalls)
-        => crossWalls ? PlanWallAxes.MeasureScoreGapMm(span, walls) : PlanWallAxes.MeasureMeanAxisGapMm(span, walls);
+        => crossWalls ? PlanWallAxes.MeasureScoreGapMm(span, new AxisObstacleList(walls)) : PlanWallAxes.MeasureMeanAxisGapMm(span, walls);
 
     [Fact]
     public void ScoreGapCountsColumnFacesButShiftDoesNot()
@@ -295,7 +295,7 @@ public sealed class SampledWallDepthTests
         PlanWallAxes.Axis[] walls = [Wall(0, 3000, 4000)];
         var context = new DimLineContext(new View(), new DimensionReferenceCounter(), [], walls, new TraceIds())
         {
-            GapObstacles = [.. walls, Wall(1200, 1800, 800), Wall(1200, 1800, 1200)],
+            GapObstacles = new AxisObstacleList([.. walls, Wall(1200, 1800, 800), Wall(1200, 1800, 1200)]),
         };
 
         DimLine measured = context.WithWallAxisGap(Line(3000));

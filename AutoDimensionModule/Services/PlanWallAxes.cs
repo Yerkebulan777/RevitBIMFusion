@@ -550,10 +550,10 @@ internal static class PlanWallAxes
     private const int MeanGapCapMm = 10_000;
 
     internal static int MeasureMeanAxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
-        => MeasureWallDepthMm(line, walls, crossWalls: false);
+        => MeasureWallDepthMm(line, new AxisObstacleList(walls), crossWalls: false);
 
     // Score Gap and Proportion: non-parallel walls at any angle also count, by their axis and near end face.
-    internal static int MeasureScoreGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles, IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
+    internal static int MeasureScoreGapMm(RoomLineCornerJoin.AxisSpan line, IGapObstacles obstacles, IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
         => MeasureWallDepthMm(line, obstacles, crossWalls: true, extraObstacles, weightedGap);
 
     internal static Axis ToAxis(DimLine line)
@@ -604,7 +604,7 @@ internal static class PlanWallAxes
     }
 
     internal static int MeasureShiftDepthMm(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines)
-        => MeasureWallDepthMm(line.Span, walls, crossWalls: false, DimensionLineAxes(line, dimensionLines));
+        => MeasureWallDepthMm(line.Span, new AxisObstacleList(walls), crossWalls: false, DimensionLineAxes(line, dimensionLines));
 
     private static IEnumerable<Axis> ShiftObstacles(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines) =>
         walls.Concat(DimensionLineAxes(line, dimensionLines));
@@ -631,16 +631,16 @@ internal static class PlanWallAxes
         return Math.Abs(u1 - u2) > ParallelEpsilon;
     }
 
-    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls, IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
+    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IGapObstacles obstacles, bool crossWalls, IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
     {
-        double depth = MeasureWallDepthFt(line, walls, crossWalls, extraObstacles, weightedGap);
+        double depth = MeasureWallDepthFt(line, obstacles, crossWalls, extraObstacles, weightedGap);
         return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
     }
 
-    internal static double MeasureTextGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> obstacles)
+    internal static double MeasureTextGapMm(RoomLineCornerJoin.AxisSpan line, IGapObstacles obstacles)
         => Math.Min(MeanGapCapMm, UnitManager.FootToMm(MeasureWallDepthFt(line, obstacles, crossWalls: true)));
 
-    private static double MeasureWallDepthFt(RoomLineCornerJoin.AxisSpan line, IEnumerable<Axis> walls, bool crossWalls,
+    private static double MeasureWallDepthFt(RoomLineCornerJoin.AxisSpan line, IGapObstacles obstacles, bool crossWalls,
         IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
     {
         if (line.Length <= 0)
@@ -673,9 +673,9 @@ internal static class PlanWallAxes
             }
         }
 
-        if (walls is OutlineObstacleSet outlines)
+        if (obstacles.DepthFromOutlines)
         {
-            foreach ((_, LabelQuad frame) in outlines.Outlines(line.Direction))
+            foreach ((_, LabelQuad frame) in obstacles.Outlines(line.Direction))
             {
                 int first = boundary.Count;
                 AppendOutlineDepthSegments(line, frame, boundary);
@@ -684,7 +684,7 @@ internal static class PlanWallAxes
         }
         else
         {
-            foreach (Axis wall in walls)
+            foreach (Axis wall in obstacles)
             {
                 int first = boundary.Count;
                 TryAppendDepthSegments(line, wall, crossWalls, boundary);

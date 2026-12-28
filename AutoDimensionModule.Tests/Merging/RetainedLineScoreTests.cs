@@ -53,8 +53,8 @@ public sealed class RetainedLineScoreTests
         DimLine source = MergeAxisScoreTests.Line(1, 0, length: 2000).WithScore([0, 2000], 3) with { ReferenceAlongFt = [0, TestUnits.Mm(2000)] };
         DimLine completed = context.CompleteMeasuredScore(source);
         DimLine obstacle = new(XYZ.BasisY, XYZ.BasisX.Negate(), TestUnits.Mm(-300), TestUnits.Mm(2000), TestUnits.Mm(-1000), []) { TraceId = 2 };
-        DimLine crowded = DimLineCrowding.RecalculateCrowdingAndCrossings(completed, [obstacle], []);
-        DimLine freed = DimLineCrowding.RecalculateCrowdingAndCrossings(completed, [], []);
+        DimLine crowded = DimLineCrowding.RecalculateCrowdingAndCrossings(completed, [obstacle], new AxisObstacleList([]));
+        DimLine freed = DimLineCrowding.RecalculateCrowdingAndCrossings(completed, [], new AxisObstacleList([]));
         Assert.True(crowded.Score!.Value.Crowding < freed.Score!.Value.Crowding);
         Assert.Equal(completed.Score!.Value.CollisionCount, freed.Score.Value.CollisionCount);
         Assert.Equal(0, freed.Score.Value.LineCrossings);

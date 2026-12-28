@@ -617,7 +617,7 @@ internal static class RoomMergePair
     private static int ChooseOpposingShiftSide(MergeFrame pair, IReadOnlyList<PlanWallAxes.Axis> walls)
     {
         RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
-        return ChoosePlanMergeAxis(pair, middle, walls, []).ShiftNormal.DotProduct(middle.ShiftNormal) < 0 ? -1 : 1;
+        return ChoosePlanMergeAxis(pair, middle, new AxisObstacleList(walls), []).ShiftNormal.DotProduct(middle.ShiftNormal) < 0 ? -1 : 1;
     }
 
     // normalSign is the side the merged line will shift to relative to the pair frame normal (-1 = reversed); it decides which side of a wall is ahead.
@@ -789,7 +789,7 @@ internal static class RoomMergePair
     }
 
     internal static RoomLineCornerJoin.AxisSpan ChoosePlanMergeAxis(
-        MergeFrame pair, RoomLineCornerJoin.AxisSpan frameAxis, IReadOnlyList<PlanWallAxes.Axis> obstacles, IReadOnlyList<DimLine> neighbours,
+        MergeFrame pair, RoomLineCornerJoin.AxisSpan frameAxis, IGapObstacles obstacles, IReadOnlyList<DimLine> neighbours,
         double? startOffset = null)
     {
         double frameDistance = Math.Abs(frameAxis.PerpOffset - pair.Frame.PerpOffset);
@@ -997,7 +997,7 @@ internal static class RoomMergePair
         => WithPerimeterWallAxes(BuildMergedLine(pair, axis, preserveAxis), walls);
 
     internal static RoomLineCornerJoin.AxisSpan ChooseSmallRoomNormal(
-        MergeFrame pair, RoomLineCornerJoin.AxisSpan winnerAxis, IReadOnlyList<PlanWallAxes.Axis> obstacles, IReadOnlyList<DimLine> neighbours)
+        MergeFrame pair, RoomLineCornerJoin.AxisSpan winnerAxis, IGapObstacles obstacles, IReadOnlyList<DimLine> neighbours)
     {
         if (UnitManager.FootToMm(pair.Frame.Length) >= InheritAxisNormalLengthMm - 1e-9)
         {
