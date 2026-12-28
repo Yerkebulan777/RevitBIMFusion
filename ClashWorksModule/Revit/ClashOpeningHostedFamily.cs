@@ -67,7 +67,7 @@ internal static class ClashOpeningHostedFamily
     {
         Family revitFamily = ClashOpeningFamilies.EnsureLoaded(document, family.FamilyName)
             ?? throw new ClashOpeningException($"Загрузите семейство «{family.FamilyName}».");
-        FamilySymbol symbol = ResolveSymbol(document, revitFamily, family, level);
+        FamilySymbol symbol = ResolveSymbol(revitFamily, family, level);
         if (!symbol.IsActive)
         {
             symbol.Activate();
@@ -299,7 +299,7 @@ internal static class ClashOpeningHostedFamily
         family.IsWall ? FindEditableLength(instance, _floorOffsetParameters) : null;
 
     /// <summary>Wall types are per floor elevation («(отверстие)отметка_3.300»); a missing one is duplicated, never an existing type rewritten.</summary>
-    private static FamilySymbol ResolveSymbol(Document document, Family revitFamily, HostedOpeningFamily family, Level level)
+    private static FamilySymbol ResolveSymbol(Family revitFamily, HostedOpeningFamily family, Level level)
     {
         FamilySymbol[] symbols = [.. FamilyHelper.GetSymbols(revitFamily)];
         if (!family.IsWall || symbols[0].FindParameter(FloorElevationParameter) is null)
