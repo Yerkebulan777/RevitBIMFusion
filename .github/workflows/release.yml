@@ -95,9 +95,11 @@ jobs:
             $configs = @('Release.R19', 'Release.R23', 'Release.R24', 'Release.R25', 'Release.R26')
             foreach ($config in $configs) {
               Write-Host "Building $config (version $fullVersion)..."
+              # WiX ICE validation cannot access msiserver when the runner runs as a NETWORK SERVICE Windows service; local builds still run ICE validation.
               dotnet build "Installer/RevitBIMFusion.Installer.wixproj" `
                 -c $config `
                 "-p:VersionPrefix=$msiVersion" `
+                "-p:SuppressValidation=true" `
                 "-p:SignToolExe=$signtool" `
                 "-p:SignPfxPath=$pfxPath" `
                 "-p:SignPfxPassword=$env:SIGN_PFX_PASSWORD"
