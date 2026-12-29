@@ -10,11 +10,13 @@ namespace DrawingExportModule.Services;
 public sealed class NwcViewService(ILogger Logger)
 {
 
-    private static readonly BuiltInCategory[] CategoriesToHide =
-    [
+    // Hidden element by element: a view template can lock category visibility, but not this.
+    private static readonly HashSet<ElementId> CategoriesToHide = [.. new[]
+    {
+        BuiltInCategory.OST_Mass,
         BuiltInCategory.OST_MassForm,
         BuiltInCategory.OST_Lines
-    ];
+    }.Select(category => new ElementId(category))];
 
     private const double SmallRunMaxMm = 50;
 
@@ -74,6 +76,12 @@ public sealed class NwcViewService(ILogger Logger)
                 $"View template '{template.Name}' could not be assigned to 3D view '{view.Name}' (see the log); {exportName} export cancelled.");
         }
 
+        if (!ConfigureView(doc, view))
+        {
+            return ExportResult.Failure(
+                $"3D view '{view.Name}' could not be set up (see the log); {exportName} export cancelled.");
+        }
+
         ShowView(uidoc, view);
 
         // Outdated next to the Navisworks view; ClashWorks copies that view again when it next needs one.
@@ -94,12 +102,8 @@ public sealed class NwcViewService(ILogger Logger)
         {
             perspectiveName = FreePreferredName(doc);
             View3D view = ViewHelper.CreateIsometric3DView(doc, NavisworksViewSelector.PreferredViewName);
-            // With no Navisworks template the view gets none, not even the view type's default, and fine detail as in ClashWorks.
+            // With no Navisworks template the view gets none, not even the view type's default.
             view.ViewTemplateId = template?.Id ?? ElementId.InvalidElementId;
-            if (template is null)
-            {
-                view.DetailLevel = ViewDetailLevel.Fine;
-            }
 
             return view;
         });
@@ -155,19 +159,43 @@ public sealed class NwcViewService(ILogger Logger)
         return true;
     }
 
-    // Opened as ClashWorks opens its review view, but whole: no section box, no crop. A failure here does not stop the export.
-    private void ShowView(UIDocument uidoc, View3D view)
+    // Settings stay on the Navisworks view. Nothing may cut the export: a view collector skips what a box
+    // or temporary isolation hides. A view template keeps the detail level and style it controls.
+    private bool ConfigureView(Document doc, View3D view)
     {
-        if (view.IsSectionBoxActive || view.CropBoxActive)
+        bool configured = TryChange(doc, "Set up view for 3D export", view.Name, () =>
         {
-            _ = TryChange(uidoc.Document, "Remove Navisworks view framing", view.Name, () =>
+            view.IsSectionBoxActive = false;
+            view.CropBoxActive = false;
+            if (view.IsTemporaryHideIsolateActive())
             {
-                view.IsSectionBoxActive = false;
-                view.CropBoxActive = false;
-                return view;
-            });
+                view.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+            }
+
+            if (view.CanModifyDetailLevel())
+            {
+                view.DetailLevel = ViewDetailLevel.Fine;
+            }
+
+            if (view.CanModifyDisplayStyle())
+            {
+                view.DisplayStyle = DisplayStyle.ShadingWithEdges;
+            }
+
+            return view;
+        }) is not null;
+
+        if (configured && view.DetailLevel != ViewDetailLevel.Fine)
+        {
+            Logger.LogWarning("3D view {ViewName} exports at {DetailLevel} detail: its view template controls it", view.Name, view.DetailLevel);
         }
 
+        return configured;
+    }
+
+    // Opened as ClashWorks opens its review view. A failure here does not stop the export.
+    private void ShowView(UIDocument uidoc, View3D view)
+    {
         if (ViewHelper.ActivateAndRefresh(uidoc, view, Logger))
         {
             ViewHelper.ZoomToFit(uidoc, view.Id);
@@ -185,7 +213,7 @@ public sealed class NwcViewService(ILogger Logger)
         return names.Length == 0 ? "none" : names;
     }
 
-    private ExportResult ExportCleaned(Document doc, View3D sourceView, ExportRequest request, string fileFormat, Action<View3D, string?, string> exportView)
+    private ExportResult ExportCleaned(Document doc, View3D view, ExportRequest request, string fileFormat, Action<View3D, string?, string> exportView)
     {
         ImportCleanupHelper.DeleteImports(doc, Logger);
         if (ImportCleanupHelper.HasImportedDwgInstances(doc))
@@ -193,89 +221,64 @@ public sealed class NwcViewService(ILogger Logger)
             return ExportResult.Failure($"Imported DWG files could not be removed; {fileFormat} export cancelled.");
         }
 
-        if (CreateExportCopy(doc, sourceView) is not { } exportCopy)
+        if (!HideElements(doc, view))
         {
-            return ExportResult.Failure($"The 3D view could not be copied; {fileFormat} export cancelled.");
+            return ExportResult.Failure($"Elements could not be hidden in 3D view '{view.Name}'; {fileFormat} export cancelled.");
         }
 
-        try
+        if (HasVisibleLinkedImport(doc, view))
         {
-            if (!HideElements(doc, exportCopy, element => IsServiceElement(element) || IsSmallRun(element)))
-            {
-                return ExportResult.Failure($"Service elements and small pipes could not be hidden; {fileFormat} export cancelled.");
-            }
-
-            if (HasVisibleLinkedImport(doc, exportCopy))
-            {
-                return ExportResult.Failure($"Linked CAD files could not be hidden; {fileFormat} export cancelled.");
-            }
-
-            string outputPath = request.OutputFilePath!;
-            bool succeeded = StagedExport.Run(outputPath, Logger, (folder, fileName) => exportView(exportCopy, folder, fileName));
-            return succeeded
-                ? ExportResult.Success(outputPath)
-                : ExportResult.Failure($"{fileFormat} file was not created at {outputPath}.");
+            return ExportResult.Failure($"Linked CAD files could not be hidden; {fileFormat} export cancelled.");
         }
-        finally
-        {
-            DeleteView(doc, exportCopy);
-        }
+
+        string outputPath = request.OutputFilePath!;
+        bool succeeded = StagedExport.Run(outputPath, Logger, (folder, fileName) => exportView(view, folder, fileName));
+        return succeeded
+            ? ExportResult.Success(outputPath)
+            : ExportResult.Failure($"{fileFormat} file was not created at {outputPath}.");
     }
 
-    // Export settings go on a copy: the user's view keeps its own, apart from the template, section box and crop set above.
-    // Nothing of the user's view may cut the export: a view collector skips what a box or temporary isolation hides.
-    private View3D? CreateExportCopy(Document doc, View3D sourceView) =>
-        TryChange(doc, "Copy 3D view for export", sourceView.Name, () =>
-        {
-            View3D copy = sourceView.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(doc);
-            // A view template would lock the settings below.
-            copy.ViewTemplateId = ElementId.InvalidElementId;
-            copy.IsSectionBoxActive = false;
-            copy.CropBoxActive = false;
-            if (copy.IsTemporaryHideIsolateActive())
-            {
-                copy.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
-            }
-
-            copy.DetailLevel = ViewDetailLevel.Fine;
-            copy.DisplayStyle = DisplayStyle.ShadingWithEdges;
-            foreach (BuiltInCategory category in CategoriesToHide)
-            {
-                ElementId categoryId = new(category);
-                if (copy.CanCategoryBeHidden(categoryId))
-                {
-                    copy.SetCategoryHidden(categoryId, true);
-                }
-            }
-
-            return copy;
-        });
-
-    // The export copy has no section box or crop, so its collector returns the elements they cut off too.
-    private bool HideElements(Document doc, View3D view, Func<Element, bool> shouldHide)
+    // Elements stay hidden in the view. Its collector skips those, so the log counts only the newly hidden ones.
+    private bool HideElements(Document doc, View3D view)
     {
-        List<ElementId>? hidden = TryChange(doc, "Hide elements for 3D export", view.Name, () =>
+        var matches = TryChange(doc, "Hide elements for 3D export", view.Name, () =>
         {
             using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
-            var elementsToHide = viewCollector
+            var found = viewCollector
                 .WhereElementIsNotElementType()
-                .Where(e => shouldHide(e) && e.CanBeHidden(view) && !e.IsHidden(view))
-                .Select(e => e.Id)
-                .ToList();
-            if (elementsToHide.Count > 0)
+                .Select(element => (Element: element, Reason: HideReason(element)))
+                .Where(match => match.Reason is not null && !match.Element.IsHidden(view))
+                .ToLookup(match => match.Element.CanBeHidden(view));
+            var ids = found[true].Select(match => match.Element.Id).ToList();
+            if (ids.Count > 0)
             {
-                view.HideElements(elementsToHide);
+                view.HideElements(ids);
             }
 
-            return elementsToHide;
+            return found;
         });
-        if (hidden is null)
+        if (matches is null)
         {
             return false;
         }
 
-        Logger.LogDebug("Hidden in 3D view {ViewId}: {Count}", view.Id, hidden.Count);
+        Logger.LogInformation(
+            "3D view {ViewName} ({ViewId}) ready: template {TemplateName}, detail {DetailLevel}, style {DisplayStyle}; newly hidden: {Hidden}",
+            view.Name, view.Id, doc.GetElement(view.ViewTemplateId)?.Name ?? "none", view.DetailLevel, view.DisplayStyle,
+            CountByReason(matches[true].Select(match => match.Reason!)));
+        if (matches[false].Any())
+        {
+            Logger.LogWarning("Left visible, Revit cannot hide them in 3D view {ViewName}: {Elements}",
+                view.Name, CountByReason(matches[false].Select(match => match.Reason!)));
+        }
+
         return true;
+    }
+
+    private static string CountByReason(IEnumerable<string> reasons)
+    {
+        string counts = string.Join(", ", reasons.GroupBy(reason => reason).Select(group => $"{group.Key} {group.Count()}"));
+        return counts.Length == 0 ? "none" : counts;
     }
 
     private static bool IsSmallRun(Element element) =>
@@ -385,10 +388,10 @@ public sealed class NwcViewService(ILogger Logger)
         element.Name is string name
         && (name.Contains("#", StringComparison.Ordinal) || name.Contains("временные", StringComparison.OrdinalIgnoreCase));
 
-    // Element.Name of a family instance is its type name.
+    // Element.Name of a family instance is its type name; the key may be in the family name instead.
     private static bool IsSupplyValve(Element element) =>
         element.Category?.Id.Equals(MechanicalEquipmentId) == true
-        && element.Name.StartsWith("клапан_приточный", StringComparison.OrdinalIgnoreCase);
+        && $"{(element as FamilyInstance)?.Symbol.FamilyName} {element.Name}".Contains("клапан_приточный", StringComparison.OrdinalIgnoreCase);
 
     // The collector returns only what the view shows; a linked import still in it after hiding would reach the export.
     private static bool HasVisibleLinkedImport(Document doc, View3D view)
@@ -397,7 +400,12 @@ public sealed class NwcViewService(ILogger Logger)
         return viewCollector.OfClass(typeof(ImportInstance)).Any(IsLinkedImport);
     }
 
-    // Linked DWG are hidden, not deleted, because the file link must survive.
-    private static bool IsServiceElement(Element element) =>
-        IsLinkedImport(element) || HasServiceName(element) || IsSupplyValve(element);
+    // Why the element stays out of the 3D export; null keeps it. Linked DWG are hidden, not deleted: the link must survive.
+    private static string? HideReason(Element element) =>
+        IsLinkedImport(element) ? "linked CAD"
+        : HasServiceName(element) ? "service name"
+        : IsSupplyValve(element) ? "supply valve"
+        : element.Category is { } category && CategoriesToHide.Contains(category.Id) ? "mass or line"
+        : IsSmallRun(element) ? "small run"
+        : null;
 }
