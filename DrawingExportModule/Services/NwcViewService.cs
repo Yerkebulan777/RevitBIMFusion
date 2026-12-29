@@ -307,9 +307,12 @@ public sealed class NwcViewService(ILogger Logger)
     private void LogSupplyValves(Document doc, View3D view)
     {
         using FilteredElementCollector instances = doc.CollectElements().OfClass(typeof(FamilyInstance));
-        List<Element> valves = instances.Where(HasSupplyValveName).ToList();
-        IEnumerable<string> states = valves.Select(valve => $"{valve.Category?.Name} {(valve.IsHidden(view) ? "hidden" : "not hidden")}");
-        IEnumerable<string> shownIds = valves.Where(valve => !valve.IsHidden(view)).Select(valve => valve.Id.ToString());
+        List<(Element Element, bool Hidden)> valves = instances
+            .Where(HasSupplyValveName)
+            .Select(valve => (Element: valve, Hidden: valve.IsHidden(view)))
+            .ToList();
+        IEnumerable<string> states = valves.Select(valve => $"{valve.Element.Category?.Name} {(valve.Hidden ? "hidden" : "not hidden")}");
+        IEnumerable<string> shownIds = valves.Where(valve => !valve.Hidden).Select(valve => valve.Element.Id.ToString());
         string summary = CountByLabel(states);
         string notHidden = JoinOrNone(shownIds);
         Logger.LogInformation("Supply valves for 3D view {ViewName}: {Valves}; not hidden ids: {Ids}", view.Name, summary, notHidden);
@@ -321,10 +324,9 @@ public sealed class NwcViewService(ILogger Logger)
         return JoinOrNone(counts);
     }
 
+    // Insulation takes the size of its host.
     private static bool IsSmallRun(Element element) =>
-        element.Category is { } category
-        && RunCategories.Contains(category.Id)
-        && HasSmallSize(element is InsulationLiningBase layer ? layer.HostElementId.ToElementOrDefault(element.Document) : element);
+        HasSmallSize(element is InsulationLiningBase layer ? layer.HostElementId.ToElementOrDefault(element.Document) : element);
 
     // The larger side decides, for a fitting or accessory its largest connector; without a readable size the element stays visible.
     private static bool HasSmallSize(Element? element)
@@ -423,12 +425,12 @@ public sealed class NwcViewService(ILogger Logger)
         element.Name is string name
         && (name.Contains("#", StringComparison.Ordinal) || name.Contains("временные", StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsSupplyValve(Element element) =>
-        element.Category?.Id.Equals(MechanicalEquipmentId) == true && HasSupplyValveName(element);
-
     // Element.Name of a family instance is its type name; the key may be in the family name instead.
     private static bool HasSupplyValveName(Element element) =>
-        $"{(element as FamilyInstance)?.Symbol.FamilyName} {element.Name}".Contains("клапан_приточный", StringComparison.OrdinalIgnoreCase);
+        ContainsSupplyValveKey(element.Name) || ContainsSupplyValveKey((element as FamilyInstance)?.Symbol.FamilyName);
+
+    private static bool ContainsSupplyValveKey(string? name) =>
+        name?.Contains("клапан_приточный", StringComparison.OrdinalIgnoreCase) == true;
 
     // The collector returns only what the view shows; a linked import still in it after hiding would reach the export.
     private static bool HasVisibleLinkedImport(Document doc, View3D view)
@@ -441,8 +443,10 @@ public sealed class NwcViewService(ILogger Logger)
     private static string? HideReason(Element element) =>
         IsLinkedImport(element) ? "linked CAD"
         : HasServiceName(element) ? "service name"
-        : IsSupplyValve(element) ? "supply valve"
-        : element.Category is { } category && CategoriesToHide.Contains(category.Id) ? "mass or line"
-        : IsSmallRun(element) ? "small run"
+        // Read once: each access to Category goes to Revit.
+        : element.Category?.Id is not { } categoryId ? null
+        : categoryId.Equals(MechanicalEquipmentId) && HasSupplyValveName(element) ? "supply valve"
+        : CategoriesToHide.Contains(categoryId) ? "mass or line"
+        : RunCategories.Contains(categoryId) && IsSmallRun(element) ? "small run"
         : null;
 }
