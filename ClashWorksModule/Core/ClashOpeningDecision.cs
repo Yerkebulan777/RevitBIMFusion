@@ -34,13 +34,16 @@ internal static class ClashOpeningDecision
         && tasks.Any(task => ClashOpeningSizing.Overlaps(body with { MinZ = task.MinZ, MaxZ = task.MaxZ }, task));
 
     /// <summary>
-    /// Whether the straight line through two points of the opening plane cuts a task: its corners lie on both sides. The box
-    /// of a slanted run covers far more than the run, so for one along a slab the boxes alone do not tell.
+    /// Whether the segment between two points of the opening plane cuts a box: their boxes overlap and the corners of the
+    /// box lie on both sides of its line. The box of a slanted run covers far more than the run, so for one along a slab the
+    /// boxes alone do not tell.
     /// </summary>
-    public static bool LineCrosses(Box3D task, (double X, double Y) from, (double X, double Y) to)
+    public static bool SegmentCrosses(Box3D box, (double X, double Y) from, (double X, double Y) to)
     {
-        double[] sides = [Side(task.MinX, task.MinY), Side(task.MaxX, task.MinY), Side(task.MinX, task.MaxY), Side(task.MaxX, task.MaxY)];
-        return sides.Any(side => side > 0) && sides.Any(side => side < 0);
+        double[] sides = [Side(box.MinX, box.MinY), Side(box.MaxX, box.MinY), Side(box.MinX, box.MaxY), Side(box.MaxX, box.MaxY)];
+        return Math.Max(from.X, to.X) > box.MinX && Math.Min(from.X, to.X) < box.MaxX
+            && Math.Max(from.Y, to.Y) > box.MinY && Math.Min(from.Y, to.Y) < box.MaxY
+            && sides.Any(side => side > 0) && sides.Any(side => side < 0);
 
         double Side(double x, double y) => ((to.X - from.X) * (y - from.Y)) - ((to.Y - from.Y) * (x - from.X));
     }

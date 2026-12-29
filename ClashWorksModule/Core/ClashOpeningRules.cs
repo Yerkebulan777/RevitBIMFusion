@@ -142,11 +142,7 @@ internal static class ClashOpeningRules
             // An end of a wall is steeper than 45 degrees; its top, bottom and gable slopes are not.
             bool isEnd = Math.Abs(edge.To.Y - edge.From.Y) > Math.Abs(edge.To.X - edge.From.X);
 
-            // A segment enters the zone when its own box overlaps it and its line cuts it.
-            return (!isWall || isEnd)
-                && Math.Max(edge.From.X, edge.To.X) > zone.MinX && Math.Min(edge.From.X, edge.To.X) < zone.MaxX
-                && Math.Max(edge.From.Y, edge.To.Y) > zone.MinY && Math.Min(edge.From.Y, edge.To.Y) < zone.MaxY
-                && ClashOpeningDecision.LineCrosses(zone, edge.From, edge.To);
+            return (!isWall || isEnd) && ClashOpeningDecision.SegmentCrosses(zone, edge.From, edge.To);
         });
         if (entered)
         {
