@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **ClashWorks** keeps an opening 1000 mm from the ends of a wall by default (was off). Settings already saved keep their value. [ClashWorks](Docs/ClashWorks.md#пороги).
+
 ## [0.5.4157-beta] - 2026-12-29
 
 ### Added

@@ -11,7 +11,8 @@ public sealed class ClashOpeningRulesTests
     private const string WrongCategory = "Только для ВК, ОВ, оборудования и заданий.";
     private const string StopsShortText = "Не проходит насквозь: отверстие запрещено.";
 
-    private static readonly ClashOpeningSettings Settings = new();
+    // The edge rule is off here: its tests set the margin themselves.
+    private static readonly ClashOpeningSettings Settings = new(WallEdgeMarginMm: 0);
 
     [Theory]
     [InlineData(nameof(ClashOpeningServiceKind.Duct), true, 0, 0, true)]

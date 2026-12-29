@@ -46,7 +46,7 @@ internal sealed record ClashOpeningSettings(
     double MinHostThicknessMm = 100,
     double DuplicatePercent = 95,
     double MinOpeningDiagonalMm = 150,
-    double WallEdgeMarginMm = 0,
+    double WallEdgeMarginMm = 1000,
     double FloorEdgeMarginMm = 0)
 {
     internal static readonly string FilePath = ClashSettingsFile.PathOf("ClashOpening.xml");

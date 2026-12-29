@@ -96,6 +96,7 @@ public sealed class ClashAutoFixTests
             var defaults = ClashOpeningSettings.Load(path);
             Assert.Equal(1500, defaults.MaxTrimMm);
             Assert.Equal((150d, 1500d), (defaults.MinOpeningDiagonalMm, defaults.MaxOpeningDiagonalMm));
+            Assert.Equal((1000d, 0d), (defaults.WallEdgeMarginMm, defaults.FloorEdgeMarginMm));
             new ClashOpeningSettings(MaxTrimMm: 700, DuplicatePercent: 10, MaxOpeningDiagonalMm: 3000, MinOpeningDiagonalMm: 80, WallEdgeMarginMm: 90, FloorEdgeMarginMm: 120).Save(path);
 
             ClashOpeningSettings loaded = ClashOpeningSettings.Load(path);
