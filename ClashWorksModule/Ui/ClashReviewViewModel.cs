@@ -767,7 +767,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
         _openingPreview = null;
 
         var reports = new List<LoadedReport>();
-        var dropped = new List<string>();
         var unreadable = new List<string>();
         foreach ((string reportPath, IReadOnlyList<ClashTest>? parsed) in results)
         {
@@ -785,10 +784,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
             // A report without a single clash of the open model is dropped: the 3D focus cannot reach any of its rows.
             ClashIssue[] projectIssues = reportIssues.Where(IsInProject).ToArray();
-            string reportName = Path.GetFileName(reportPath);
             if (tests.Count == 0 || projectIssues.Length == 0)
             {
-                dropped.Add(reportName);
                 _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", reportPath, projectKey.ModelName);
                 continue;
             }
@@ -802,7 +799,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             ClearReportState();
             _logger.LogWarning("None of {Count} clash reports has clashes for model {Model}", results.Count, projectKey.ModelName);
             ClashMessageSeverity emptySeverity = unreadable.Count > 0 ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning;
-            SetStatus(NoClashesSummary(projectKey.ModelName, dropped, unreadable), emptySeverity);
+            SetStatus(NoClashesSummary(projectKey.ModelName, unreadable), emptySeverity);
             return false;
         }
 
@@ -815,33 +812,20 @@ internal sealed class ClashReviewViewModel : ObservableObject
         summary = reports.Count == 1
             ? fileSummary
             : $"Отчётов: {reports.Count} · проверок: {reports.Sum(report => report.Tests.Count)}"
-                + $" · коллизий: {reports.Sum(report => report.ProjectIssues.Length)} из {reports.Sum(report => report.ReportIssues.Length)}";
+                + $" · коллизий: {reports.Sum(report => report.ProjectIssues.Length)}";
         summary += "\nДвойной клик или Enter покажет коллизию в 3D.";
-        summary = AppendUnreadAndDropped(summary, unreadable, dropped, "Без коллизий модели");
+        summary = AppendUnread(summary, unreadable);
         severity = unreadable.Count > 0 || fileSeverity == ClashMessageSeverity.Warning
             ? ClashMessageSeverity.Warning
             : ClashMessageSeverity.Info;
         return true;
     }
 
-    private static string NoClashesSummary(string modelName, IReadOnlyList<string> dropped, IReadOnlyList<string> unreadable) =>
-        AppendUnreadAndDropped(
-            $"Нет коллизий модели {modelName}. Откройте нужную модель и загрузите отчёт снова.",
-            unreadable, dropped, "Пропущены");
+    private static string NoClashesSummary(string modelName, IReadOnlyList<string> unreadable) =>
+        AppendUnread($"Нет коллизий модели {modelName}. Откройте нужную модель и загрузите отчёт снова.", unreadable);
 
-    private static string AppendUnreadAndDropped(string summary, IReadOnlyList<string> unreadable,
-        IReadOnlyList<string> dropped, string droppedLabel)
-    {
-        if (unreadable.Count > 0)
-        {
-            summary += $"\nНе прочитаны: {string.Join(", ", unreadable)}.";
-        }
-        if (dropped.Count > 0)
-        {
-            summary += $"\n{droppedLabel}: {string.Join(", ", dropped)}.";
-        }
-        return summary;
-    }
+    private static string AppendUnread(string summary, IReadOnlyList<string> unreadable) =>
+        unreadable.Count > 0 ? $"{summary}\nНе прочитаны: {string.Join(", ", unreadable)}." : summary;
 
     /// <summary>Shows the report file at the index and queues what it still needs: the grouping and the link loading.</summary>
     private (string Summary, ClashMessageSeverity Severity) SelectReport(int index)
@@ -871,7 +855,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
         RaiseChanged(nameof(SelectedReportIndex));
         UpdateWallGroupSummary();
         string summary = $"{reportName} · проверок: {report.Tests.Count}"
-            + $" · коллизий: {report.ProjectIssues.Length} из {report.ReportIssues.Length}";
+            + $" · коллизий: {report.ProjectIssues.Length}";
         if (_projectKey is not { } projectKey)
         {
             NotifyWallScan();

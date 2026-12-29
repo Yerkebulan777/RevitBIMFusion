@@ -1075,7 +1075,7 @@ public sealed class ClashReviewViewModelTests
             Assert.Equal(new[] { "kept.html" }, vm.ReportFileChoices);
             Assert.Equal(0, vm.SelectedReportIndex);
             Assert.Equal("Kept clash", Assert.Single(vm.ProjectIssues).Name);
-            Assert.Contains("foreign.html", vm.StatusText);
+            Assert.DoesNotContain("foreign.html", vm.StatusText);
         }
         finally
         {
