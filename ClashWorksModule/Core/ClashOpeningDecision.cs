@@ -34,18 +34,48 @@ internal static class ClashOpeningDecision
         && tasks.Any(task => ClashOpeningSizing.Overlaps(body with { MinZ = task.MinZ, MaxZ = task.MaxZ }, task));
 
     /// <summary>
-    /// Whether the segment between two points of the opening plane cuts a box: their boxes overlap and the corners of the
-    /// box lie on both sides of its line. The box of a slanted run covers far more than the run, so for one along a slab the
-    /// boxes alone do not tell.
+    /// Whether the segment between two points of the opening plane cuts a box. The box of a slanted run covers far more
+    /// than the run, so for one along a slab the boxes alone do not tell.
     /// </summary>
-    public static bool SegmentCrosses(Box3D box, (double X, double Y) from, (double X, double Y) to)
-    {
-        double[] sides = [Side(box.MinX, box.MinY), Side(box.MaxX, box.MinY), Side(box.MinX, box.MaxY), Side(box.MaxX, box.MaxY)];
-        return Math.Max(from.X, to.X) > box.MinX && Math.Min(from.X, to.X) < box.MaxX
-            && Math.Max(from.Y, to.Y) > box.MinY && Math.Min(from.Y, to.Y) < box.MaxY
-            && sides.Any(side => side > 0) && sides.Any(side => side < 0);
+    public static bool SegmentCrosses(Box3D box, (double X, double Y) from, (double X, double Y) to) =>
+        SegmentCrosses(box, (from.X, from.Y, box.MinZ), (to.X, to.Y, box.MinZ));
 
-        double Side(double x, double y) => ((to.X - from.X) * (y - from.Y)) - ((to.Y - from.Y) * (x - from.X));
+    /// <summary>
+    /// Whether the 3D segment cuts a box: strict in X and Y (edges and corners do not count) and inclusive in Z so a
+    /// horizontal run lying on a slab face still counts while a slanted run passing above or below it is rejected.
+    /// </summary>
+    public static bool SegmentCrosses(Box3D box, (double X, double Y, double Z) from, (double X, double Y, double Z) to)
+    {
+        if (from == to
+            || ClipAxis((0, 1), (from.X, to.X), (box.MinX, box.MaxX)) is not { } xSpan
+            || ClipAxis(xSpan, (from.Y, to.Y), (box.MinY, box.MaxY)) is not { } xySpan)
+        {
+            return false;
+        }
+        return ClipAxis(xySpan, (from.Z, to.Z), (box.MinZ, box.MaxZ), inclusive: true) is { } xyzSpan
+            && xyzSpan.Min < xyzSpan.Max;
+    }
+
+    private static (double Min, double Max)? ClipAxis((double Min, double Max) span, (double From, double To) segment, (double Min, double Max) bounds, bool inclusive = false)
+    {
+        double delta = segment.To - segment.From;
+        if (delta == 0)
+        {
+            bool inside = inclusive
+                ? segment.From >= bounds.Min && segment.From <= bounds.Max
+                : segment.From > bounds.Min && segment.From < bounds.Max;
+            return inside ? span : null;
+        }
+        double t0 = (bounds.Min - segment.From) / delta;
+        double t1 = (bounds.Max - segment.From) / delta;
+        if (t0 > t1)
+        {
+            (t0, t1) = (t1, t0);
+        }
+        double enter = Math.Max(span.Min, t0);
+        double exit = Math.Min(span.Max, t1);
+        bool overlaps = inclusive ? enter <= exit : enter < exit;
+        return overlaps ? (enter, exit) : null;
     }
 
     // 2.5 mm: a face that is only touched, float noise included.

@@ -46,7 +46,7 @@ internal sealed record ClashOpeningElement(Element Element, RevitLinkInstance? L
     {
         if (Element is not MEPCurve { ConnectorManager: { } manager }
             || manager.Connectors.Cast<Connector>().FirstOrDefault(candidate => candidate.ConnectorType == ConnectorType.End
-                && candidate.Shape != ConnectorProfileType.Round) is not { } end)
+                && candidate.Shape is ConnectorProfileType.Rectangular or ConnectorProfileType.Oval) is not { } end)
         {
             return null;
         }

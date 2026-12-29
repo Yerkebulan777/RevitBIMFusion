@@ -56,21 +56,7 @@ internal static class ClashFocusGeometry
             if (input.LinkedElements.Count > 0)
             {
                 ClashPointGeometry? cached = input.OpeningContext.PipeExpansion?.PointGeometry;
-                Box3D? linkedBox = null;
-                var linkedSolids = new List<Solid>();
-                var linkedMeshes = new List<(Mesh Mesh, Transform? Transform)>();
-
-                foreach (LinkedClashElement linked in input.LinkedElements)
-                {
-                    if (ClashGeometryExtractor.TryGetHostBox(linked.Element, linked.Transform) is { } box)
-                    {
-                        linkedBox = linkedBox is { } current ? current.Union(box) : box;
-                    }
-
-                    ExtractedElementGeometry geom = cached?.Linked(linked) ?? Extract(linked.Element, linked.Transform);
-                    linkedSolids.AddRange(geom.Solids);
-                    linkedMeshes.AddRange(geom.Meshes);
-                }
+                (Box3D? linkedBox, List<Solid> linkedSolids, List<(Mesh Mesh, Transform? Transform)> linkedMeshes) = CollectLinkedGeometry(cached);
 
                 var localSolids = new List<Solid>();
                 bool localHasMeshes = false;
@@ -205,38 +191,37 @@ internal static class ClashFocusGeometry
             return box;
         }
 
+        (Box3D? Box, List<Solid> Solids, List<(Mesh Mesh, Transform? Transform)> Meshes) CollectLinkedGeometry(ClashPointGeometry? cached)
+        {
+            Box3D? linkedBox = null;
+            var linkedSolids = new List<Solid>();
+            var linkedMeshes = new List<(Mesh Mesh, Transform? Transform)>();
+            foreach (LinkedClashElement linked in input.LinkedElements)
+            {
+                if (ClashGeometryExtractor.TryGetHostBox(linked.Element, linked.Transform) is { } box)
+                {
+                    linkedBox = linkedBox is { } current ? current.Union(box) : box;
+                }
+
+                ExtractedElementGeometry geom = cached?.Linked(linked) ?? Extract(linked.Element, linked.Transform);
+                linkedSolids.AddRange(geom.Solids);
+                linkedMeshes.AddRange(geom.Meshes);
+            }
+            return (linkedBox, linkedSolids, linkedMeshes);
+        }
+
         FocusGeometryResult ComputePointFocus()
         {
             Box3D point = input.ClashPoint!.Value;
-            if (input.LinkedElements.Count > 0)
-            {
-                Box3D? linkedBox = null;
-                var linkedSolids = new List<Solid>();
-                var linkedMeshes = new List<(Mesh Mesh, Transform? Transform)>();
-
-                foreach (LinkedClashElement linked in input.LinkedElements)
-                {
-                    if (ClashGeometryExtractor.TryGetHostBox(linked.Element, linked.Transform) is { } box)
-                    {
-                        linkedBox = linkedBox is { } current ? current.Union(box) : box;
-                    }
-
-                    ExtractedElementGeometry geom = Extract(linked.Element, linked.Transform);
-                    linkedSolids.AddRange(geom.Solids);
-                    linkedMeshes.AddRange(geom.Meshes);
-                }
-
-                Box3D focus = input.Mode == ClashFocusMode.ClashZone
-                    ? ClashSectionBoxMath.ComputeFocusBox(point, linkedBox, null, clashZoneMarginFeet, maxClearanceGapFeet)
-                    : point.Expand(elementMarginFeet);
-                ClashOverlayGeometry? overlay = ClashGeometryExtractor.BuildOverlayGeometry(linkedSolids, linkedMeshes, linkedBox, [], focus);
-                LogPointZone(point, linkedBox, focus);
-                return new FocusGeometryResult(focus, overlay, null);
-            }
-
-            Box3D pointFocus = point.Expand(input.Mode == ClashFocusMode.ClashZone ? clashZoneMarginFeet : elementMarginFeet);
-            LogPointZone(point, null, pointFocus);
-            return new FocusGeometryResult(pointFocus, null, null);
+            (Box3D? linkedBox, List<Solid> linkedSolids, List<(Mesh Mesh, Transform? Transform)> linkedMeshes) = CollectLinkedGeometry(null);
+            Box3D focus = input.Mode == ClashFocusMode.ClashZone
+                ? ClashSectionBoxMath.ComputeFocusBox(point, linkedBox, null, clashZoneMarginFeet, maxClearanceGapFeet)
+                : point.Expand(elementMarginFeet);
+            ClashOverlayGeometry? overlay = input.LinkedElements.Count > 0
+                ? ClashGeometryExtractor.BuildOverlayGeometry(linkedSolids, linkedMeshes, linkedBox, [], focus)
+                : null;
+            LogPointZone(point, linkedBox, focus);
+            return new FocusGeometryResult(focus, overlay, null);
         }
 
         void LogPointZone(Box3D point, Box3D? second, Box3D focus)
@@ -247,7 +232,7 @@ internal static class ClashFocusGeometry
             }
 
             _logger.LogInformation(
-                "Clash {Clash} point zone (mm, X × Y × Z): point={Point}, second={Second}, focus={Focus}",
+                "Clash {Clash} point zone (mm, X x Y x Z): point={Point}, second={Second}, focus={Focus}",
                 input.Clash, ClashGeometryBounds.DescribeMm(point), ClashGeometryBounds.DescribeMm(second), ClashGeometryBounds.DescribeMm(focus));
         }
 

@@ -166,6 +166,18 @@ public sealed class ClashOpeningDecisionTests
     public void SlantedRunCrossesATaskOnlyWithItsLine(double fromX, double fromY, double toX, double toY, bool crosses) =>
         Assert.Equal(crosses, ClashOpeningDecision.SegmentCrosses(new Box3D(0, 0, -5, 100, 100, 5), (fromX, fromY), (toX, toY)));
 
+    [Theory]
+    [InlineData(-50, 50, -10, 150, 50, 10, true)] // slanted run crosses XY and Z inside the slab
+    [InlineData(-50, 50, 30, 250, 50, 0, false)] // crosses XY while above the slab; enters Z past the opening
+    [InlineData(-50, 50, 5, 150, 50, 5, true)] // horizontal run lying on the top face (Z == MaxZ)
+    [InlineData(-50, 50, 6, 150, 50, 6, false)] // horizontal run passing above the slab
+    [InlineData(50, 50, 0, 50, 50, 0, false)] // zero-length segment
+    public void SegmentCrosses3DChecksDepthWithInclusiveZFaces(double fromX, double fromY, double fromZ, double toX, double toY, double toZ, bool crosses)
+    {
+        var box = new Box3D(0, 0, -5, 100, 100, 5);
+        Assert.Equal(crosses, ClashOpeningDecision.SegmentCrosses(box, (fromX, fromY, fromZ), (toX, toY, toZ)));
+    }
+
     // A riser turned in plan, in mm, with 50 clearance and a 10 step: the opening is that of its section, not of the box
     // around it in the project axes. The connector may give the direction of either side.
     [Theory]
@@ -715,6 +727,16 @@ public sealed class ClashOpeningDecisionTests
         var resolution = PlanWall(oversized, tagged: true, needed: Required);
 
         Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.AlreadyCurrent, oversized, oversized, LeftOversized: true), resolution);
+    }
+
+    [Fact]
+    public void OpeningWithUnknownNeededAndOffStepSizeStaysAlreadyCurrent()
+    {
+        var offStep = new Box3D(-3, -3, -10, 52, 42, 10);
+
+        var resolution = PlanWall(offStep, tagged: true, needed: null);
+
+        Assert.Equal(new ClashOpeningDecision.Resolution(ClashOpeningActionKind.AlreadyCurrent, offStep, offStep), resolution);
     }
 
     [Fact]

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **ClashWorks** opens the 3D view at the report's clash point when the local element is missing or has no geometry in the active model, matching the report's shared or internal coordinates to the link elements or nearby model geometry. [ClashWorks](Docs/ClashWorks.md#модели-и-связи).
+
 ### Changed
 
 - **ClashWorks** has one edge margin for walls and floors, 500 mm by default: an opening keeps that far from the ends of a wall and from the outer edges of a floor. The two saved margins are ignored, so every user starts at 500 mm. [ClashWorks](Docs/ClashWorks.md#пороги).

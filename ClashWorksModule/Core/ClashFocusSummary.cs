@@ -25,7 +25,7 @@ internal static class ClashFocusSummary
             ? ClashMessageSeverity.Info
             : ClashMessageSeverity.Warning;
 
-        string summary = (input.HasLocalGeometry, input.LocalCount > 0, input.LinkedCount > 0) switch
+        string headline = (input.HasLocalGeometry, input.LocalCount > 0, input.LinkedCount > 0) switch
         {
             (true, _, true) => $"{input.ClashName} · в модели: {input.LocalCount}, в связи: {input.LinkedCount}",
             (true, _, false) => $"{input.ClashName} · выбрано: {input.LocalCount}",
@@ -35,62 +35,65 @@ internal static class ClashFocusSummary
             (false, false, false) => $"{input.ClashName} · по точке конфликта (элементы не найдены)",
         };
 
+        List<string> parts = [headline];
+        void Add(string part, bool warn = false)
+        {
+            parts.Add(part);
+            if (warn)
+            {
+                severity = ClashMessageSeverity.Warning;
+            }
+        }
+
         if (input.LinkedCount > 0 && !input.HasOverlay)
         {
-            summary += " · нет геометрии в связи";
-            severity = ClashMessageSeverity.Warning;
+            Add("нет геометрии в связи", warn: true);
         }
         if (input.ClosedWorksets.Length > 0)
         {
-            summary += $" · закрыт рабочий набор: {string.Join(", ", input.ClosedWorksets)}";
-            severity = ClashMessageSeverity.Warning;
+            Add($"закрыт рабочий набор: {string.Join(", ", input.ClosedWorksets)}", warn: true);
         }
         if (input.BlockedByView)
         {
-            summary += " · элемент скрыт на виде";
-            severity = ClashMessageSeverity.Warning;
+            Add("элемент скрыт на виде", warn: true);
         }
         if ((input.HasLocalGeometry || input.LocalCount > 0 || input.LinkedCount > 0) && input.MissingInLoadedLinkCount > 0)
         {
-            summary += " · элемент не найден в связи";
-            severity = ClashMessageSeverity.Warning;
+            Add("элемент не найден в связи", warn: true);
         }
         if (!input.Zoomed)
         {
-            summary += " · вид не приближен";
+            Add("вид не приближен");
         }
         if (input.AutoLoadedLinks > 0)
         {
-            summary += $" · загружена связь: {input.AutoLoadedLinks}";
+            Add($"загружена связь: {input.AutoLoadedLinks}");
         }
         if (input.AddedLinkFileName is { Length: > 0 })
         {
-            summary += $" · подключена связь: {input.AddedLinkFileName}";
+            Add($"подключена связь: {input.AddedLinkFileName}");
         }
         if (input.HasLocalGeometry && input.HasOtherSkippedLocal)
         {
-            summary += " · не все элементы в модели";
-            severity = ClashMessageSeverity.Warning;
+            Add("не все элементы в модели", warn: true);
         }
         if (input.BlockerNote is { Length: > 0 })
         {
-            summary += $" · {input.BlockerNote}";
+            Add(input.BlockerNote);
         }
         if (input.Diagnostic)
         {
-            summary += " · показана другая пара";
-            severity = ClashMessageSeverity.Warning;
+            Add("показана другая пара", warn: true);
         }
         if (input.ReplacementNote is { Length: > 0 })
         {
-            summary += $" · {input.ReplacementNote}";
-            severity = ClashMessageSeverity.Warning;
+            Add(input.ReplacementNote, warn: true);
         }
         if (!input.Zoomed)
         {
             severity = ClashMessageSeverity.Error;
         }
 
-        return (summary, severity);
+        return (string.Join(" · ", parts), severity);
     }
 }

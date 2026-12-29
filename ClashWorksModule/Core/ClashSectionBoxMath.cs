@@ -280,11 +280,7 @@ internal static class ClashSectionBoxMath
     /// <paramref name="anchorBoxes"/> when non-empty, otherwise the first with nearby model geometry
     /// (shared wins ties and is the default).
     /// </summary>
-    public static Box3D PickPointCandidate(
-        Box3D sharedPoint,
-        Box3D internalPoint,
-        IReadOnlyList<Box3D> anchorBoxes,
-        Func<Box3D, bool>? hasNearbyModel = null)
+    public static Box3D PickPointCandidate(Box3D sharedPoint, Box3D internalPoint, IReadOnlyList<Box3D> anchorBoxes, Func<Box3D, bool>? hasNearbyModel = null)
     {
         if (sharedPoint == internalPoint)
         {
@@ -293,8 +289,8 @@ internal static class ClashSectionBoxMath
 
         if (anchorBoxes.Count > 0)
         {
-            double sharedDistance = MinSquaredDistance(sharedPoint, anchorBoxes);
-            double internalDistance = MinSquaredDistance(internalPoint, anchorBoxes);
+            double sharedDistance = anchorBoxes.Min(box => sharedPoint.SquaredDistanceTo(box));
+            double internalDistance = anchorBoxes.Min(box => internalPoint.SquaredDistanceTo(box));
             return sharedDistance <= internalDistance ? sharedPoint : internalPoint;
         }
 
@@ -304,20 +300,6 @@ internal static class ClashSectionBoxMath
         }
 
         return sharedPoint;
-    }
-
-    private static double MinSquaredDistance(Box3D point, IReadOnlyList<Box3D> boxes)
-    {
-        double best = double.PositiveInfinity;
-        for (int i = 0; i < boxes.Count; i++)
-        {
-            double distance = point.SquaredDistanceTo(boxes[i]);
-            if (distance < best)
-            {
-                best = distance;
-            }
-        }
-        return best;
     }
 
     public static int PickClosestBoxIndex(Box3D targetBox, IReadOnlyList<Box3D> candidates)

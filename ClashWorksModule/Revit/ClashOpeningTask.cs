@@ -709,7 +709,7 @@ internal static class ClashOpeningTask
 
     // The tasks or openings the centre line of a straight run cuts in the opening plane; none for a fitting.
     // shortcut: a run that only grazes one with its side is not counted; widen the box by its radius if that matters.
-    private static Box3D[] CrossedByRun(ResolvedPair pair, Box3D[] boxes, Transform frame)
+    private static Box3D[] CrossedByRun(ResolvedPair pair, Box3D[] boxes, Transform frame, (double Min, double Max) depth)
     {
         if (pair.Source.Element is not MEPCurve { Location: LocationCurve { Curve: Line line } })
         {
@@ -718,7 +718,9 @@ internal static class ClashOpeningTask
         using Transform toOpening = frame.Inverse;
         XYZ from = Place(line.GetEndPoint(0));
         XYZ to = Place(line.GetEndPoint(1));
-        return [.. boxes.Where(box => ClashOpeningDecision.SegmentCrosses(box, (from.X, from.Y), (to.X, to.Y)))];
+        (double X, double Y, double Z) start = (from.X, from.Y, from.Z);
+        (double X, double Y, double Z) end = (to.X, to.Y, to.Z);
+        return [.. boxes.Where(box => ClashOpeningDecision.SegmentCrosses(box with { MinZ = depth.Min, MaxZ = depth.Max }, start, end))];
 
         XYZ Place(XYZ point) => toOpening.OfPoint(pair.Source.ToProject?.OfPoint(point) ?? point);
     }
@@ -934,7 +936,7 @@ internal static class ClashOpeningTask
                 bool alongSlab = LiesAlongSlab(pair);
                 Box3D? body = ClashOpeningGeometry.MeasureBody(pair.Source, SourceContext(pair, measured.Host), out bool meetsHost, Filter);
                 if (body is { } ending && (alongSlab || StopsShort(pair, ending, measured.Host))
-                    && ClashOpeningDecision.StandsInTask(ending, alongSlab ? CrossedByRun(pair, taskBodies, query.Frame) : taskBodies,
+                    && ClashOpeningDecision.StandsInTask(ending, alongSlab ? CrossedByRun(pair, taskBodies, query.Frame, measured.Host.Depth) : taskBodies,
                         measured.Host.Depth, UnitManager.MmToFoot(1)))
                 {
                     string link = pair.Source.Link is null ? "" : $" («{pair.Source.Element.Document.Title}»)";
@@ -1019,7 +1021,10 @@ internal static class ClashOpeningTask
                 {
                     // It gets no room of its own, but the opening may date from a narrower along-slab angle: never cut it off.
                     // Read by its axis: the box of a slanted run covers openings far from it.
-                    neverShrink |= tagged || CrossedByRun(pair, [opened], query.Frame).Length > 0;
+                    if (!neverShrink)
+                    {
+                        neverShrink = tagged || CrossedByRun(pair, [opened], query.Frame, query.Depth).Length > 0;
+                    }
                     continue;
                 }
                 if (MeasureStanding(pair, measured.Host, searched, tagged) is not { } body)
@@ -1038,6 +1043,10 @@ internal static class ClashOpeningTask
             }
             if (neverShrink)
             {
+                if (ClashOpeningSizing.Covers(opened, needed))
+                {
+                    return Kept("a run along the slab crosses it");
+                }
                 needed = needed.Union(opened);
             }
             _logger.LogInformation("Clash {Clash}: existing {Id} rechecked: other services={Services}, along slab={AlongSlab}, opened={Opened}, needed={Needed} (mm)",
