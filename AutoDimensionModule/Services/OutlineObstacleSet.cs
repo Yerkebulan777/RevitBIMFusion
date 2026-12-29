@@ -13,10 +13,10 @@ namespace AutoDimensionModule.Services;
 internal interface IGapObstacles : IReadOnlyList<PlanWallAxes.Axis>
 {
     /// <summary>Visible wall and column outlines per canonical plan axis direction, cached per direction; empty for a plain axis set.</summary>
-    IReadOnlyList<(long HostId, LabelQuad Frame)> Outlines(XYZ direction, bool crowding = false);
+    public IReadOnlyList<(long HostId, LabelQuad Frame)> Outlines(XYZ direction, bool crowding = false);
 
     /// <summary>True when depth is measured from <see cref="Outlines"/> and the axes are not appended as depth segments.</summary>
-    bool DepthFromOutlines { get; }
+    public bool DepthFromOutlines { get; }
 }
 
 /// <summary>Plain wall-axis obstacles: depth comes from the axes themselves.</summary>
