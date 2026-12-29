@@ -371,15 +371,14 @@ internal static class ClashOpeningSearch
             return null;
         }
         using Transform transform = task.GetTransform();
-        // Width runs along the family's facing, «Толщина» along its hand.
-        XYZ depth = isWall ? frame.BasisZ : frame.BasisY;
-        if (task.HandOrientation.CrossProduct(depth).GetLength() > Tolerance
-            || task.FacingOrientation.CrossProduct(frame.BasisX).GetLength() > Tolerance
-            || !transform.BasisZ.IsAlmostEqualTo(XYZ.BasisZ, Tolerance))
-        {
-            return null;
-        }
-        return ClashOpeningGeometry.MeasureTask(task, toOpening);
+        // An upright task facing along an opening axis stands square to the host. A wall has one such way, a slab two:
+        // turned by 90° it opens the same box, and an update turns it back (AlignFacing).
+        XYZ facing = task.FacingOrientation;
+        bool square = facing.CrossProduct(frame.BasisX).GetLength() <= Tolerance
+            || (!isWall && facing.CrossProduct(frame.BasisY).GetLength() <= Tolerance);
+        return square && transform.BasisZ.IsAlmostEqualTo(XYZ.BasisZ, Tolerance)
+            ? ClashOpeningGeometry.MeasureTask(task, toOpening)
+            : null;
     }
 
     private static Box3D? ReadOpeningBox(Opening opening, Transform toOpening, (double Min, double Max) depth, bool isWall)

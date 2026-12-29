@@ -1340,7 +1340,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private void UpdateOpeningPanel(ClashIssue? singleIssue, bool editableDocument, bool zoneShown)
     {
         ClashIssue[] selected = _selected;
-        _selectionPreviews.RemoveAll(state => !selected.Any(issue => ReferenceEquals(issue, state.Issue)));
+        var chosen = new HashSet<ClashIssue>(selected, new SameRow());
+        _selectionPreviews.RemoveAll(state => !chosen.Contains(state.Issue));
         _openingPreview = _selectionPreviews.FirstOrDefault(state => ReferenceEquals(state.Issue, singleIssue));
         RefreshLocalHostMode();
         string defaultButtonText = _wallFixPreview is { } wallFix && !LocalHostModeEnabled
@@ -1429,8 +1430,12 @@ internal sealed class ClashReviewViewModel : ObservableObject
         RefreshSymbolChoices(null);
     }
 
-    private ClashIssue? NextUnchecked(IEnumerable<ClashIssue> issues) =>
-        issues.FirstOrDefault(issue => !_selectionPreviews.Any(state => ReferenceEquals(state.Issue, issue)));
+    private ClashIssue? NextUnchecked(IEnumerable<ClashIssue> issues)
+    {
+        // A set, not a scan per row: with many rows selected this runs after every single check.
+        var done = new HashSet<ClashIssue>(_selectionPreviews.Select(state => state.Issue), new SameRow());
+        return issues.FirstOrDefault(issue => !done.Contains(issue));
+    }
 
     // One clash is zoomed at a time, so a shared opening or status needs the zone of any one selected row.
     private bool IsAnyZoneZoomed(ClashIssue[] selected) => selected.Any(_host.WasZoneZoomed);

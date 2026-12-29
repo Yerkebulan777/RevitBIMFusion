@@ -41,12 +41,12 @@ internal sealed record ClashOpeningElement(Element Element, RevitLinkInstance? L
             .Select(EndDirection)];
     }
 
-    /// <summary>The direction of one side of the section of a rectangular or oval duct; null for anything else.</summary>
+    /// <summary>The direction of one side of the section of a rectangular or oval run, a duct or a cable tray; null for anything else.</summary>
     public XYZ? SectionSide()
     {
         if (Element is not MEPCurve { ConnectorManager: { } manager }
             || manager.Connectors.Cast<Connector>().FirstOrDefault(candidate => candidate.ConnectorType == ConnectorType.End
-                && candidate.Domain == Domain.DomainHvac && candidate.Shape != ConnectorProfileType.Round) is not { } end)
+                && candidate.Shape != ConnectorProfileType.Round) is not { } end)
         {
             return null;
         }
@@ -229,16 +229,14 @@ internal static class ClashOpeningGeometry
         }
         else if (source.RunAxis() is { } direction)
         {
-            var horizontal = PlanarMath.Flatten(direction);
+            // A rectangular run turns the opening by its section, however it leans; a round one by its direction in plan.
+            // A section side standing upright has no direction in plan, the run has.
+            XYZ across = PlanarMath.Flatten(source.SectionSide() ?? direction);
+            XYZ horizontal = across.GetLength() > Tolerance ? across : PlanarMath.Flatten(direction);
             if (horizontal.GetLength() > Tolerance)
             {
-                width = horizontal.Normalize();
-            }
-            else if (source.SectionSide() is { } side)
-            {
-                // A riser has no direction in plan, the section of a rectangular one has.
-                // shortcut: only the first clash's source sets the axes; a turned riser selected after others is boxed in theirs.
-                (double x, double y) = ClashOpeningDecision.SideNearestX(side.X, side.Y);
+                // shortcut: only the first clash's source sets the axes; a turned run selected after others is boxed in theirs.
+                (double x, double y) = ClashOpeningDecision.SideNearestX(horizontal.X, horizontal.Y);
                 width = new XYZ(x, y, 0).Normalize();
             }
         }

@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **ClashWorks** turns a floor opening or task with the section of a rectangular or oval duct riser that stands turned in plan. Before, it kept the project axes and came out larger than needed, or was refused by its diagonal. One made that way earlier now counts as turned and is not merged with. [ClashWorks](Docs/ClashWorks.md).
+- **ClashWorks** turns a floor opening or task with the section of a rectangular or oval duct or cable tray, upright or leaning. Before, one turned in plan could get an opening larger than needed, or be refused by its diagonal. An opening made earlier for such a run at any other angle than the new one, or 90° to it, now counts as turned and is not merged with. [ClashWorks](Docs/ClashWorks.md).
+- **ClashWorks** takes a floor task turned by 90° into account. Before, it was skipped, so a new task could overlap it. [ClashWorks](Docs/ClashWorks.md).
 
 ## [0.5.4157-beta] - 2026-12-29
 
