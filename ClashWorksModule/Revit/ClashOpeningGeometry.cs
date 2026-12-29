@@ -44,13 +44,9 @@ internal sealed record ClashOpeningElement(Element Element, RevitLinkInstance? L
     /// <summary>The direction of one side of the section of a rectangular or oval duct; null for anything else.</summary>
     public XYZ? SectionSide()
     {
-        if (Element is not MEPCurve { ConnectorManager: { } manager })
-        {
-            return null;
-        }
-        Connector? end = manager.Connectors.Cast<Connector>().FirstOrDefault(candidate => candidate.ConnectorType == ConnectorType.End
-            && candidate.Domain == Domain.DomainHvac && candidate.Shape != ConnectorProfileType.Round);
-        if (end is null)
+        if (Element is not MEPCurve { ConnectorManager: { } manager }
+            || manager.Connectors.Cast<Connector>().FirstOrDefault(candidate => candidate.ConnectorType == ConnectorType.End
+                && candidate.Domain == Domain.DomainHvac && candidate.Shape != ConnectorProfileType.Round) is not { } end)
         {
             return null;
         }
@@ -242,9 +238,8 @@ internal static class ClashOpeningGeometry
             {
                 // A riser has no direction in plan, the section of a rectangular one has.
                 // shortcut: only the first clash's source sets the axes; a turned riser selected after others is boxed in theirs.
-                XYZ flat = PlanarMath.Flatten(side).Normalize();
-                (double x, double y) = ClashOpeningDecision.SideNearestX(flat.X, flat.Y);
-                width = new XYZ(x, y, 0);
+                (double x, double y) = ClashOpeningDecision.SideNearestX(side.X, side.Y);
+                width = new XYZ(x, y, 0).Normalize();
             }
         }
 
