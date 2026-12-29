@@ -162,33 +162,7 @@ public sealed class NwcViewService(ILogger Logger)
     // or temporary isolation hides. A view template keeps the detail level and style it controls.
     private bool ConfigureView(Document doc, View3D view)
     {
-        var configured = TryChange(doc, "Set up view for 3D export", view.Name, () =>
-        {
-            view.IsSectionBoxActive = false;
-            view.CropBoxActive = false;
-            if (view.IsTemporaryHideIsolateActive())
-            {
-                view.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
-            }
-
-            // In this mode the collector may return hidden elements too.
-            if (view.IsInTemporaryViewMode(TemporaryViewMode.RevealHiddenElements))
-            {
-                view.DisableTemporaryViewMode(TemporaryViewMode.RevealHiddenElements);
-            }
-
-            if (view.CanModifyDetailLevel())
-            {
-                view.DetailLevel = ViewDetailLevel.Fine;
-            }
-
-            if (view.CanModifyDisplayStyle())
-            {
-                view.DisplayStyle = DisplayStyle.ShadingWithEdges;
-            }
-
-            return view;
-        });
+        View3D? configured = TryChange(doc, "Set up view for 3D export", view.Name, () => ApplyExportSettings(view));
         if (configured is null)
         {
             return false;
@@ -200,6 +174,35 @@ public sealed class NwcViewService(ILogger Logger)
         }
 
         return true;
+    }
+
+    // Returns the view so TryChange can tell success from failure.
+    private static View3D ApplyExportSettings(View3D view)
+    {
+        view.IsSectionBoxActive = false;
+        view.CropBoxActive = false;
+        if (view.IsTemporaryHideIsolateActive())
+        {
+            view.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+        }
+
+        // In this mode the collector may return hidden elements too.
+        if (view.IsInTemporaryViewMode(TemporaryViewMode.RevealHiddenElements))
+        {
+            view.DisableTemporaryViewMode(TemporaryViewMode.RevealHiddenElements);
+        }
+
+        if (view.CanModifyDetailLevel())
+        {
+            view.DetailLevel = ViewDetailLevel.Fine;
+        }
+
+        if (view.CanModifyDisplayStyle())
+        {
+            view.DisplayStyle = DisplayStyle.ShadingWithEdges;
+        }
+
+        return view;
     }
 
     // Opened as ClashWorks opens its review view. A failure here does not stop the export.
@@ -214,11 +217,13 @@ public sealed class NwcViewService(ILogger Logger)
     // Only views worth renaming: no perspective, no ClashWorks view, no personal "{3D - user}" view Revit makes per colleague.
     private static string Describe3DViews(Document doc)
     {
-        return JoinOrNone(ViewHelper.Get3DViews(doc)
+        IEnumerable<View3D> renamable = ViewHelper.Get3DViews(doc)
             .Where(view => !view.IsPerspective && view.Name != NavisworksViewSelector.ServiceViewName
-                && !NavisworksViewSelector.IsPersonalView(view.Name))
+                && !NavisworksViewSelector.IsPersonalView(view.Name));
+        IEnumerable<string> names = renamable
             .OrderBy(view => view.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(view => $"'{view.Name}'"));
+            .Select(view => $"'{view.Name}'");
+        return JoinOrNone(names);
     }
 
     private static string JoinOrNone(IEnumerable<string> items)
@@ -240,6 +245,8 @@ public sealed class NwcViewService(ILogger Logger)
             return ExportResult.Failure($"Elements could not be hidden in 3D view '{view.Name}'; {fileFormat} export cancelled.");
         }
 
+        LogSupplyValves(doc, view);
+
         if (HasVisibleLinkedImport(doc, view))
         {
             return ExportResult.Failure($"Linked CAD files could not be hidden; {fileFormat} export cancelled.");
@@ -255,42 +262,64 @@ public sealed class NwcViewService(ILogger Logger)
     // Elements stay hidden in the view. Its collector skips those, so the log counts only the newly hidden ones.
     private bool HideElements(Document doc, View3D view)
     {
-        var matches = TryChange(doc, "Hide elements for 3D export", view.Name, () =>
-        {
-            using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
-            var found = viewCollector
-                .WhereElementIsNotElementType()
-                .Select(element => (Element: element, Reason: HideReason(element)))
-                .Where(match => match.Reason is not null && !match.Element.IsHidden(view))
-                .ToLookup(match => match.Element.CanBeHidden(view));
-            var ids = found[true].Select(match => match.Element.Id).ToList();
-            if (ids.Count > 0)
-            {
-                view.HideElements(ids);
-            }
-
-            return found;
-        });
+        ILookup<bool, (Element Element, string? Reason)>? matches =
+            TryChange(doc, "Hide elements for 3D export", view.Name, () => HideMatches(doc, view));
         if (matches is null)
         {
             return false;
         }
 
+        string templateName = view.ViewTemplateId.ToElementOrDefault(doc)?.Name ?? "none";
+        IEnumerable<string?> hiddenReasons = matches[true].Select(match => match.Reason);
+        string hidden = CountByLabel(hiddenReasons);
         Logger.LogInformation(
             "3D view {ViewName} ({ViewId}): template {TemplateName}, detail {DetailLevel}, style {DisplayStyle}; newly hidden: {Hidden}",
-            view.Name, view.Id, doc.GetElement(view.ViewTemplateId)?.Name ?? "none", view.DetailLevel, view.DisplayStyle,
-            CountByReason(matches[true].Select(match => match.Reason)));
+            view.Name, view.Id, templateName, view.DetailLevel, view.DisplayStyle, hidden);
         if (matches[false].Any())
         {
-            Logger.LogWarning("Left visible, Revit cannot hide them in 3D view {ViewName}: {Elements}",
-                view.Name, CountByReason(matches[false].Select(match => match.Reason)));
+            IEnumerable<string?> stuckReasons = matches[false].Select(match => match.Reason);
+            string stuck = CountByLabel(stuckReasons);
+            Logger.LogWarning("Left visible, Revit cannot hide them in 3D view {ViewName}: {Elements}", view.Name, stuck);
         }
 
         return true;
     }
 
-    private static string CountByReason(IEnumerable<string?> reasons) =>
-        JoinOrNone(reasons.GroupBy(reason => reason).Select(group => $"{group.Key} {group.Count()}"));
+    // Keyed by whether Revit can hide the match; those it can are hidden here.
+    private static ILookup<bool, (Element Element, string? Reason)> HideMatches(Document doc, View3D view)
+    {
+        using FilteredElementCollector viewCollector = doc.CollectElements(view.Id);
+        IEnumerable<Element> instances = viewCollector.WhereElementIsNotElementType();
+        ILookup<bool, (Element Element, string? Reason)> found = instances
+            .Select(element => (Element: element, Reason: HideReason(element)))
+            .Where(match => match.Reason is not null && !match.Element.IsHidden(view))
+            .ToLookup(match => match.Element.CanBeHidden(view));
+        List<ElementId> ids = found[true].Select(match => match.Element.Id).ToList();
+        if (ids.Count > 0)
+        {
+            view.HideElements(ids);
+        }
+
+        return found;
+    }
+
+    // Every element carrying the supply valve key, in any category: only Mechanical Equipment is hidden by it.
+    private void LogSupplyValves(Document doc, View3D view)
+    {
+        using FilteredElementCollector instances = doc.CollectElements().OfClass(typeof(FamilyInstance));
+        List<Element> valves = instances.Where(HasSupplyValveName).ToList();
+        IEnumerable<string> states = valves.Select(valve => $"{valve.Category?.Name} {(valve.IsHidden(view) ? "hidden" : "not hidden")}");
+        IEnumerable<string> shownIds = valves.Where(valve => !valve.IsHidden(view)).Select(valve => valve.Id.ToString());
+        string summary = CountByLabel(states);
+        string notHidden = JoinOrNone(shownIds);
+        Logger.LogInformation("Supply valves for 3D view {ViewName}: {Valves}; not hidden ids: {Ids}", view.Name, summary, notHidden);
+    }
+
+    private static string CountByLabel(IEnumerable<string?> labels)
+    {
+        IEnumerable<string> counts = labels.GroupBy(label => label).Select(group => $"{group.Key} {group.Count()}");
+        return JoinOrNone(counts);
+    }
 
     private static bool IsSmallRun(Element element) =>
         element.Category is { } category
@@ -394,10 +423,12 @@ public sealed class NwcViewService(ILogger Logger)
         element.Name is string name
         && (name.Contains("#", StringComparison.Ordinal) || name.Contains("временные", StringComparison.OrdinalIgnoreCase));
 
-    // Element.Name of a family instance is its type name; the key may be in the family name instead.
     private static bool IsSupplyValve(Element element) =>
-        element.Category?.Id.Equals(MechanicalEquipmentId) == true
-        && $"{(element as FamilyInstance)?.Symbol.FamilyName} {element.Name}".Contains("клапан_приточный", StringComparison.OrdinalIgnoreCase);
+        element.Category?.Id.Equals(MechanicalEquipmentId) == true && HasSupplyValveName(element);
+
+    // Element.Name of a family instance is its type name; the key may be in the family name instead.
+    private static bool HasSupplyValveName(Element element) =>
+        $"{(element as FamilyInstance)?.Symbol.FamilyName} {element.Name}".Contains("клапан_приточный", StringComparison.OrdinalIgnoreCase);
 
     // The collector returns only what the view shows; a linked import still in it after hiding would reach the export.
     private static bool HasVisibleLinkedImport(Document doc, View3D view)

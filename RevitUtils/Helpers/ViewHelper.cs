@@ -130,8 +130,8 @@ public static class ViewHelper
     private static int UnhideAllElements(View view)
     {
         using FilteredElementCollector elements = view.Document.CollectElements();
-        List<ElementId> hidden = elements
-            .WhereElementIsNotElementType()
+        IEnumerable<Element> instances = elements.WhereElementIsNotElementType();
+        List<ElementId> hidden = instances
             .Where(element => element.IsHidden(view))
             .Select(element => element.Id)
             .ToList();
