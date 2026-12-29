@@ -572,7 +572,7 @@ internal static class ClashOpeningTask
             ? $"Не загружены связи секции: {string.Join(", ", measured.UnloadedLinks)}. Размер не уменьшается."
             : null;
         string? endingInside = decision.EndingInside.Length > 0
-            ? $"Не насквозь: ID{string.Join(", ", decision.EndingInside)}."
+            ? $"Не насквозь: ID {string.Join(", ", decision.EndingInside)}."
             : null;
         string?[] notes = [endingInside, oversized, unloaded, ClashOpeningGeometry.CheckHostBoundsWarning(measured.HostBox, decision.Resolution.Sized)];
         string text = string.Join(" ", notes.Where(note => note is not null));
@@ -1109,7 +1109,7 @@ internal static class ClashOpeningTask
 
         // Said before the press: these are deleted by it.
         string? absorbedNote = plan.Absorbed.Length > 0 && !appliedElementId.HasValue
-            ? $"Удалятся при объединении: ID{DescribeIds(plan.Absorbed)}."
+            ? $"Удалятся при объединении: ID {DescribeIds(plan.Absorbed)}."
             : null;
         string?[] notes = [plan.Linked?.Note, plan.Warning, absorbedNote];
         string warnings = string.Join(" ", notes.Where(text => text is not null));

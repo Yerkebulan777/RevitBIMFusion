@@ -1113,7 +1113,56 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
-    public async Task ReportStillBeingWrittenAsksToOpenItAgain()
+    public async Task UnrecognizedFileIsNotGreen()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string junk = Path.Combine(temp.Create(), "junk.html");
+        File.WriteAllText(junk, "<html><body>not a report</body></html>");
+
+        var (vm, _) = await ImportReportsAsync(junk);
+
+        Assert.Contains("Нужен HTML-отчёт", vm.StatusText);
+        Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
+    }
+
+    [Fact]
+    public async Task UnrecognizedFileIsNamedNextToAnotherModelsReport()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string directory = temp.Create();
+        string foreign = WriteReport(directory, "foreign.html", ("Foreign clash", "Файл &gt; AR.nwc &gt; Стены"));
+        string junk = Path.Combine(directory, "junk.html");
+        File.WriteAllText(junk, "<html><body>not a report</body></html>");
+
+        var (vm, _) = await ImportReportsAsync(foreign, junk);
+
+        Assert.Contains("Не прочитаны: junk.html", vm.StatusText);
+        Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
+    }
+
+    [Fact]
+    public async Task GreenDoesNotSpreadFromAResolvedClashToTheNextStatus()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WriteReport(temp.Create(), "report.html", ("First clash", ""), ("Second clash", ""));
+        var (vm, host) = await ImportReportsAsync(report);
+        host.IsReportDocumentActive = true;
+        host.CanResolveResult = true;
+        ClashIssue resolved = vm.ProjectIssues[0];
+        vm.SetSelection([resolved], resolved);
+        vm.ResolveCommand.Execute(null);
+        vm.ApplyUpdate(new ClashPaneUpdate(null, null, false, resolved));
+        await vm.PendingResolution;
+        Assert.Equal(ClashMessageSeverity.Success, vm.StatusSeverity);
+
+        vm.ApplyUpdate(new ClashPaneUpdate("Следующая коллизия.", null, false));
+
+        Assert.Contains("статус «Исправлено»", vm.StatusText);
+        Assert.Equal(ClashMessageSeverity.Info, vm.StatusSeverity);
+    }
+
+    [Fact]
+    public async Task ReportStillBeingWrittenPointsToTheLog()
     {
         using var temp = new TestSupport.TempDirectory();
         string report = WriteReport(temp.Create(), "busy.html", ("Clash", ""));
@@ -1121,7 +1170,7 @@ public sealed class ClashReviewViewModelTests
 
         var (vm, _) = await ImportReportsAsync(report);
 
-        Assert.Contains("Откройте его позже", vm.StatusText);
+        Assert.Contains("См. журнал", vm.StatusText);
         Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
     }
 

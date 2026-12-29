@@ -59,7 +59,7 @@ public sealed class ClashAutoFixTests
 
         Assert.Equal((candidates, candidates, skip, manual),
             (plan.Candidates.Count, plan.HostPairCount, plan.SkippedWallSkipCount, plan.SkippedWallManualCount));
-        Assert.Equal(candidates > 0, plan.FormatConfirmationMessage().Contains("Пар конструкций:1"));
+        Assert.Equal(candidates > 0, plan.FormatConfirmationMessage().Contains("Пар конструкций: 1"));
     }
 
     [Theory]
@@ -142,7 +142,7 @@ public sealed class ClashAutoFixTests
         summary.Record(new ClashAutoFixStepResult(MakeIssue("Left", 3), ClashFixOutcome.Skipped, "", Substituted: true));
 
         Assert.Equal(["Fixed"], summary.SubstitutedClashes);
-        Assert.Contains("Проверьте замену элементов:Fixed.", summary.FormatSummary());
+        Assert.Contains("Проверьте замену элементов: Fixed.", summary.FormatSummary());
 
         var onlySubstitute = new ClashAutoFixSummary(1);
         onlySubstitute.Record(new ClashAutoFixStepResult(MakeIssue("Fixed", 1), ClashFixOutcome.Created, "", Substituted: true));
@@ -339,7 +339,7 @@ public sealed class ClashAutoFixTests
 
         string message = plan.FormatConfirmationMessage();
         Assert.Contains("Вырезание отверстий", message);
-        Assert.Contains("Коллизий (стены):4", message);
+        Assert.Contains("Коллизий (стены): 4", message);
         Assert.Contains("Конструкции «Пропустить»: 1", message);
         Assert.Contains("Конструкции «Вручную»: 1", message);
         Assert.Contains("«Исправлено»", message);
@@ -354,6 +354,21 @@ public sealed class ClashAutoFixTests
 
         Assert.Contains("Активн. / Проанализировано / Подтверждено: 1", message);
         Assert.DoesNotContain("Настройте группы", message);
+    }
+
+    // "Всё чисто!" and green hang on this: a skip reason left out of the sum would report a live clash as fixed.
+    [Fact]
+    public void NothingLeftToFixOnlyWhenNoClashWasLeftOut()
+    {
+        static bool NothingLeft(ClashIssue issue) =>
+            ClashAutoFix.BuildPlan([issue], ProjectKey, new ClashOpeningSettings()).NothingLeftToFix;
+
+        Assert.True(NothingLeft(MakeIssue("Resolved", localId: 1, status: ClashStatus.Resolved)));
+        Assert.False(NothingLeft(MakeIssue("Blocked", localId: 2, status: ClashStatus.Active)));
+        Assert.False(NothingLeft(MakeIssue("NoLink", localId: 3, isLinkMissing: true)));
+        Assert.False(NothingLeft(MakeIssue("Skip", localId: 4, wallGroup: ClashWallGroup.Skip)));
+        Assert.False(NothingLeft(MakeIssue("Manual", localId: 5, wallGroup: ClashWallGroup.Manual)));
+        Assert.False(NothingLeft(MakeIssue("NotAHost", localId: 6, wallGroup: ClashWallGroup.None)));
     }
 
     // A join moves volume between walls, so an opening checked before it could stop being true.
@@ -388,13 +403,13 @@ public sealed class ClashAutoFixTests
         Assert.Equal(2, mixed.FloorCandidateCount);
         Assert.Equal(1, mixed.SkippedWallSkipCount);
         Assert.Equal(1, mixed.SkippedWallManualCount);
-        Assert.Contains("Коллизий:3 (стен: 1, перекрытий: 2)", mixed.FormatConfirmationMessage());
+        Assert.Contains("Коллизий: 3 (стен: 1, перекрытий: 2)", mixed.FormatConfirmationMessage());
 
         ClashAutoFixPlan floorsOnly = ClashAutoFix.BuildPlan(
             [floorCut2, floorCut1],
             ProjectKey,
             new ClashOpeningSettings(LocalHostMode: ClashOpeningMode.Opening, AutoFixMarkResolved: true));
-        Assert.Contains("Коллизий (перекрытия):2", floorsOnly.FormatConfirmationMessage());
+        Assert.Contains("Коллизий (перекрытия): 2", floorsOnly.FormatConfirmationMessage());
     }
 
     [Fact]

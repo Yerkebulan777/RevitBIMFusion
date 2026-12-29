@@ -45,7 +45,7 @@
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsCut}" Value="True">
                         <Setter Property="Background" Value="#D8F0DF" />
-                        <Setter Property="Foreground" Value="#1E6F3D" />
+                        <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
                         <Setter Property="BorderBrush" Value="#8BC9A0" />
                         <Setter Property="FontWeight" Value="SemiBold" />
                     </DataTrigger>

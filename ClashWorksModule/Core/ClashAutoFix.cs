@@ -38,14 +38,14 @@ internal sealed record ClashAutoFixPlan(
             : "Вырезание отверстий";
         text.AppendLine($"Режим: {modeLabel}");
         string candidatesLine = WallCandidateCount > 0 && FloorCandidateCount > 0
-            ? $"Коллизий:{Candidates.Count} (стен: {WallCandidateCount}, перекрытий: {FloorCandidateCount})"
+            ? $"Коллизий: {Candidates.Count} (стен: {WallCandidateCount}, перекрытий: {FloorCandidateCount})"
             : FloorCandidateCount > 0
-                ? $"Коллизий (перекрытия):{Candidates.Count}"
-                : $"Коллизий (стены):{Candidates.Count}";
+                ? $"Коллизий (перекрытия): {Candidates.Count}"
+                : $"Коллизий (стены): {Candidates.Count}";
         text.AppendLine(candidatesLine);
         if (HostPairCount > 0)
         {
-            text.AppendLine($"Пар конструкций:{HostPairCount}");
+            text.AppendLine($"Пар конструкций: {HostPairCount}");
         }
 
         AppendSkips(text);
@@ -199,7 +199,7 @@ internal sealed class ClashAutoFixSummary(int total)
         string summary = $"{header}: {string.Join(", ", parts)}.";
         if (SubstitutedClashes.Count > 0)
         {
-            summary += $" Проверьте замену элементов:{string.Join(", ", SubstitutedClashes)}.";
+            summary += $" Проверьте замену элементов: {string.Join(", ", SubstitutedClashes)}.";
         }
         if (HtmlSaveError)
         {

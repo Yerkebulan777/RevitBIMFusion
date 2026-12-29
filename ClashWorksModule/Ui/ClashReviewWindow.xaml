@@ -49,7 +49,7 @@
                                         <Condition Property="IsEnabled" Value="True" />
                                         <Condition Property="Tag" Value="&#xE73E;" />
                                     </MultiTrigger.Conditions>
-                                    <Setter TargetName="Icon" Property="Foreground" Value="#1E6F3D" />
+                                    <Setter TargetName="Icon" Property="Foreground" Value="{StaticResource SuccessBrush}" />
                                 </MultiTrigger>
                                 <MultiTrigger>
                                     <MultiTrigger.Conditions>
@@ -213,7 +213,7 @@
                         <EventSetter Event="MouseDoubleClick" Handler="FocusIssue" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding Status}" Value="{x:Static core:ClashStatus.Resolved}">
-                                <Setter Property="Foreground" Value="#1E6F3D" />
+                                <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsLinkMissing}" Value="True">
                                 <Setter Property="IsEnabled" Value="False" />
@@ -252,7 +252,7 @@
                                 <Setter Property="ToolTip" Value="{Binding WallGroupToolTip}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Cut}">
-                                        <Setter Property="Foreground" Value="#1E6F3D" />
+                                        <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
                                         <Setter Property="FontWeight" Value="SemiBold" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding WallGroup}" Value="{x:Static core:ClashWallGroup.Skip}">
@@ -441,7 +441,7 @@
                                     <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Success}">
-                                            <Setter Property="Foreground" Value="#1E6F3D" />
+                                            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding OpeningSummarySeverity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
                                             <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
@@ -459,7 +459,7 @@
                                     <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding StatusSeverity}" Value="{x:Static core:ClashMessageSeverity.Success}">
-                                            <Setter Property="Foreground" Value="#1E6F3D" />
+                                            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding StatusSeverity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
                                             <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />

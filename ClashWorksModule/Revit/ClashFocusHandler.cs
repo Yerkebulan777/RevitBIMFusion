@@ -309,7 +309,7 @@ internal sealed class ClashFocusHandler(
             {
                 ClashOpeningExecuteRequest => "Не исправлено. См. журнал.",
                 ClashAutoFixStepRequest => "Автоисправление не удалось. См. журнал.",
-                ClashResolveRequest => "Пересечение не проверено.См. журнал.",
+                ClashResolveRequest => "Пересечение не проверено. См. журнал.",
                 _ => "Коллизия не показана. См. журнал.",
             };
             if (request is ClashFocusRequest)
@@ -388,7 +388,7 @@ internal sealed class ClashFocusHandler(
         int loaded = checks.Count(pair => pair.Check.Status == LinkFileStatus.LoadedNow);
         string summary = request.Summary
             + (removed > 0 ? $"\nУдалено связей: {removed}" : "")
-            + (madeAbsolute > 0 ? $"\nИсправлены пути связей:{madeAbsolute}" : "")
+            + (madeAbsolute > 0 ? $"\nИсправлены пути связей: {madeAbsolute}" : "")
             + (loaded > 0 ? $"\nСвязей загружено: {loaded}" : "");
         var notInProject = checks.Where(pair => pair.Check.Status == LinkFileStatus.NotInProject).ToArray();
         if (notInProject.Length > 0 && request.LinkFiles is null)
@@ -945,6 +945,7 @@ internal sealed class ClashFocusHandler(
 
         // A task or opening that was already in place is resolved by the press itself.
         ClashIssue? resolve = null;
+        bool statusSkipped = false;
         if (result.ResolveNow && singleIssue is not null)
         {
             if (CanResolve(document, singleIssue))
@@ -960,13 +961,14 @@ internal sealed class ClashFocusHandler(
             }
             else
             {
+                statusSkipped = singleIssue.Status != ClashStatus.Resolved;
                 _logger.LogWarning(
                     "Clash {Clash}: the task or opening is already in place, but the clash cannot be marked resolved: {Reason}",
                     singleIssue.Name, _review.WhyNotResolvable(document, singleIssue));
             }
         }
-        ClashMessageSeverity severity = result.Succeeded && !collected.Substituted ? ClashMessageSeverity.Success : ClashMessageSeverity.Warning;
-        string message = collected.WithReplacements(result.Message);
+        ClashMessageSeverity severity = result.Succeeded && !collected.Substituted && !statusSkipped ? ClashMessageSeverity.Success : ClashMessageSeverity.Warning;
+        string message = collected.WithReplacements(result.Message) + (statusSkipped ? " Статус не записан." : "");
         return new ClashHandlerUpdate(message, result.UpdatedPreview, true, resolve) { Severity = severity };
     }
 
@@ -1281,7 +1283,7 @@ internal sealed class ClashFocusHandler(
                     error = string.Empty;
                     return (new ClashOpeningElement(blocker.First), expansion);
                 }
-                error = $"Не исправлено: мешает другая пара (ID{ElementIdHelper.GetRaw(blocker.First.Id)} и {ElementIdHelper.GetRaw(blocker.Second.Id)}).";
+                error = $"Не исправлено: мешает другая пара (ID {ElementIdHelper.GetRaw(blocker.First.Id)} и {ElementIdHelper.GetRaw(blocker.Second.Id)}).";
                 return null;
             }
             if (blocker.Link is { } instance)
@@ -1570,7 +1572,7 @@ internal sealed class ClashFocusHandler(
                 string found = within > 0 ? "подходящих несколько"
                     : seen.Count > 0 ? $"ближайший в {UnitManager.FootToMm(seen.Min(item => item.Feet)):F0} мм"
                     : "у элементов этого типа нет габаритов";
-                problem = $"в отчёте тип без элемента; в {reachMm} мм от точки нужен один:{found}.";
+                problem = $"в отчёте тип без элемента; в {reachMm} мм от точки нужен один: {found}.";
             }
         }
         return instances.Match;

@@ -588,7 +588,13 @@ internal sealed class ClashReviewViewModel : ObservableObject
             // The next row's preview must not wipe the confirmation of the clash just resolved.
             if (_resolvedNotice is { } notice)
             {
-                SetStatus($"{notice.Text} {status}", notice.Severity > update.Severity ? notice.Severity : update.Severity);
+                ClashMessageSeverity merged = notice.Severity > update.Severity ? notice.Severity : update.Severity;
+                // Green stays only when both parts are a success: the other one may name a clash still to fix.
+                if (merged == ClashMessageSeverity.Success && notice.Severity != update.Severity)
+                {
+                    merged = ClashMessageSeverity.Info;
+                }
+                SetStatus($"{notice.Text} {status}", merged);
             }
             else
             {
@@ -742,14 +748,11 @@ internal sealed class ClashReviewViewModel : ObservableObject
     {
         summary = string.Empty;
         severity = ClashMessageSeverity.Info;
-        if (results.Count == 0 || results.All(result => result.Tests is null))
+        if (!results.Any(result => result.Tests is { Count: > 0 }))
         {
-            SetStatus("Отчёт не прочитан. Откройте его позже.", ClashMessageSeverity.Error);
-            return false;
-        }
-        if (results.All(result => result.Tests is { Count: 0 }))
-        {
-            SetStatus("Нет коллизий. Нужен HTML-отчёт с ID.", ClashMessageSeverity.Success);
+            bool failed = results.Count == 0 || results.Any(result => result.Tests is null);
+            SetStatus(failed ? "Отчёт не прочитан. См. журнал." : "Нет коллизий. Нужен HTML-отчёт с ID.",
+                failed ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning);
             return false;
         }
         // The UI stays free while the reports are being read, so the model may have been closed since.
@@ -768,10 +771,13 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
         var reports = new List<LoadedReport>();
         var unreadable = new List<string>();
+        bool readFailed = false;
         foreach ((string reportPath, IReadOnlyList<ClashTest>? parsed) in results)
         {
-            if (parsed is null)
+            // No tests: the read failed, or the reader does not recognize the file.
+            if (parsed is not { Count: > 0 })
             {
+                readFailed |= parsed is null;
                 unreadable.Add(Path.GetFileName(reportPath));
                 continue;
             }
@@ -784,7 +790,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
             // A report without a single clash of the open model is dropped: the 3D focus cannot reach any of its rows.
             ClashIssue[] projectIssues = reportIssues.Where(IsInProject).ToArray();
-            if (tests.Count == 0 || projectIssues.Length == 0)
+            if (projectIssues.Length == 0)
             {
                 _logger.LogWarning("Clash report {Path} has no clashes for model {Model}", reportPath, projectKey.ModelName);
                 continue;
@@ -798,7 +804,9 @@ internal sealed class ClashReviewViewModel : ObservableObject
         {
             ClearReportState();
             _logger.LogWarning("None of {Count} clash reports has clashes for model {Model}", results.Count, projectKey.ModelName);
-            ClashMessageSeverity emptySeverity = unreadable.Count > 0 ? ClashMessageSeverity.Error : ClashMessageSeverity.Success;
+            ClashMessageSeverity emptySeverity = readFailed ? ClashMessageSeverity.Error
+                : unreadable.Count > 0 ? ClashMessageSeverity.Warning
+                : ClashMessageSeverity.Success;
             SetStatus(NoClashesSummary(projectKey.ModelName, unreadable), emptySeverity);
             return false;
         }
