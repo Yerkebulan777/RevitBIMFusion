@@ -275,6 +275,51 @@ internal static class ClashSectionBoxMath
         return primaryBox.Expand(margin);
     }
 
+    /// <summary>
+    /// Picks between shared-transformed and raw internal clash-point candidates: nearest to any box in
+    /// <paramref name="anchorBoxes"/> when non-empty, otherwise the first with nearby model geometry
+    /// (shared wins ties and is the default).
+    /// </summary>
+    public static Box3D PickPointCandidate(
+        Box3D sharedPoint,
+        Box3D internalPoint,
+        IReadOnlyList<Box3D> anchorBoxes,
+        Func<Box3D, bool>? hasNearbyModel = null)
+    {
+        if (sharedPoint == internalPoint)
+        {
+            return sharedPoint;
+        }
+
+        if (anchorBoxes.Count > 0)
+        {
+            double sharedDistance = MinSquaredDistance(sharedPoint, anchorBoxes);
+            double internalDistance = MinSquaredDistance(internalPoint, anchorBoxes);
+            return sharedDistance <= internalDistance ? sharedPoint : internalPoint;
+        }
+
+        if (hasNearbyModel is not null && !hasNearbyModel(sharedPoint) && hasNearbyModel(internalPoint))
+        {
+            return internalPoint;
+        }
+
+        return sharedPoint;
+    }
+
+    private static double MinSquaredDistance(Box3D point, IReadOnlyList<Box3D> boxes)
+    {
+        double best = double.PositiveInfinity;
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            double distance = point.SquaredDistanceTo(boxes[i]);
+            if (distance < best)
+            {
+                best = distance;
+            }
+        }
+        return best;
+    }
+
     public static int PickClosestBoxIndex(Box3D targetBox, IReadOnlyList<Box3D> candidates)
     {
         int bestIndex = -1;

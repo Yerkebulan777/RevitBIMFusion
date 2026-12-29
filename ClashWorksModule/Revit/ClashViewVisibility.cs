@@ -64,12 +64,6 @@ internal static class ClashViewVisibility
         IList<ElementId> highlighted = ClashReviewView.GetHighlightedElements(view);
         // A fix may have deleted a painted element, and one stale id fails the whole isolation.
         ElementId[] paintedIds = highlighted.Where(id => id.ToElementOrDefault(document) is not null).ToArray();
-        // With nothing painted the link alone would not show the clash.
-        if (paintedIds.Length == 0)
-        {
-            return false;
-        }
-
         List<ElementId> clash = ChooseIsolated(paintedIds, scope.LinkIds, scope.LinkDrawn);
         try
         {
@@ -77,6 +71,11 @@ internal static class ClashViewVisibility
             List<ElementId> around = scope.ClashPoint is { } point
                 ? [.. ClashNeighbourSearch.ModelElementsNear(document, point, scope.RadiusFeet).Select(item => item.Element.Id).Except(clash)]
                 : [];
+            // With neither painted nor nearby local elements, isolating the link alone would not show the clash.
+            if (paintedIds.Length == 0 && around.Count == 0)
+            {
+                return false;
+            }
             view.IsolateElementsTemporary([.. around, .. clash]);
             return true;
         }

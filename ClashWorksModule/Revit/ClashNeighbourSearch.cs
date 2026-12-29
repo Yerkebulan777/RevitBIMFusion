@@ -14,7 +14,7 @@ internal static class ClashNeighbourSearch
 
     public static Element[] FindLocalNeighbours(FocusGeometryInput input, List<Solid> local, List<Solid> linked, long[] resolvedIds)
     {
-        if (linked.Count == 0 || input.LocalElements.Count == 0)
+        if (linked.Count == 0 || input.LocalElements.Count == 0 || input.LocalBox is not { } localBox)
         {
             return [];
         }
@@ -22,7 +22,7 @@ internal static class ClashNeighbourSearch
         using var walk = new NeighbourWalk(input, linked, resolvedIds);
         try
         {
-            walk.Run(local);
+            walk.Run(local, localBox);
         }
         catch (Exception ex) when (IsGeometryError(ex))
         {
@@ -72,14 +72,14 @@ internal static class ClashNeighbourSearch
 
         public Element[] Neighbours => [.. _result];
 
-        public void Run(List<Solid> local)
+        public void Run(List<Solid> local, Box3D localBox)
         {
             foreach (Solid obstacle in linked)
             {
                 _filters.Add(new ElementIntersectsSolidFilter(obstacle));
             }
 
-            Expand(input.LocalElements, input.LocalBox, local);
+            Expand(input.LocalElements, localBox, local);
             for (int i = 0; i < _result.Count; i++)
             {
                 TryExpandFrom(_result[i]);

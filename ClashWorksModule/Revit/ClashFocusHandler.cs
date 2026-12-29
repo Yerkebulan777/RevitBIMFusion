@@ -144,6 +144,8 @@ internal sealed class ClashFocusHandler(
     }
 
     private static readonly ILogger _logger = LoggerFactory.CreateLogger<ClashFocusHandler>();
+    private const double PointModelSearchRadiusMm = 5000.0;
+    private static readonly double PointModelSearchRadiusFeet = UnitManager.MmToFoot(PointModelSearchRadiusMm);
     private readonly ClashLinkOverlayServer _overlayServer = new();
     private readonly ClashReviewSession<Document, ElementId> _review = new();
     // Links whose disk search or add already failed for this report: repeat zooms skip the search and the RVT load.
@@ -412,7 +414,7 @@ internal sealed class ClashFocusHandler(
         foreach (var (item, group, _) in notInProject)
         {
             string[] candidates = request.LinkFiles!.TryGetValue(item, out string[]? files) ? files : [];
-            // All the link's report elements vote, so one deleted element does not reject the whole link.
+            // Any report element of the link can confirm it, so deleted elements do not reject the whole link.
             if (candidates.Length == 1)
             {
                 LinkFileCheck recheck = LinkHelper.EnsureLinkLoaded(document, candidates[0], item.SourceModel, _logger, "report import (before add)");
@@ -590,7 +592,7 @@ internal sealed class ClashFocusHandler(
             };
         }
 
-        BlockingPair? blocker = rejected ?? FindBlocker(document, issue, collected);
+        BlockingPair? blocker = rejected ?? (collected.LocalElements.Count > 0 || issue.Inner.Count > 0 ? FindBlocker(document, issue, collected) : null);
         ClashOpeningElement? expansion = blocker is null ? null : PipeExpansion(collected, blocker);
         bool diagnostic = blocker is not null && expansion is null && !MatchesSelection(collected, blocker);
         if (blocker is not null && blocker.First.Document.Equals(document))
@@ -619,12 +621,16 @@ internal sealed class ClashFocusHandler(
             string reasons = string.Join(", ", collected.Skipped);
             _logger.LogWarning("Коллизия {Clash} в {Model}, пропущены элементы: {Reasons}", issue.Name, modelName, reasons);
         }
-        if (localBox is not { } localBounds)
+        bool touchesProject = issue.TouchesProject(modelName, modelPath, centralPath);
+        Box3D? clashPoint = localBox is not null || touchesProject
+            ? ToInternalPoint(document, issue.PointMeters, CollectPointAnchors(localBox, collected.LinkedGroups))
+            : null;
+        if ((localBox ?? clashPoint) is not { } focusAnchor)
         {
             InvalidateFocus(document);
             _logger.LogWarning("Clash {Clash} in {Model}: no element with geometry in the active project (touchesProject={Touches})",
-                issue.Name, modelName, issue.TouchesProject(modelName, modelPath, centralPath));
-            if (issue.TouchesProject(modelName, modelPath, centralPath))
+                issue.Name, modelName, touchesProject);
+            if (touchesProject)
             {
                 return new ClashHandlerUpdate("Элементы не найдены.", null, true) { Severity = ClashMessageSeverity.Error };
             }
@@ -640,13 +646,12 @@ internal sealed class ClashFocusHandler(
             return new ClashHandlerUpdate(message, null, true) { Severity = ClashMessageSeverity.Error };
         }
 
-        List<LinkedClashElement> linkedElements = SelectBestLinkedElements(collected.LinkedGroups, localBounds);
+        List<LinkedClashElement> linkedElements = SelectBestLinkedElements(collected.LinkedGroups, focusAnchor);
         RevitLinkInstance[] visibleLinks = linkedElements.Count > 0
             ? linkedElements.Select(item => item.Instance).Distinct().ToArray()
             : collected.MatchedLinkInstances.Distinct().ToArray();
         Element[] linkedElementList = linkedElements.Select(item => item.Element).ToArray();
         ElementId[] linkIds = visibleLinks.Select(link => link.Id).ToArray();
-        Box3D? clashPoint = ToInternalPoint(document, issue.PointMeters, localBounds);
         using var sectionBox = new BoundingBoxXYZ();
 
         ClashOpeningPreview? latestPreview = null;
@@ -677,7 +682,7 @@ internal sealed class ClashFocusHandler(
                 // The opening preview is computed before the review view is activated.
                 var openingContext = new FocusOpeningContext(document, issue, focusRequest.OpeningSettings, diagnostic, expansion, collected.AllLayersClear);
                 var geometryInput = new FocusGeometryInput(
-                    issue.Name, collected.LocalElements, linkedElements, localBounds, clashPoint, mode, openingContext);
+                    issue.Name, collected.LocalElements, linkedElements, localBox, clashPoint, mode, openingContext);
                 FocusGeometryResult geometry = ClashFocusGeometry.ComputeFocusGeometry(geometryInput, focusRequest.ResolvedNeighbourIds);
                 sectionBox.Min = new XYZ(geometry.FocusBox.MinX, geometry.FocusBox.MinY, geometry.FocusBox.MinZ);
                 sectionBox.Max = new XYZ(geometry.FocusBox.MaxX, geometry.FocusBox.MaxY, geometry.FocusBox.MaxZ);
@@ -777,72 +782,44 @@ internal sealed class ClashFocusHandler(
             uiDocument.RefreshActiveView();
             LogUndrawnElements(document, preview.View, issue.Name, collected.LocalElements);
 
-            string summary = linkedElements.Count > 0
-                ? $"{issue.Name} · в модели: {ids.Length}, в связи: {linkedElements.Count}"
-                : $"{issue.Name} · выбрано: {ids.Length}";
-            if (linkedElements.Count > 0 && preview.Overlay is null)
+            // Returning an unavailable preview keeps the ViewModel from re-querying HandleOpeningPreview and wiping the point-focus status.
+            if (localBox is null && latestPreview is null && zoomed && issue.Status != ClashStatus.Resolved)
             {
-                summary += " · нет геометрии в связи";
-                focusSeverity = ClashMessageSeverity.Warning;
+                string unavailableReason = collected.Problems.Count == 0 && collected.LocalElements.Count > 0
+                    ? "У элемента модели нет геометрии."
+                    : DescribeUnresolved(collected);
+                string buttonLabel = ClashOpeningPresentation.FormatButtonLabel(
+                    ClashOpeningActionKind.Create, focusRequest.OpeningSettings.LocalHostMode);
+                latestPreview = new ClashOpeningPreview(issue, false, unavailableReason, buttonLabel, false, [], [], ClashMessageSeverity.Warning);
             }
-            if (visibility.ClosedWorksets.Length > 0)
-            {
-                summary += $" · закрыт рабочий набор: {string.Join(", ", visibility.ClosedWorksets)}";
-                focusSeverity = ClashMessageSeverity.Warning;
-            }
-            if (visibility.BlockedByView)
-            {
-                summary += " · элемент скрыт на виде";
-                focusSeverity = ClashMessageSeverity.Warning;
-            }
-            if (collected.MissingInLoadedLinkCount > 0)
-            {
-                summary += " · элемент не найден в связи";
-                focusSeverity = ClashMessageSeverity.Warning;
-            }
-            if (!zoomed)
-            {
-                summary += " · вид не приближен";
-            }
-            if (autoLoaded > 0)
-            {
-                summary += $" · загружена связь: {autoLoaded}";
-            }
-            if (addedLinkPath is not null)
-            {
-                summary += $" · подключена связь: {Path.GetFileName(addedLinkPath)}";
-            }
-            _logger.LogInformation("Clash {Clash} shown in {Model}: mode={Mode}, local={Local}, linked={Linked}, overlayTriangles={Triangles}, zoomed={Zoomed}, skipped={Skipped}",
-                issue.Name, modelName, preview.Mode, ids.Length, linkedElements.Count, preview.Overlay?.Triangles.Count ?? 0, zoomed, collected.Skipped.Count);
-            if (collected.Skipped.Count > collected.MissingInLoadedLinkCount + collected.MissingLinkItemCount)
-            {
-                summary += " · не все элементы в модели";
-                focusSeverity = ClashMessageSeverity.Warning;
-            }
+
             if (blocker is not null)
             {
                 _logger.LogInformation("Clash {Clash}: showing blocking pair {First}, {Second}, link instance {Link}",
                     issue.Name, ElementIdHelper.GetRaw(blocker.First.Id), ElementIdHelper.GetRaw(blocker.Second.Id),
                     blocker.Link is null ? 0 : ElementIdHelper.GetRaw(blocker.Link.Id));
-                if (rejected is null)
-                {
-                    summary += $" · {blocker.Reason}: ID {ElementIdHelper.GetRaw(blocker.First.Id)} и {ElementIdHelper.GetRaw(blocker.Second.Id)}";
-                }
-                if (diagnostic)
-                {
-                    summary += " · показана другая пара";
-                    focusSeverity = ClashMessageSeverity.Warning;
-                }
             }
-            if (collected.Substituted)
-            {
-                summary += $" · {string.Join(" ", collected.Replacements)}";
-                focusSeverity = ClashMessageSeverity.Warning;
-            }
-            if (!zoomed)
-            {
-                focusSeverity = ClashMessageSeverity.Error;
-            }
+            string? blockerNote = blocker is not null && rejected is null
+                ? $"{blocker.Reason}: ID {ElementIdHelper.GetRaw(blocker.First.Id)} и {ElementIdHelper.GetRaw(blocker.Second.Id)}"
+                : null;
+            (string summary, focusSeverity) = ClashFocusSummary.Format(new ClashFocusSummaryInput(
+                issue.Name,
+                HasLocalGeometry: localBox is not null,
+                LocalCount: ids.Length,
+                LinkedCount: linkedElements.Count,
+                HasOverlay: preview.Overlay is not null,
+                ClosedWorksets: visibility.ClosedWorksets,
+                BlockedByView: visibility.BlockedByView,
+                MissingInLoadedLinkCount: collected.MissingInLoadedLinkCount,
+                Zoomed: zoomed,
+                AutoLoadedLinks: autoLoaded,
+                AddedLinkFileName: addedLinkPath is not null ? Path.GetFileName(addedLinkPath) : null,
+                HasOtherSkippedLocal: collected.Skipped.Count > collected.MissingInLoadedLinkCount + collected.MissingLinkItemCount,
+                BlockerNote: blockerNote,
+                Diagnostic: diagnostic,
+                ReplacementNote: collected.Substituted ? string.Join(" ", collected.Replacements) : null));
+            _logger.LogInformation("Clash {Clash} shown in {Model}: mode={Mode}, local={Local}, linked={Linked}, byPoint={ByPoint}, overlayTriangles={Triangles}, zoomed={Zoomed}, skipped={Skipped}",
+                issue.Name, modelName, preview.Mode, ids.Length, linkedElements.Count, localBox is null, preview.Overlay?.Triangles.Count ?? 0, zoomed, collected.Skipped.Count);
             return (zoomed, summary);
         }
     }
@@ -1833,12 +1810,33 @@ internal sealed class ClashFocusHandler(
     // The report's point, placed by the one local element; null when either is missing.
     private static Box3D? TryGetClashPoint(Document document, ClashIssue issue, IReadOnlyList<Element> locals) =>
         locals.Count == 1 && ClashGeometryExtractor.TryGetHostBox(locals[0]) is { } anchor
-            ? ToInternalPoint(document, issue.PointMeters, anchor)
+            ? ToInternalPoint(document, issue.PointMeters, [anchor])
             : null;
 
-    // The NWC may be exported in shared or internal coordinates, so the candidate nearest the local element wins.
-    // Shared comes first: it is Navisworks' default and wins the tie when a large element (a slab) contains several candidates.
-    private static Box3D? ToInternalPoint(Document document, (double X, double Y, double Z)? meters, Box3D localBox)
+    private static IReadOnlyList<Box3D> CollectPointAnchors(Box3D? localBox, IReadOnlyList<List<LinkedClashElement>> linkedGroups)
+    {
+        if (localBox is { } local)
+        {
+            return [local];
+        }
+
+        var anchors = new List<Box3D>();
+        foreach (List<LinkedClashElement> group in linkedGroups)
+        {
+            foreach (LinkedClashElement linked in group)
+            {
+                if (ClashGeometryExtractor.TryGetHostBox(linked.Element, linked.Transform) is { } box)
+                {
+                    anchors.Add(box);
+                }
+            }
+        }
+        return anchors;
+    }
+
+    // The NWC may be exported in shared or internal coordinates, so the candidate nearest any anchor wins;
+    // without anchors, the first candidate with nearby model geometry wins (shared comes first: Navisworks' default).
+    private static Box3D? ToInternalPoint(Document document, (double X, double Y, double Z)? meters, IReadOnlyList<Box3D> anchorBoxes)
     {
         if (meters is not { } p)
         {
@@ -1857,11 +1855,13 @@ internal sealed class ClashFocusHandler(
         var raw = new XYZ(x, y, z);
         // GetTotalTransform maps shared to internal coordinates (checked on Конфликт190: the point lands on the wall face).
         using Transform sharedToInternal = document.ActiveProjectLocation.GetTotalTransform();
-        Box3D[] candidates = new[] { sharedToInternal.OfPoint(raw), raw }
-            .Select(point => new Box3D(point.X, point.Y, point.Z, point.X, point.Y, point.Z))
-            .ToArray();
-        int closest = ClashSectionBoxMath.PickClosestBoxIndex(localBox, candidates);
-        return closest >= 0 ? candidates[closest] : null;
+        Box3D sharedPoint = ToPointBox(sharedToInternal.OfPoint(raw));
+        Box3D internalPoint = ToPointBox(raw);
+        return ClashSectionBoxMath.PickPointCandidate(
+            sharedPoint, internalPoint, anchorBoxes, anchorBoxes.Count > 0 ? null : HasNearbyModel);
+
+        static Box3D ToPointBox(XYZ point) => new(point.X, point.Y, point.Z, point.X, point.Y, point.Z);
+        bool HasNearbyModel(Box3D candidate) => ClashNeighbourSearch.ModelElementsNear(document, candidate, PointModelSearchRadiusFeet).Any();
     }
 
     private static void LogUndrawnElements(Document document, View3D view, string clash, IReadOnlyList<Element> elements)
@@ -1980,27 +1980,18 @@ internal sealed class ClashFocusHandler(
 
     private static string Source(ClashElement item) => item.RevitPath ?? item.SourceModel ?? "неизвестная модель";
 
-    // Element IDs overlap between models of similar size, so one hit proves little: the link is kept only when
-    // at least half of the report's IDs are model elements in it; otherwise a same-named wrong model is rolled back.
+    // Keep the link as soon as any report ID resolves to a model element in it; otherwise roll back a same-named wrong model.
     private static bool TryAddLink(Document document, string path, IReadOnlyCollection<long> ids)
     {
-        int found = 0;
+        long matchedId = 0;
         var stopwatch = Stopwatch.StartNew();
         try
         {
-            bool added = LinkHelper.AddLink(document, path, "Подключить связь для коллизии", linkedDocument =>
-            {
-                found = ids.Count(raw => ElementIdHelper.TryCreate(raw, out ElementId id)
-                    && id.ToElementOrDefault(linkedDocument) is { Category.CategoryType: CategoryType.Model } and not (ElementType or RevitLinkInstance));
-                if (found * 2 < ids.Count)
-                {
-                    throw new InvalidOperationException($"Revit link has {found} of {ids.Count} report model element(s): {string.Join(", ", ids.Take(10))}");
-                }
-            });
+            bool added = LinkHelper.AddLink(document, path, "Подключить связь для коллизии", ValidateLink);
             if (added)
             {
-                _logger.LogInformation("Link added {Path} in {ElapsedMs}ms: {Found}/{Count} report element(s) matched",
-                    path, stopwatch.ElapsedMilliseconds, found, ids.Count);
+                _logger.LogInformation("Link added {Path} in {ElapsedMs}ms: matched report element {ElementId} (of {Count})",
+                    path, stopwatch.ElapsedMilliseconds, matchedId, ids.Count);
             }
             return added;
         }
@@ -2009,6 +2000,21 @@ internal sealed class ClashFocusHandler(
             _logger.LogWarning(ex, "Link add rejected {Path} in {ElapsedMs}ms ({Count} element(s))",
                 path, stopwatch.ElapsedMilliseconds, ids.Count);
             return false;
+        }
+
+        void ValidateLink(Document linkedDocument)
+        {
+            foreach (long raw in ids)
+            {
+                if (ElementIdHelper.TryCreate(raw, out ElementId id)
+                    && id.ToElementOrDefault(linkedDocument) is { Category.CategoryType: CategoryType.Model } and not (ElementType or RevitLinkInstance))
+                {
+                    matchedId = raw;
+                    return;
+                }
+            }
+
+            throw new InvalidOperationException($"Revit link has none of {ids.Count} report model element(s): {string.Join(", ", ids.Take(10))}");
         }
     }
 

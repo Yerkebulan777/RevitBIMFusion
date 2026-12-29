@@ -2472,4 +2472,32 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal(new ClashOpeningSettings(), Assert.Single(host.Saved));
         Assert.False(vm.ResetSettingsCommand.CanExecute(null));
     }
+
+    [Fact]
+    public async Task PointFocusUnavailablePreviewKeepsStatusAndSkipsPreviewRetry()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        string report = WritePairedReport(temp.Create(), "first.html", "Файл &gt; AR.rvt &gt; Стены");
+        var (vm, host) = Create();
+        host.IsImportDocumentValid = host.IsReportDocumentActive = host.IsReportDocumentEditable = true;
+        await vm.ReadReportsAsync([report]);
+        host.RaisedRequests.Clear();
+
+        var issue = new ClashIssue("К1", "", ClashStatus.New, "", new ClashElement(10, "Model"), new ClashElement(20, "AR"), null);
+        vm.SetSelection([issue], issue);
+        host.RaisedRequests.Clear();
+
+        const string status = "К1 · по точке конфликта (в модели не найден, в связи: 1)";
+        const string unavailable = "Элемент 1 (ID 10) не найден, возможно удалён.";
+        var preview = new ClashOpeningPanelState(issue, false, unavailable, "Создать задание", false, [], ClashMessageSeverity.Warning);
+
+        vm.ApplyUpdate(new ClashPaneUpdate(status, preview, true) { Severity = ClashMessageSeverity.Warning });
+
+        Assert.Equal(status, vm.StatusText);
+        Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
+        Assert.Equal(unavailable, vm.OpeningSummaryText);
+        Assert.True(vm.OpeningSummaryVisible);
+        Assert.False(vm.OpeningCommand.CanExecute(null));
+        Assert.Empty(host.RaisedRequests);
+    }
 }
