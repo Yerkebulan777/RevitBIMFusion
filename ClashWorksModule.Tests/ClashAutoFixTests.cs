@@ -96,13 +96,13 @@ public sealed class ClashAutoFixTests
             var defaults = ClashOpeningSettings.Load(path);
             Assert.Equal(1500, defaults.MaxTrimMm);
             Assert.Equal((150d, 1500d), (defaults.MinOpeningDiagonalMm, defaults.MaxOpeningDiagonalMm));
-            Assert.Equal((1000d, 0d), (defaults.WallEdgeMarginMm, defaults.FloorEdgeMarginMm));
-            new ClashOpeningSettings(MaxTrimMm: 700, DuplicatePercent: 10, MaxOpeningDiagonalMm: 3000, MinOpeningDiagonalMm: 80, WallEdgeMarginMm: 90, FloorEdgeMarginMm: 120).Save(path);
+            Assert.Equal(500, defaults.EdgeMarginMm);
+            new ClashOpeningSettings(MaxTrimMm: 700, DuplicatePercent: 10, MaxOpeningDiagonalMm: 3000, MinOpeningDiagonalMm: 80, EdgeMarginMm: 90).Save(path);
 
             ClashOpeningSettings loaded = ClashOpeningSettings.Load(path);
 
             Assert.Equal((700d, 50d, 3000d), (loaded.MaxTrimMm, loaded.DuplicatePercent, loaded.MaxOpeningDiagonalMm));
-            Assert.Equal((80d, 90d, 120d), (loaded.MinOpeningDiagonalMm, loaded.WallEdgeMarginMm, loaded.FloorEdgeMarginMm));
+            Assert.Equal((80d, 90d), (loaded.MinOpeningDiagonalMm, loaded.EdgeMarginMm));
         }
         finally
         {
@@ -162,7 +162,8 @@ public sealed class ClashAutoFixTests
 
     [Theory]
     [InlineData(2.0, 4.0, 4.0, 0.0, true)]   // prism through the whole wall
-    [InlineData(2.04, 4.0, 4.16, 0.0, true)] // faces within 5 %
+    [InlineData(2.02, 4.0, 4.08, 0.0, true)] // faces within 2.5 %
+    [InlineData(2.04, 4.0, 4.16, 0.0, false)] // faces 4 % apart
     [InlineData(2.1, 4.0, 4.4, 0.0, false)]  // faces 10 % apart
     [InlineData(1.2, 4.0, 4.0, 0.0, false)]  // part of the thickness
     [InlineData(2.0, 4.0, 0.0, 0.0, false)]  // does not reach the far face

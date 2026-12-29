@@ -134,9 +134,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     private string _maxTrimText = "";
     private string _maxOpeningDiagonalText = "";
     private string _minOpeningDiagonalText = "";
-    private string _wallEdgeMarginText = "";
-    private string _floorEdgeMarginText = "";
-    private string _maxExcessFactorText = "";
+    private string _edgeMarginText = "";
     private string _minHostThicknessText = "";
     private string _duplicatePercentText = "";
     private bool _hasSettingsError;
@@ -399,9 +397,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
     public string MaxTrimText { get => _maxTrimText; set => Set(ref _maxTrimText, value); }
     public string MaxOpeningDiagonalText { get => _maxOpeningDiagonalText; set => Set(ref _maxOpeningDiagonalText, value); }
     public string MinOpeningDiagonalText { get => _minOpeningDiagonalText; set => Set(ref _minOpeningDiagonalText, value); }
-    public string WallEdgeMarginText { get => _wallEdgeMarginText; set => Set(ref _wallEdgeMarginText, value); }
-    public string FloorEdgeMarginText { get => _floorEdgeMarginText; set => Set(ref _floorEdgeMarginText, value); }
-    public string MaxExcessFactorText { get => _maxExcessFactorText; set => Set(ref _maxExcessFactorText, value); }
+    public string EdgeMarginText { get => _edgeMarginText; set => Set(ref _edgeMarginText, value); }
     public string MinHostThicknessText { get => _minHostThicknessText; set => Set(ref _minHostThicknessText, value); }
     public string DuplicatePercentText { get => _duplicatePercentText; set => Set(ref _duplicatePercentText, value); }
     public bool HasSettingsError
@@ -1676,9 +1672,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             MaxTrimText = FormatMm(_openingSettings.MaxTrimMm);
             MaxOpeningDiagonalText = FormatMm(_openingSettings.MaxOpeningDiagonalMm);
             MinOpeningDiagonalText = FormatMm(_openingSettings.MinOpeningDiagonalMm);
-            WallEdgeMarginText = FormatMm(_openingSettings.WallEdgeMarginMm);
-            FloorEdgeMarginText = FormatMm(_openingSettings.FloorEdgeMarginMm);
-            MaxExcessFactorText = _openingSettings.MaxExcessFactor.ToString("0.###", CultureInfo.CurrentCulture);
+            EdgeMarginText = FormatMm(_openingSettings.EdgeMarginMm);
             MinHostThicknessText = FormatMm(_openingSettings.MinHostThicknessMm);
             DuplicatePercentText = FormatMm(_openingSettings.DuplicatePercent);
             AutoFixMarkResolved = _openingSettings.AutoFixMarkResolved;
@@ -1719,9 +1713,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             || !TryReadLength(MaxTrimText, out double maxTrim)
             || !TryReadLength(MaxOpeningDiagonalText, out double maxOpening)
             || !TryReadLength(MinOpeningDiagonalText, out double minOpening)
-            || !TryReadLength(WallEdgeMarginText, out double wallMargin)
-            || !TryReadLength(FloorEdgeMarginText, out double floorMargin)
-            || !TryReadFactor(MaxExcessFactorText, out double maxExcessFactor)
+            || !TryReadLength(EdgeMarginText, out double edgeMargin)
             || !TryReadLength(MinHostThicknessText, out double minHost)
             || !TryReadLength(DuplicatePercentText, out double duplicate)
             || duplicate is < 50 or > 100
@@ -1745,9 +1737,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
             MaxTrimMm = maxTrim,
             MaxOpeningDiagonalMm = maxOpening,
             MinOpeningDiagonalMm = minOpening,
-            WallEdgeMarginMm = wallMargin,
-            FloorEdgeMarginMm = floorMargin,
-            MaxExcessFactor = maxExcessFactor,
+            EdgeMarginMm = edgeMargin,
             MinHostThicknessMm = minHost,
             DuplicatePercent = duplicate,
             AutoFixMarkResolved = _autoFixMarkResolved,
@@ -1804,11 +1794,6 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
     private static bool TryReadLength(string text, out double value) =>
         double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out value)
-        && value is >= 0 and <= 10_000;
-
-    // A factor is typed with a fraction: a comma and a dot both mean the decimal separator.
-    private static bool TryReadFactor(string text, out double value) =>
-        double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
         && value is >= 0 and <= 10_000;
 
     private static string FormatMm(double value) =>

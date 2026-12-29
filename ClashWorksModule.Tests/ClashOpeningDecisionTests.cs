@@ -27,7 +27,7 @@ public sealed class ClashOpeningDecisionTests
     {
         Box3D first = new(5, 25, -10, 10, 35, 10);
         Box3D second = new(40, 25, -10, 50, 40, 10);
-        var input = new ClashOpeningDecision.Requirements(first.Union(second), 10, 0, new(0, 5, 0, false));
+        var input = new ClashOpeningDecision.Requirements(first.Union(second), 10, new(0, 5, 0, false));
         var existing = new ClashOpeningDecision.Candidate<int>(1, Required);
         var plan = ClashOpeningDecision.Plan<int>(input, [existing], _ => false);
         Assert.Same(existing, plan.Match);
@@ -38,7 +38,8 @@ public sealed class ClashOpeningDecisionTests
     [Theory]
     [InlineData(0, true)]
     [InlineData(-0.03, true)] // 3 % drainage fall
-    [InlineData(0.09, false)]
+    [InlineData(0.42, true)] // just under 25°
+    [InlineData(0.43, false)]
     [InlineData(-1, false)]
     public void ServiceRunningAlongASlabGetsNoOpening(double axisZ, bool expected) =>
         Assert.Equal(expected, ClashOpeningDecision.RunsAlongSlab(axisZ));
@@ -87,6 +88,8 @@ public sealed class ClashOpeningDecisionTests
     [InlineData(nameof(ClashOpeningServiceKind.Task), false, -5, 5, false)] // shallower than the host
     [InlineData(nameof(ClashOpeningServiceKind.Task), false, 9, 500, false)] // sunk into a face
     [InlineData(nameof(ClashOpeningServiceKind.Task), false, 10, 500, true)] // only touches a face
+    [InlineData(nameof(ClashOpeningServiceKind.Task), false, 10 - (2 / 304.8), 500, true)] // 2 mm in is still a touch
+    [InlineData(nameof(ClashOpeningServiceKind.Task), false, 10 - (3 / 304.8), 500, false)]
     [InlineData(nameof(ClashOpeningServiceKind.Pipe), false, 9, 500, false)]
     [InlineData(nameof(ClashOpeningServiceKind.Pipe), true, -10, 10, false)] // a run through
     [InlineData(nameof(ClashOpeningServiceKind.Pipe), true, -10, 5, true)] // a run ending inside
@@ -139,6 +142,8 @@ public sealed class ClashOpeningDecisionTests
     [InlineData(-10, 500, true)] // through, far out on one side
     [InlineData(-2, 14, true)] // shifted, middle still inside
     [InlineData(8, 500, false)] // a slab task poking into a wall
+    [InlineData(-10 + (2 / 304.8), 500, true)] // 2 mm short of a face still goes through
+    [InlineData(-10 + (3 / 304.8), 500, false)]
     public void NeighbourTaskBelongsToTheHostThroughItOrWithItsMiddleInside(double minZ, double maxZ, bool belongs) =>
         Assert.Equal(belongs, ClashOpeningDecision.IsHostsTask(new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10)));
 
@@ -777,7 +782,7 @@ public sealed class ClashOpeningDecisionTests
     public void TaskBelongsToTheHostItsMiddleIsIn(double minZ, double maxZ, bool expected) =>
         Assert.Equal(expected, ClashOpeningSizing.IsCentredInDepth(new Box3D(0, 0, minZ, 1, 1, maxZ), (-10, 10)));
 
-    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, MergeGap: 50, MaxExcess: 150, Wall);
+    private static ClashOpeningDecision.Requirements WallRequirements => new(Required, MergeGap: 150, Wall);
 
     private static ClashOpeningDecision.Resolution PlanWall(
         Box3D? box = null, bool tagged = false, bool needsCorrection = false, Box3D? needed = null)

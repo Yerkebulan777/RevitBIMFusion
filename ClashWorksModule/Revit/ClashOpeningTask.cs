@@ -541,7 +541,7 @@ internal static class ClashOpeningTask
                 decision.Symbols,
                 decision.Match?.Element,
                 decision.Absorbed,
-                DescribeWarnings(measured, decision, settings.GetMaxExcessMm(measured.Kinds)),
+                DescribeWarnings(measured, decision, settings.MergeGapMm),
                 decision.OpeningFamily,
                 decision.Linked,
                 scope.Clash,
@@ -770,7 +770,7 @@ internal static class ClashOpeningTask
             : ClashOpeningDecision.Union(seedBodies.Select(item => item.Cleared));
         (ClashOpeningDecision.LinkedMatch<LinkedTask> links, Box3D needed) = Fit(seedBodies, query, fitRequired);
         query = query with { Required = needed };
-        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, UnitManager.MmToFoot(settings.GetMaxExcessMm(measured.Kinds)), sizing);
+        var requirements = new ClashOpeningDecision.Requirements(query.Required, mergeGap, sizing);
 
         // The type a task gets, found or new: the choice saved for this host kind, else the model's discipline.
         SymbolChoice symbols = choice.TypeNames.Length > 0
@@ -1014,7 +1014,16 @@ internal static class ClashOpeningTask
             foreach (ResolvedPair pair in EnumerateNearbyServices(query.Document, query.Host, query.Frame, searched, seed.Keys))
             {
                 bool tagged = keys.Contains(pair.Key);
-                if (LiesAlongSlab(pair) || MeasureStanding(pair, measured.Host, searched, tagged) is not { } body)
+                if (LiesAlongSlab(pair))
+                {
+                    // Made for it when the along-slab angle was narrower: leaving it out would shrink the opening off it.
+                    if (tagged)
+                    {
+                        return Kept($"service {ElementIdHelper.GetRaw(pair.Source.Element.Id)} it was made for now lies along the slab");
+                    }
+                    continue;
+                }
+                if (MeasureStanding(pair, measured.Host, searched, tagged) is not { } body)
                 {
                     continue;
                 }

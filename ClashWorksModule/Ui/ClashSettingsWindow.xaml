@@ -217,7 +217,7 @@
                                        Text="Объединение и дубликаты" />
 
                             <TextBlock Grid.Row="12" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Порог объединения, мм" />
-                            <TextBox Grid.Row="12" Grid.Column="1" ToolTip="Порог объединения соседних отверстий"
+                            <TextBox Grid.Row="12" Grid.Column="1" ToolTip="Порог объединения соседних отверстий. Если отверстие больше нужного с любой стороны сильнее этого порога, оно не уменьшается; при 0 не уменьшается никогда"
                                      Text="{Binding MergeGapText, UpdateSourceTrigger=PropertyChanged}" />
 
                             <TextBlock Grid.Row="13" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Дубликат стены, %" />
@@ -235,27 +235,19 @@
                             <TextBox Grid.Row="6" Grid.Column="4" ToolTip="Наибольшая диагональ коллизии, отверстия или задания"
                                      Text="{Binding MaxOpeningDiagonalText, UpdateSourceTrigger=PropertyChanged}" />
 
-                            <TextBlock Grid.Row="7" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Отступ в стене, мм" />
-                            <TextBox Grid.Row="7" Grid.Column="4" ToolTip="От торцов стены, по горизонтали. 0 — без ограничения"
-                                     Text="{Binding WallEdgeMarginText, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Grid.Row="7" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Отступ от краёв, мм" />
+                            <TextBox Grid.Row="7" Grid.Column="4" ToolTip="От торцов стены по горизонтали и от внешнего контура перекрытия. 0 — без ограничения"
+                                     Text="{Binding EdgeMarginText, UpdateSourceTrigger=PropertyChanged}" />
 
-                            <TextBlock Grid.Row="8" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Отступ в плите, мм" />
-                            <TextBox Grid.Row="8" Grid.Column="4" ToolTip="От внешнего контура перекрытия. 0 — без ограничения"
-                                     Text="{Binding FloorEdgeMarginText, UpdateSourceTrigger=PropertyChanged}" />
-
-                            <TextBlock Grid.Row="9" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Избыток, × зазор" />
-                            <TextBox Grid.Row="9" Grid.Column="4" ToolTip="Отверстие не уменьшается, если лишнее с любой стороны больше: это число × зазор коммуникации"
-                                     Text="{Binding MaxExcessFactorText, UpdateSourceTrigger=PropertyChanged}" />
-
-                            <TextBlock Grid.Row="10" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource SectionHeader}" Margin="0,8,0,6"
+                            <TextBlock Grid.Row="8" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource SectionHeader}" Margin="0,8,0,6"
                                        Text="Конструкция" />
 
-                            <TextBlock Grid.Row="11" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Мин. толщина, мм" />
-                            <TextBox Grid.Row="11" Grid.Column="4" ToolTip="Тоньше этого отверстие не нужно"
+                            <TextBlock Grid.Row="9" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Мин. толщина, мм" />
+                            <TextBox Grid.Row="9" Grid.Column="4" ToolTip="Тоньше этого отверстие не нужно"
                                      Text="{Binding MinHostThicknessText, UpdateSourceTrigger=PropertyChanged}" />
 
-                            <TextBlock Grid.Row="12" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Подрезка стены, мм" />
-                            <TextBox Grid.Row="12" Grid.Column="4" ToolTip="Наибольшая глубина подрезки стены"
+                            <TextBlock Grid.Row="10" Grid.Column="3" Style="{StaticResource FieldLabel}" Text="Подрезка стены, мм" />
+                            <TextBox Grid.Row="10" Grid.Column="4" ToolTip="Наибольшая глубина подрезки стены"
                                      Text="{Binding MaxTrimText, UpdateSourceTrigger=PropertyChanged}" />
                         </Grid>
                     </ScrollViewer>

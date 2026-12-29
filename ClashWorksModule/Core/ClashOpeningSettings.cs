@@ -42,26 +42,16 @@ internal sealed record ClashOpeningSettings(
     bool AutoFixMarkResolved = true,
     double MaxTrimMm = 1500,
     double MaxOpeningDiagonalMm = 1500,
-    double MaxExcessFactor = 3,
-    double MinHostThicknessMm = 100,
+    double MinHostThicknessMm = 50,
     double DuplicatePercent = 95,
     double MinOpeningDiagonalMm = 150,
-    double WallEdgeMarginMm = 1000,
-    double FloorEdgeMarginMm = 0)
+    double EdgeMarginMm = 500)
 {
     internal static readonly string FilePath = ClashSettingsFile.PathOf("ClashOpening.xml");
 
     private const string RootName = "ClashOpeningSettings";
 
     public double MaxClearanceMm => Math.Max(PipeClearanceMm, Math.Max(DuctClearanceMm, TrayClearanceMm));
-
-    /// <summary>How much larger than needed, per side, an existing opening may be and still be made smaller.
-    /// Counted from the clearance of the services in the clash; a link task has none of its own, then the largest one.</summary>
-    public double GetMaxExcessMm(IReadOnlyCollection<ClashOpeningServiceKind> kinds)
-    {
-        double[] clearances = [.. kinds.Where(kind => kind != ClashOpeningServiceKind.Task).Select(GetClearanceMm)];
-        return MaxExcessFactor * (clearances.Length > 0 ? clearances.Max() : MaxClearanceMm);
-    }
 
     /// <summary>How far from the clash point an isolated view keeps the local elements: three merge gaps.</summary>
     public double IsolationRadiusMm => MergeGapMm * 3;
@@ -76,9 +66,6 @@ internal sealed record ClashOpeningSettings(
 
     public ClashOpeningMode ResolveMode(bool hostIsLocal) =>
         hostIsLocal ? LocalHostMode : ClashOpeningMode.Task;
-
-    /// <summary>How far an opening keeps from the outer edges of its host; 0 turns the rule off.</summary>
-    public double GetEdgeMarginMm(bool isWall) => isWall ? WallEdgeMarginMm : FloorEdgeMarginMm;
 
     public string GetPreferredSymbolName(bool isWall) =>
         isWall ? WallSymbolName : FloorSymbolName;
@@ -96,12 +83,10 @@ internal sealed record ClashOpeningSettings(
         MergeGapMm = Clamp(MergeGapMm, 0, 10_000),
         MaxTrimMm = Clamp(MaxTrimMm, 0, 10_000),
         MaxOpeningDiagonalMm = Clamp(MaxOpeningDiagonalMm, 0, 10_000),
-        MaxExcessFactor = Clamp(MaxExcessFactor, 0, 10_000),
         MinHostThicknessMm = Clamp(MinHostThicknessMm, 0, 10_000),
         DuplicatePercent = Clamp(DuplicatePercent, 50, 100),
         MinOpeningDiagonalMm = Clamp(MinOpeningDiagonalMm, 0, 10_000),
-        WallEdgeMarginMm = Clamp(WallEdgeMarginMm, 0, 10_000),
-        FloorEdgeMarginMm = Clamp(FloorEdgeMarginMm, 0, 10_000),
+        EdgeMarginMm = Clamp(EdgeMarginMm, 0, 10_000),
         WallSymbolName = WallSymbolName ?? "",
         FloorSymbolName = FloorSymbolName ?? "",
     };
@@ -135,12 +120,10 @@ internal sealed record ClashOpeningSettings(
             AutoFixMarkResolved: ReadBool(root, nameof(AutoFixMarkResolved), defaults.AutoFixMarkResolved),
             MaxTrimMm: ReadDouble(root, nameof(MaxTrimMm), defaults.MaxTrimMm),
             MaxOpeningDiagonalMm: maxDiagonal,
-            MaxExcessFactor: ReadDouble(root, nameof(MaxExcessFactor), defaults.MaxExcessFactor),
             MinHostThicknessMm: ReadDouble(root, nameof(MinHostThicknessMm), defaults.MinHostThicknessMm),
             DuplicatePercent: ReadDouble(root, nameof(DuplicatePercent), defaults.DuplicatePercent),
             MinOpeningDiagonalMm: minDiagonal,
-            WallEdgeMarginMm: ReadDouble(root, nameof(WallEdgeMarginMm), defaults.WallEdgeMarginMm),
-            FloorEdgeMarginMm: ReadDouble(root, nameof(FloorEdgeMarginMm), defaults.FloorEdgeMarginMm));
+            EdgeMarginMm: ReadDouble(root, nameof(EdgeMarginMm), defaults.EdgeMarginMm));
         return loaded.Sanitize();
     }
 
@@ -161,12 +144,10 @@ internal sealed record ClashOpeningSettings(
             new XElement(nameof(AutoFixMarkResolved), clean.AutoFixMarkResolved.ToString()),
             new XElement(nameof(MaxTrimMm), clean.MaxTrimMm.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(MaxOpeningDiagonalMm), clean.MaxOpeningDiagonalMm.ToString(CultureInfo.InvariantCulture)),
-            new XElement(nameof(MaxExcessFactor), clean.MaxExcessFactor.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(MinHostThicknessMm), clean.MinHostThicknessMm.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(DuplicatePercent), clean.DuplicatePercent.ToString(CultureInfo.InvariantCulture)),
             new XElement(nameof(MinOpeningDiagonalMm), clean.MinOpeningDiagonalMm.ToString(CultureInfo.InvariantCulture)),
-            new XElement(nameof(WallEdgeMarginMm), clean.WallEdgeMarginMm.ToString(CultureInfo.InvariantCulture)),
-            new XElement(nameof(FloorEdgeMarginMm), clean.FloorEdgeMarginMm.ToString(CultureInfo.InvariantCulture)));
+            new XElement(nameof(EdgeMarginMm), clean.EdgeMarginMm.ToString(CultureInfo.InvariantCulture)));
 
         ClashSettingsFile.Save(root, path ?? FilePath);
     }

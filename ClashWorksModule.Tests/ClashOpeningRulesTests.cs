@@ -12,7 +12,7 @@ public sealed class ClashOpeningRulesTests
     private const string StopsShortText = "Не проходит насквозь: отверстие запрещено.";
 
     // The edge rule is off here: its tests set the margin themselves.
-    private static readonly ClashOpeningSettings Settings = new(WallEdgeMarginMm: 0);
+    private static readonly ClashOpeningSettings Settings = new(EdgeMarginMm: 0);
 
     [Theory]
     [InlineData(nameof(ClashOpeningServiceKind.Duct), true, 0, 0, true)]
@@ -294,20 +294,7 @@ public sealed class ClashOpeningRulesTests
                 Outline((secondSideStartMm, -200), (2000, -200), (2000, 1000), (secondSideStartMm, 1000)),
             ]);
 
-        ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings with { WallEdgeMarginMm = 100 }, FeetPerMm);
-
-        Assert.Equal(allowed, refusal is null);
-    }
-
-    [Theory]
-    [InlineData(true, false)] // the wall margin is set, the edges are of a wall
-    [InlineData(false, true)] // a floor has its own margin, here off
-    public void EdgeMarginIsTheOneOfTheHost(bool isWall, bool allowed)
-    {
-        var plan = new ClashOpeningPlanFacts(ClashOpeningMode.Opening, [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(500, 500),
-            PlacesNew: true, isWall, () => [Outline((0, 0), (1000, 0), (1000, 1000), (0, 1000))]);
-
-        ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings with { WallEdgeMarginMm = 100 }, FeetPerMm);
+        ClashOpeningRefusal? refusal = ClashOpeningRules.RefusePlan(plan, Settings with { EdgeMarginMm = 100 }, FeetPerMm);
 
         Assert.Equal(allowed, refusal is null);
     }

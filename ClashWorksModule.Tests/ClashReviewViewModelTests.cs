@@ -560,13 +560,12 @@ public sealed class ClashReviewViewModelTests
     {
         var (vm, host) = Create();
         vm.MinOpeningDiagonalText = "80";
-        vm.WallEdgeMarginText = "90";
-        vm.FloorEdgeMarginText = "120";
+        vm.EdgeMarginText = "90";
 
         vm.CommitSettingsCommand.Execute(null);
 
         ClashOpeningSettings saved = Assert.Single(host.Saved);
-        Assert.Equal((80d, 90d, 120d), (saved.MinOpeningDiagonalMm, saved.WallEdgeMarginMm, saved.FloorEdgeMarginMm));
+        Assert.Equal((80d, 90d), (saved.MinOpeningDiagonalMm, saved.EdgeMarginMm));
     }
 
     [Fact]
@@ -672,19 +671,6 @@ public sealed class ClashReviewViewModelTests
         Assert.False(vm.HasSettingsError);
         ClashOpeningSettings saved = Assert.Single(host.Saved);
         Assert.Equal(75, saved.PipeClearanceMm);
-    }
-
-    [Theory]
-    [InlineData("2,25")]
-    [InlineData("2.25")]
-    public void SettingsExcessFactorKeepsItsFractionWithEitherSeparator(string typed)
-    {
-        var (vm, host) = Create();
-        vm.MaxExcessFactorText = typed;
-
-        vm.CommitSettingsCommand.Execute(null);
-
-        Assert.Equal(2.25, Assert.Single(host.Saved).MaxExcessFactor);
     }
 
     [Fact]

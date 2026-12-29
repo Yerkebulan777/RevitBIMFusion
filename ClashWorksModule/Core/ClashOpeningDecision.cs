@@ -17,11 +17,12 @@ internal static class ClashOpeningDecision
     /// <summary>
     /// Equipment and a straight pipe or duct take an opening only when they go through the host, not when they touch a
     /// face or end inside. Their fittings are shorter than the host and are not asked to. A link's task only has to reach
-    /// into it, whatever its own depth: the opening is cut through anyway.
+    /// into it, whatever its own depth: the opening is cut through anyway. <paramref name="tolerance"/> is for what goes
+    /// through; a task only touches a face by the same <c>TouchFeet</c> as a neighbour's or a linked one.
     /// </summary>
     public static bool StopsShort(ClashOpeningServiceKind kind, bool isRun, Box3D body, (double Min, double Max) depth, double tolerance) => kind switch
     {
-        ClashOpeningServiceKind.Task => LiesOutside(body, depth, tolerance),
+        ClashOpeningServiceKind.Task => LiesOutside(body, depth, TouchFeet),
         ClashOpeningServiceKind.Equipment => !GoesThrough(body, depth, tolerance),
         ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct => isRun && !GoesThrough(body, depth, tolerance),
         _ => false,
@@ -44,8 +45,8 @@ internal static class ClashOpeningDecision
         double Side(double x, double y) => ((to.X - from.X) * (y - from.Y)) - ((to.Y - from.Y) * (x - from.X));
     }
 
-    // 1 mm: a face that is only touched, float noise included.
-    private const double TouchFeet = 1 / 304.8;
+    // 2.5 mm: a face that is only touched, float noise included.
+    private const double TouchFeet = 2.5 / 304.8;
 
     /// <summary>
     /// Whether a link's task that is not the clash itself belongs to this host: it goes through, or its middle is inside.
@@ -61,12 +62,12 @@ internal static class ClashOpeningDecision
     public static bool LiesOutside(Box3D body, (double Min, double Max) depth, double tolerance) =>
         body.MaxZ <= depth.Min + tolerance || body.MinZ >= depth.Max - tolerance;
 
-    // sin 5°: drainage is laid to fall, so a run a few degrees off level still lies along the slab.
-    private const double MaxAlongSlabAxisZ = 0.0872;
+    // sin 25°: a run no steeper than this still lies along the slab, drainage falls included.
+    private const double MaxAlongSlabAxisZ = 0.4226;
 
     /// <summary>
     /// Whether a service lies along a level slab instead of passing through it, by the Z of its unit directions: every
-    /// one is level. An elbow from a riser or a tee with a vertical branch passes through.
+    /// one is no steeper than 25° from level. An elbow from a riser or a tee with a vertical branch passes through.
     /// </summary>
     public static bool RunsAlongSlab(params double[] axesZ) =>
         axesZ.Length > 0 && Array.TrueForAll(axesZ, axisZ => Math.Abs(axisZ) <= MaxAlongSlabAxisZ);
@@ -289,7 +290,6 @@ internal static class ClashOpeningDecision
     public readonly record struct Requirements(
         Box3D Required,
         double MergeGap,
-        double MaxExcess,
         Sizing Sizing);
 
     /// <summary><c>Absorbed</c>: the other tasks or openings the planned one takes in; they are deleted on execution.</summary>
@@ -427,7 +427,8 @@ internal static class ClashOpeningDecision
         Box3D sized = Size(required, input.Sizing);
         double extraX = Math.Max(sized.MinX - box.MinX, box.MaxX - sized.MaxX);
         double extraY = Math.Max(sized.MinY - box.MinY, box.MaxY - sized.MaxY);
-        bool oversized = Math.Max(extraX, extraY) > input.MaxExcess + ClashOpeningSizing.Tolerance;
+        // Too large by more than the merge gap: left at its size.
+        bool oversized = Math.Max(extraX, extraY) > input.MergeGap + ClashOpeningSizing.Tolerance;
         return (oversized ? box.Union(needed) : needed, oversized);
     }
 

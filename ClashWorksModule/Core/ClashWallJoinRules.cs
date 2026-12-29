@@ -12,11 +12,8 @@ internal enum ClashWallFit
 
 internal static class ClashWallJoinRules
 {
-    /// <summary>Relative tolerance of volumes and areas.</summary>
-    public const double SizeTolerance = 0.01;
-
-    /// <summary>Relative tolerance of a profile trim: a mitred end makes the two faces differ a little.</summary>
-    public const double PrismTolerance = 0.05;
+    /// <summary>Relative tolerance of volumes and areas: a mitred end makes the two faces of a prism differ a little.</summary>
+    public const double SizeTolerance = 0.025;
 
     /// <summary>Feet; about Revit's short curve tolerance.</summary>
     private const double LengthTolerance = 0.0025;
@@ -40,8 +37,8 @@ internal static class ClashWallJoinRules
     /// </summary>
     public static bool IsPrism(double volume, double frontArea, double backArea, double shift, double wallWidth) =>
         frontArea > 0
-        && Math.Abs(frontArea - backArea) <= PrismTolerance * frontArea
-        && Math.Abs(volume - (frontArea * wallWidth)) <= PrismTolerance * frontArea * wallWidth
+        && Math.Abs(frontArea - backArea) <= SizeTolerance * frontArea
+        && Math.Abs(volume - (frontArea * wallWidth)) <= SizeTolerance * frontArea * wallWidth
         && shift <= wallWidth / 2;
 
     /// <summary>

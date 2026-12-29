@@ -135,7 +135,7 @@ internal static class ClashWallTrimTask
                     return IsAttached(wall)
                         ? ClashFixResult.Skipped("Верх или низ стены присоединён: исправьте вручную.")
                         : ClashWallProfileTask.Execute(
-                            document, wall, faces, () => PositionPreserved() && IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.PrismTolerance), clash);
+                            document, wall, faces, () => PositionPreserved() && IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.SizeTolerance), clash);
                 }
 
                 string? reason = null;

@@ -117,7 +117,7 @@ internal static class ClashOpeningRules
             return new ClashOpeningRefusal($"Диагональ {noun} меньше {settings.MinOpeningDiagonalMm} мм. Сделайте вручную.");
         }
 
-        double marginMm = settings.GetEdgeMarginMm(plan.HostIsWall);
+        double marginMm = settings.EdgeMarginMm;
         bool tooClose = marginMm > 0 && !plan.MeasureHostSides().All(side => KeepsFromEdges(plan.Sized, side, marginMm * feetPerMm, plan.HostIsWall));
         return tooClose
             ? new ClashOpeningRefusal($"До края меньше {marginMm} мм. Сделайте вручную.")
@@ -225,7 +225,7 @@ internal static class ClashOpeningRules
         return kept;
     }
 
-    /// <summary>Rule 9: a pipe or duct lying along a level slab would need a slot the length of its run. Every direction is level.</summary>
+    /// <summary>Rule 9: a pipe or duct lying along a level slab would need a slot the length of its run. No direction is steeper than 25°.</summary>
     public static bool LiesAlongSlab(ClashOpeningServiceKind kind, bool hostIsFloor, double[]? serviceAxesZ) =>
         CanLieAlongSlab(kind, hostIsFloor) && serviceAxesZ is not null && ClashOpeningDecision.RunsAlongSlab(serviceAxesZ);
 
