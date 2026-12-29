@@ -90,7 +90,7 @@ public static class ViewHelper
 
     /// <summary>
     /// Returns the ClashWorks review view, building it in the caller's active transaction:
-    /// a copy of a Navisworks view without its view template, else a new isometric view.
+    /// a copy of a Navisworks view without its view template and with every hidden element shown, else a new isometric view.
     /// </summary>
     /// <returns>Origin says how the view was built; <see langword="null"/> when it already existed.</returns>
     public static (View3D View, string? Origin) GetOrCreateNavisworksView(Document document)
@@ -108,7 +108,9 @@ public static class ViewHelper
         {
             created = source.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(document);
             created.Name = name;
-            origin = $"duplicated view '{source.Name}' (id={ElementIdHelper.GetRaw(source.Id)})";
+            // The export leaves its hidden elements on the source view; the review needs all of them.
+            int shown = UnhideAllElements(created);
+            origin = $"duplicated view '{source.Name}' (id={ElementIdHelper.GetRaw(source.Id)}), hidden elements shown: {shown}";
         }
         else
         {
@@ -122,6 +124,23 @@ public static class ViewHelper
         created.ViewTemplateId = ElementId.InvalidElementId;
         created.DetailLevel = ViewDetailLevel.Fine;
         return (created, origin);
+    }
+
+    // The API does not list a view's hidden elements, and its collector leaves them out: every element is asked.
+    private static int UnhideAllElements(View view)
+    {
+        using FilteredElementCollector elements = view.Document.CollectElements();
+        List<ElementId> hidden = elements
+            .WhereElementIsNotElementType()
+            .Where(element => element.IsHidden(view))
+            .Select(element => element.Id)
+            .ToList();
+        if (hidden.Count > 0)
+        {
+            view.UnhideElements(hidden);
+        }
+
+        return hidden.Count;
     }
 
 
