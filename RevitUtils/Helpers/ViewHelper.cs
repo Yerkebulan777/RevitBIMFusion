@@ -90,7 +90,7 @@ public static class ViewHelper
 
     /// <summary>
     /// Returns the ClashWorks review view, building it in the caller's active transaction:
-    /// a copy of a Navisworks view without its view template and with every hidden element shown, else a new isometric view.
+    /// a copy of a Navisworks view without its view template and with every hidden 3D element shown, else a new isometric view.
     /// </summary>
     /// <returns>Origin says how the view was built; <see langword="null"/> when it already existed.</returns>
     public static (View3D View, string? Origin) GetOrCreateNavisworksView(Document document)
@@ -108,9 +108,9 @@ public static class ViewHelper
         {
             created = source.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(document);
             created.Name = name;
-            // The export leaves its hidden elements on the source view; the review needs all of them.
-            int shown = UnhideAllElements(created);
-            origin = $"duplicated view '{source.Name}' (id={ElementIdHelper.GetRaw(source.Id)}), hidden elements shown: {shown}";
+            // The export leaves its hidden elements on the source view; the review needs all the 3D ones.
+            int shown = UnhideModelElements(created);
+            origin = $"duplicated view '{source.Name}' (id={ElementIdHelper.GetRaw(source.Id)}), hidden 3D elements shown: {shown}";
         }
         else
         {
@@ -126,11 +126,15 @@ public static class ViewHelper
         return (created, origin);
     }
 
-    // The API does not list a view's hidden elements, and its collector leaves them out: every element is asked.
-    private static int UnhideAllElements(View view)
+    // The API does not list a view's hidden elements, and its collector leaves them out: every 3D element is asked.
+    private static int UnhideModelElements(View view)
     {
+        using ElementMulticategoryFilter modelCategories = new(ModelCategoryIds(view.Document));
         using FilteredElementCollector elements = view.Document.CollectElements();
-        IEnumerable<Element> instances = elements.WhereElementIsNotElementType();
+        IEnumerable<Element> instances = elements
+            .WherePasses(modelCategories)
+            .WhereElementIsNotElementType()
+            .WhereElementIsViewIndependent();
         List<ElementId> hidden = instances
             .Where(element => element.IsHidden(view))
             .Select(element => element.Id)
@@ -141,6 +145,14 @@ public static class ViewHelper
         }
 
         return hidden.Count;
+    }
+
+    private static List<ElementId> ModelCategoryIds(Document document)
+    {
+        using Settings settings = document.Settings;
+        using Categories categories = settings.Categories;
+        IEnumerable<Category> model = categories.Cast<Category>().Where(category => category.CategoryType == CategoryType.Model);
+        return model.Select(category => category.Id).ToList();
     }
 
 
