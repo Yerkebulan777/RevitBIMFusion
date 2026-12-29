@@ -166,6 +166,46 @@ public sealed class ClashOpeningDecisionTests
     public void SlantedRunCrossesATaskOnlyWithItsLine(double fromX, double fromY, double toX, double toY, bool crosses) =>
         Assert.Equal(crosses, ClashOpeningDecision.SegmentCrosses(new Box3D(0, 0, -5, 100, 100, 5), (fromX, fromY), (toX, toY)));
 
+    // A riser turned in plan, in mm, with 50 clearance and a 10 step: the opening is that of its section, not of the box
+    // around it in the project axes. The connector may give the direction of either side.
+    [Theory]
+    [InlineData(400, 200, 0, 500, 300)]
+    [InlineData(400, 200, 30, 500, 300)]
+    [InlineData(400, 200, 45, 500, 300)]
+    [InlineData(400, 200, 60, 500, 300)]
+    [InlineData(400, 200, 90, 500, 300)]
+    [InlineData(400, 200, 200, 500, 300)]
+    [InlineData(1100, 300, 45, 1200, 400)] // in the project axes: 1090 × 1090, refused by its diagonal
+    public void TurnedRiserGetsTheOpeningOfItsSection(double width, double height, double degrees, double longSide, double shortSide)
+    {
+        (double sin, double cos) = Math.SinCos(degrees * Math.PI / 180);
+        (double X, double Y)[] corners =
+        [
+            .. from along in new[] { -width / 2, width / 2 }
+               from across in new[] { -height / 2, height / 2 }
+               select ((along * cos) - (across * sin), (along * sin) + (across * cos)),
+        ];
+        foreach ((double sideX, double sideY) in new[] { (cos, sin), (-sin, cos) })
+        {
+            (double x, double y) = ClashOpeningDecision.SideNearestX(sideX, sideY);
+            Box3D body = Box3D.FromPoints([.. corners.Select(corner => ((corner.X * x) + (corner.Y * y), (corner.Y * x) - (corner.X * y), 0.0))]);
+            Box3D sized = ClashOpeningSizing.Size(ClashOpeningSizing.ExpandWithClearance(body, 50, 0, 200), 0, 10, 0, false);
+
+            Assert.True(x >= Math.Abs(y) - 1e-9, $"the frame turned more than 45°: {x}, {y}");
+            Assert.Equal(longSide, Math.Max(sized.MaxX - sized.MinX, sized.MaxY - sized.MinY), 6);
+            Assert.Equal(shortSide, Math.Min(sized.MaxX - sized.MinX, sized.MaxY - sized.MinY), 6);
+        }
+    }
+
+    // Existing tasks and openings of a square riser were made along the project axes and must still be read.
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    [InlineData(-1, 0)]
+    [InlineData(0, -1)]
+    public void RiserStandingSquareKeepsTheProjectAxes(double x, double y) =>
+        Assert.Equal((1d, 0d), ClashOpeningDecision.SideNearestX(x, y));
+
     [Fact]
     public void EveryServiceTakesTheSmallestLinkedTaskThatCoversIt()
     {

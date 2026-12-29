@@ -65,6 +65,16 @@ internal static class ClashOpeningDecision
     public static bool LiesOutside(Box3D body, (double Min, double Max) depth, double tolerance) =>
         body.MaxZ <= depth.Min + tolerance || body.MinZ >= depth.Max - tolerance;
 
+    /// <summary>
+    /// The side of a rectangle nearest to the X axis, pointing its way, from the direction of either side. Turned by a
+    /// right angle it is the same rectangle, so one standing square keeps the X axis.
+    /// </summary>
+    public static (double X, double Y) SideNearestX(double x, double y)
+    {
+        (double X, double Y) side = Math.Abs(x) >= Math.Abs(y) ? (x, y) : (y, -x);
+        return side.X < 0 ? (-side.X, -side.Y) : side;
+    }
+
     // sin 25°: a run no steeper than this still lies along the slab, drainage falls included.
     private const double MaxAlongSlabAxisZ = 0.4226;
 

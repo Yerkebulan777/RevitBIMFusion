@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **ClashWorks** makes openings in walls and floors 50 mm thick or more by default (was 100 mm). Settings already saved keep their value. [ClashWorks](Docs/ClashWorks.md#пороги).
 - **ClashWorks** checks a wall fix with one tolerance of 2.5 % for volumes and areas (was 1 % and, for a profile trim, 5 %), so fewer mitred overlaps are trimmed by profile. [ClashWorks](Docs/ClashWorks.md).
 
+### Fixed
+
+- **ClashWorks** turns a floor opening or task with the section of a rectangular or oval duct riser that stands turned in plan. Before, it kept the project axes and came out larger than needed, or was refused by its diagonal. One made that way earlier now counts as turned and is not merged with. [ClashWorks](Docs/ClashWorks.md).
+
 ## [0.5.4157-beta] - 2026-12-29
 
 ### Added
