@@ -811,7 +811,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
         summary = reports.Count == 1
             ? fileSummary
-            : $"Отчётов: {reports.Count} · проверок: {reports.Sum(report => report.Tests.Count)}"
+            : $"Отчётов: {reports.Count} · проверок: {reports.Sum(report => CountProjectTests(report.Tests))}"
                 + $" · коллизий: {reports.Sum(report => report.ProjectIssues.Length)}";
         summary += "\nДвойной клик или Enter покажет коллизию в 3D.";
         summary = AppendUnread(summary, unreadable);
@@ -826,6 +826,8 @@ internal sealed class ClashReviewViewModel : ObservableObject
 
     private static string AppendUnread(string summary, IReadOnlyList<string> unreadable) =>
         unreadable.Count > 0 ? $"{summary}\nНе прочитаны: {string.Join(", ", unreadable)}." : summary;
+
+    private int CountProjectTests(IReadOnlyList<ClashTest> tests) => tests.Count(test => test.Issues.Any(IsInProject));
 
     /// <summary>Shows the report file at the index and queues what it still needs: the grouping and the link loading.</summary>
     private (string Summary, ClashMessageSeverity Severity) SelectReport(int index)
@@ -854,7 +856,7 @@ internal sealed class ClashReviewViewModel : ObservableObject
         ShowReportIssues(report.ProjectIssues);
         RaiseChanged(nameof(SelectedReportIndex));
         UpdateWallGroupSummary();
-        string summary = $"{reportName} · проверок: {report.Tests.Count}"
+        string summary = $"{reportName} · проверок: {CountProjectTests(report.Tests)}"
             + $" · коллизий: {report.ProjectIssues.Length}";
         if (_projectKey is not { } projectKey)
         {
