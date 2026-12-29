@@ -54,9 +54,39 @@ public sealed class NwcViewService(ILogger Logger)
         Action<View3D, string?, string> exportView)
     {
         Document doc = uidoc.Document;
-        // Resolved first: with no view and none created, the export stops with the model unchanged.
+        // Opened before the group: a view created inside it must not be active when it is rolled back.
+        View3D? existing = ViewHelper.FindNavisworksView(doc);
+        if (existing is not null)
+        {
+            ShowView(uidoc, existing);
+        }
+
+        // Everything the export changes or deletes is rolled back: a manual run leaves the model as it was.
+        using var group = new TransactionGroup(doc, "Temporary 3D export preparation");
+        if (group.Start() != TransactionStatus.Started)
+        {
+            return ExportResult.Failure($"Could not start the 3D export preparation; {exportName} export cancelled.");
+        }
+
+        try
+        {
+            return PrepareAndExport(doc, existing, request, exportName, fileFormat, exportView);
+        }
+        finally
+        {
+            if (group.RollBack() != TransactionStatus.RolledBack)
+            {
+                throw new InvalidOperationException("Could not roll back the 3D export preparation.");
+            }
+        }
+    }
+
+    private ExportResult PrepareAndExport(
+        Document doc, View3D? existing, ExportRequest request, string exportName, string fileFormat,
+        Action<View3D, string?, string> exportView)
+    {
         View3D? template = ViewHelper.FindNavisworksViewTemplate(doc);
-        View3D? view = ViewHelper.FindNavisworksView(doc) ?? CreateNavisworksView(doc, template);
+        View3D? view = existing ?? CreateNavisworksView(doc, template);
         if (view is null)
         {
             // A perspective view that keeps the name (say, a colleague owns it) blocks the new view and is not in the list below.
@@ -81,19 +111,9 @@ public sealed class NwcViewService(ILogger Logger)
                 $"3D view '{view.Name}' could not be set up (see the log); {exportName} export cancelled.");
         }
 
-        ShowView(uidoc, view);
-
-        // Outdated next to the Navisworks view; ClashWorks copies that view again when it next needs one.
-        // Kept while it is active or owned by a colleague: the export does not read it.
-        if (ViewHelper.Find3DView(doc, NavisworksViewSelector.ServiceViewName) is { } outdated)
-        {
-            DeleteView(doc, outdated);
-        }
-
         return ExportCleaned(doc, view, request, fileFormat, exportView);
     }
 
-    // Kept in the model for the next export and ClashWorks; a worker run does not save it and creates it again.
     private View3D? CreateNavisworksView(Document doc, View3D? template)
     {
         string? perspectiveName = null;
@@ -158,8 +178,8 @@ public sealed class NwcViewService(ILogger Logger)
         return true;
     }
 
-    // Settings stay on the Navisworks view. Nothing may cut the export: a view collector skips what a box
-    // or temporary isolation hides. A view template keeps the detail level and style it controls.
+    // Nothing may cut the export: a view collector skips what a box or temporary isolation hides.
+    // A view template keeps the detail level and style it controls.
     private bool ConfigureView(Document doc, View3D view)
     {
         View3D? configured = TryChange(doc, "Set up view for 3D export", view.Name, () => ApplyExportSettings(view));
@@ -259,7 +279,7 @@ public sealed class NwcViewService(ILogger Logger)
             : ExportResult.Failure($"{fileFormat} file was not created at {outputPath}.");
     }
 
-    // Elements stay hidden in the view. Its collector skips those, so the log counts only the newly hidden ones.
+    // The view's collector skips elements already hidden by hand, so the log counts only those hidden here.
     private bool HideElements(Document doc, View3D view)
     {
         ILookup<bool, (Element Element, string? Reason)>? matches =
@@ -273,7 +293,7 @@ public sealed class NwcViewService(ILogger Logger)
         IEnumerable<string?> hiddenReasons = matches[true].Select(match => match.Reason);
         string hidden = CountByLabel(hiddenReasons);
         Logger.LogInformation(
-            "3D view {ViewName} ({ViewId}): template {TemplateName}, detail {DetailLevel}, style {DisplayStyle}; newly hidden: {Hidden}",
+            "3D view {ViewName} ({ViewId}): template {TemplateName}, detail {DetailLevel}, style {DisplayStyle}; hidden: {Hidden}",
             view.Name, view.Id, templateName, view.DetailLevel, view.DisplayStyle, hidden);
         if (matches[false].Any())
         {
@@ -389,17 +409,6 @@ public sealed class NwcViewService(ILogger Logger)
             // The API documents Width and Height for rectangular connectors only: an unreadable oval one keeps
             // its element visible instead of cancelling the export.
             return double.PositiveInfinity;
-        }
-    }
-
-    // A view that stays is not an export failure: the active view and a colleague's view cannot be deleted.
-    private void DeleteView(Document doc, View3D view)
-    {
-        ElementId viewId = view.Id;
-        string viewName = view.Name;
-        if (TryChange(doc, "Delete outdated ClashWorks view", viewName, () => doc.Delete(viewId)) is not null)
-        {
-            Logger.LogInformation("3D view deleted: {ViewName} ({ViewId})", viewName, viewId);
         }
     }
 

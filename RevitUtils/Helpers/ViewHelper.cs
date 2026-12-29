@@ -108,7 +108,7 @@ public static class ViewHelper
         {
             created = source.Duplicate(ViewDuplicateOption.Duplicate).ToElement<View3D>(document);
             created.Name = name;
-            // The export leaves its hidden elements on the source view; the review needs all the 3D ones.
+            // Elements hidden on the source view come with the copy; the review needs all the 3D ones.
             int shown = UnhideModelElements(created);
             origin = $"duplicated view '{source.Name}' (id={ElementIdHelper.GetRaw(source.Id)}), hidden 3D elements shown: {shown}";
         }

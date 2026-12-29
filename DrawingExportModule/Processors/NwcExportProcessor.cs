@@ -36,7 +36,8 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
         });
     }
 
-    internal static void ExportWithSource(Document doc, string sourcePath, Action export)
+    // Runs inside the group of NwcViewService.Export3D, which rolls the parameter back.
+    private static void ExportWithSource(Document doc, string sourcePath, Action export)
     {
         var parameters = doc.ProjectInformation.GetParameters("SourceRvtPath");
         Parameter? existing = parameters.Count switch
@@ -51,33 +52,21 @@ public sealed class NwcExportProcessor(ILogger<NwcExportProcessor> logger, NwcVi
             return;
         }
 
-        using var group = new TransactionGroup(doc, "Temporary NWC metadata");
-        group.Start();
-        try
+        using var transaction = new Transaction(doc, "Set SourceRvtPath");
+        transaction.Start();
+        Parameter parameter = existing ?? BindSourcePath(doc);
+        if (parameter.StorageType != StorageType.String || parameter.IsReadOnly)
         {
-            using var transaction = new Transaction(doc, "Set SourceRvtPath");
-            transaction.Start();
-            Parameter parameter = existing ?? BindSourcePath(doc);
-            if (parameter.StorageType != StorageType.String || parameter.IsReadOnly)
-            {
-                throw new InvalidOperationException("SourceRvtPath must be a writable text parameter.");
-            }
-
-            parameter.Set(sourcePath);
-            if (transaction.Commit() != TransactionStatus.Committed || parameter.AsString() != sourcePath)
-            {
-                throw new InvalidOperationException("Could not set SourceRvtPath.");
-            }
-
-            export();
+            throw new InvalidOperationException("SourceRvtPath must be a writable text parameter.");
         }
-        finally
+
+        parameter.Set(sourcePath);
+        if (transaction.Commit() != TransactionStatus.Committed || parameter.AsString() != sourcePath)
         {
-            if (group.RollBack() != TransactionStatus.RolledBack)
-            {
-                throw new InvalidOperationException("Could not roll back temporary NWC metadata.");
-            }
+            throw new InvalidOperationException("Could not set SourceRvtPath.");
         }
+
+        export();
     }
 
     private static Parameter BindSourcePath(Document doc)
