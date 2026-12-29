@@ -113,7 +113,7 @@ public sealed class ClashOpeningRulesTests
         Assert.Null(RefuseNewPlan(sunk));
     }
 
-    // Revit still reports an intersection for an overlap under the 1 mm tolerance, so such a task gets this far.
+    // Revit still reports an intersection for an overlap under the 2.5 mm tolerance, so such a task gets this far.
     [Fact]
     public void LinkedTaskThatOnlyTouchesTheHostIsRefusedButNeverForbidden()
     {

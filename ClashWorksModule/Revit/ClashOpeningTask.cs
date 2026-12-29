@@ -1014,16 +1014,17 @@ internal static class ClashOpeningTask
             foreach (ResolvedPair pair in EnumerateNearbyServices(query.Document, query.Host, query.Frame, searched, seed.Keys))
             {
                 bool tagged = keys.Contains(pair.Key);
+                Box3D? inside = MeasureStanding(pair, measured.Host, searched, tagged);
                 if (LiesAlongSlab(pair))
                 {
-                    // Made for it when the along-slab angle was narrower: leaving it out would shrink the opening off it.
-                    if (tagged)
+                    // It gets no room of its own, but the opening may date from a narrower along-slab angle: never cut it off.
+                    if (tagged || inside is not null)
                     {
-                        return Kept($"service {ElementIdHelper.GetRaw(pair.Source.Element.Id)} it was made for now lies along the slab");
+                        return Kept($"service {ElementIdHelper.GetRaw(pair.Source.Element.Id)} lies along the slab");
                     }
                     continue;
                 }
-                if (MeasureStanding(pair, measured.Host, searched, tagged) is not { } body)
+                if (inside is not { } body)
                 {
                     continue;
                 }

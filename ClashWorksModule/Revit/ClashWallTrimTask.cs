@@ -135,7 +135,7 @@ internal static class ClashWallTrimTask
                     return IsAttached(wall)
                         ? ClashFixResult.Skipped("Верх или низ стены присоединён: исправьте вручную.")
                         : ClashWallProfileTask.Execute(
-                            document, wall, faces, () => PositionPreserved() && IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.SizeTolerance), clash);
+                            document, wall, faces, () => PositionPreserved() && IsTrimmed(wall, other, expected, volume), clash);
                 }
 
                 string? reason = null;
@@ -151,7 +151,7 @@ internal static class ClashWallTrimTask
                             return null;
                         }
                         document.Regenerate();
-                        if (PositionPreserved() && IsTrimmed(wall, other, expected, volume, ClashWallJoinRules.SizeTolerance))
+                        if (PositionPreserved() && IsTrimmed(wall, other, expected, volume))
                         {
                             return wall.Id;
                         }
@@ -298,7 +298,7 @@ internal static class ClashWallTrimTask
     }
 
     // The clash is gone and the wall lost the overlap, no more: within the tolerance of it.
-    private static bool IsTrimmed(Wall wall, ExtractedElementGeometry other, double expected, double overlapVolume, double tolerance)
+    private static bool IsTrimmed(Wall wall, ExtractedElementGeometry other, double expected, double overlapVolume)
     {
         using ExtractedElementGeometry after = ClashGeometryExtractor.ExtractElementSolidsAndMeshes(wall);
         if (ClashWallJoinTask.Overlap(after, other) is not { } left)
@@ -308,7 +308,7 @@ internal static class ClashWallTrimTask
         double common = left.Sum(solid => Math.Abs(solid.Volume));
         left.ForEach(solid => solid.Dispose());
         return common <= ClashOpeningGeometry.MinimumIntersectionVolume
-            && Math.Abs(after.Solids.Sum(solid => Math.Abs(solid.Volume)) - expected) <= tolerance * overlapVolume;
+            && Math.Abs(after.Solids.Sum(solid => Math.Abs(solid.Volume)) - expected) <= ClashWallJoinRules.SizeTolerance * overlapVolume;
     }
 
     // A wall with an edited profile has a sketch; parameters no longer describe its outline.

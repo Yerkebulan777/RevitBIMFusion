@@ -17,14 +17,14 @@ internal static class ClashOpeningDecision
     /// <summary>
     /// Equipment and a straight pipe or duct take an opening only when they go through the host, not when they touch a
     /// face or end inside. Their fittings are shorter than the host and are not asked to. A link's task only has to reach
-    /// into it, whatever its own depth: the opening is cut through anyway. <paramref name="tolerance"/> is for what goes
-    /// through; a task only touches a face by the same <c>TouchFeet</c> as a neighbour's or a linked one.
+    /// into it, whatever its own depth: the opening is cut through anyway. <paramref name="throughTolerance"/> is for what
+    /// goes through; a task only touches a face by the same <c>TouchFeet</c> as a neighbour's or a linked one.
     /// </summary>
-    public static bool StopsShort(ClashOpeningServiceKind kind, bool isRun, Box3D body, (double Min, double Max) depth, double tolerance) => kind switch
+    public static bool StopsShort(ClashOpeningServiceKind kind, bool isRun, Box3D body, (double Min, double Max) depth, double throughTolerance) => kind switch
     {
         ClashOpeningServiceKind.Task => LiesOutside(body, depth, TouchFeet),
-        ClashOpeningServiceKind.Equipment => !GoesThrough(body, depth, tolerance),
-        ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct => isRun && !GoesThrough(body, depth, tolerance),
+        ClashOpeningServiceKind.Equipment => !GoesThrough(body, depth, throughTolerance),
+        ClashOpeningServiceKind.Pipe or ClashOpeningServiceKind.Duct => isRun && !GoesThrough(body, depth, throughTolerance),
         _ => false,
     };
 
