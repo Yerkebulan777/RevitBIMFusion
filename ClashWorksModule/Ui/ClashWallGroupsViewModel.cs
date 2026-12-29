@@ -262,12 +262,12 @@ internal sealed class ClashWallGroupsViewModel : ObservableObject
     {
         if (_isScanning)
         {
-            SummaryText = "Сканирование стен и перекрытий активной модели…";
+            SummaryText = "Сканирование стен и перекрытий…";
             return;
         }
         if (_clashCounts is null)
         {
-            SummaryText = "Отчёта для модели нет. Показаны сохранённые правила.";
+            SummaryText = "Нет отчёта. Показаны сохранённые правила.";
             return;
         }
         if (_snapshot is null)

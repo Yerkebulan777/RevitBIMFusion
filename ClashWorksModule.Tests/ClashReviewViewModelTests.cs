@@ -302,7 +302,7 @@ public sealed class ClashReviewViewModelTests
     {
         var (vm, _) = Create();
 
-        vm.ApplyUpdate(new ClashPaneUpdate("Не удалось показать коллизию. Подробности в журнале.", null, false) { Severity = ClashMessageSeverity.Error });
+        vm.ApplyUpdate(new ClashPaneUpdate("Коллизия не показана. См. журнал.", null, false) { Severity = ClashMessageSeverity.Error });
         Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
 
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, true));
@@ -384,7 +384,7 @@ public sealed class ClashReviewViewModelTests
         vm.SetSelection([large], large);
         Assert.False(vm.OpeningCommand.CanExecute(null));
         Assert.Same(large, Assert.IsType<ClashPanePreview>(Assert.Single(host.RaisedRequests).Request).Issue);
-        const string reason = "Диагональ коллизии превышает 3000 мм.";
+        const string reason = "Диагональ больше 3000 мм.";
         vm.ApplyUpdate(new ClashPaneUpdate(null, new ClashOpeningPanelState(large, true, reason, "Задание", false, [], ClashMessageSeverity.Error), true));
         Assert.False(vm.OpeningCommand.CanExecute(null));
         vm.SetSelection([large, small], small);
@@ -524,7 +524,7 @@ public sealed class ClashReviewViewModelTests
         vm.SetSelection([issue], issue);
 
         vm.ApplyUpdate(new ClashPaneUpdate(null,
-            new ClashOpeningPanelState(issue, true, "Коллизия устранена. Элементы не пересекаются.", "Создать задание", false, [], ClashMessageSeverity.Success),
+            new ClashOpeningPanelState(issue, true, "Чисто! Пересечения нет.", "Создать задание", false, [], ClashMessageSeverity.Success),
             UpdateOpeningPreview: true));
         Assert.Equal(ClashMessageSeverity.Success, vm.OpeningSummarySeverity);
         vm.ApplyUpdate(new ClashPaneUpdate(null,
@@ -538,7 +538,7 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal(ClashMessageSeverity.Warning, vm.OpeningSummarySeverity);
 
         vm.ApplyUpdate(new ClashPaneUpdate(null,
-            new ClashOpeningPanelState(issue, true, "Не удалось измерить элемент.", "Создать задание", false, [], ClashMessageSeverity.Error),
+            new ClashOpeningPanelState(issue, true, "Элемент не измерен.", "Создать задание", false, [], ClashMessageSeverity.Error),
             UpdateOpeningPreview: true));
         Assert.Equal(ClashMessageSeverity.Error, vm.OpeningSummarySeverity);
     }
@@ -551,7 +551,7 @@ public sealed class ClashReviewViewModelTests
 
         vm.OpenReportCommand.Execute(null);
 
-        Assert.Equal("Сначала откройте модель Revit.", vm.StatusText);
+        Assert.Equal("Откройте модель.", vm.StatusText);
         Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
     }
 
@@ -709,7 +709,7 @@ public sealed class ClashReviewViewModelTests
 
         await vm.ReadReportsAsync([missing]);
 
-        Assert.StartsWith("Не удалось загрузить отчёт", vm.StatusText);
+        Assert.StartsWith("Отчёт не прочитан", vm.StatusText);
         Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
         Assert.False(vm.ProgressActive);
     }
@@ -1084,6 +1084,14 @@ public sealed class ClashReviewViewModelTests
     }
 
     [Fact]
+    public void SuccessNeverOutweighsAProblemWhenStatusesMerge()
+    {
+        Assert.True(ClashMessageSeverity.Info < ClashMessageSeverity.Success);
+        Assert.True(ClashMessageSeverity.Success < ClashMessageSeverity.Warning);
+        Assert.True(ClashMessageSeverity.Warning < ClashMessageSeverity.Error);
+    }
+
+    [Fact]
     public async Task ReportsWithoutAnyModelClashesLeaveTheWindowEmpty()
     {
         string directory = Directory.CreateTempSubdirectory("clashworks-vm").FullName;
@@ -1094,8 +1102,8 @@ public sealed class ClashReviewViewModelTests
 
             Assert.Empty(vm.ReportFileChoices);
             Assert.Empty(vm.ProjectIssues);
-            Assert.StartsWith("Нет коллизий модели", vm.StatusText);
-            Assert.Equal(ClashMessageSeverity.Warning, vm.StatusSeverity);
+            Assert.StartsWith("Отлично! В модели", vm.StatusText);
+            Assert.Equal(ClashMessageSeverity.Success, vm.StatusSeverity);
             Assert.Equal(0, host.BindReportCalls);
         }
         finally
@@ -1113,7 +1121,7 @@ public sealed class ClashReviewViewModelTests
 
         var (vm, _) = await ImportReportsAsync(report);
 
-        Assert.Contains("откройте его снова", vm.StatusText);
+        Assert.Contains("Откройте его позже", vm.StatusText);
         Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
     }
 
@@ -1196,7 +1204,7 @@ public sealed class ClashReviewViewModelTests
         vm.UpdateProgress();
         host.RaisedRequests.Clear();
 
-        var preview = new ClashOpeningPanelState(issue, false, "Коллизия устранена. Элементы не пересекаются.",
+        var preview = new ClashOpeningPanelState(issue, false, "Чисто! Пересечения нет.",
             "Создать отверстие", false, [], ClashMessageSeverity.Success);
         vm.ApplyUpdate(new ClashPaneUpdate(null, preview, true));
         Assert.Equal(ClashMessageSeverity.Success, vm.OpeningSummarySeverity);
@@ -1328,7 +1336,7 @@ public sealed class ClashReviewViewModelTests
         vm.SetSelection([issue], issue);
 
         Assert.False(vm.OpeningCommand.CanExecute(null));
-        Assert.Contains("заблокировано", vm.OpeningSummaryText);
+        Assert.Contains("запрещает", vm.OpeningSummaryText);
         Assert.DoesNotContain(host.RaisedRequests, raised => raised.Request is ClashPanePreview);
 
         if (status != "Active")
@@ -2196,7 +2204,7 @@ public sealed class ClashReviewViewModelTests
         Assert.Equal(ClashWallGroup.Skip, Assert.Single(vm.ProjectIssues).WallGroup);
         vm.AutoFixCommand.Execute(null);
         Assert.Null(host.LastConfirmedAutoFixPlan);
-        Assert.Contains("Автоисправлению нечего делать", vm.StatusText);
+        Assert.Contains("Исправлять нечего", vm.StatusText);
 
         vm.RequestWallScan();
         host.RaiseWallScanCompleted(ClashWallScanSnapshot.Build("Model", [(10, ClashHostKind.Wall, "А-1")]) with { SourceTests = firstTests });

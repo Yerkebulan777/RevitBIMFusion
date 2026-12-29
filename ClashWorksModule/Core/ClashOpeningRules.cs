@@ -66,13 +66,13 @@ internal static class ClashOpeningRules
     {
         if (LiesAlongSlab(clash.Kind, clash.HostIsFloor, clash.ServiceAxesZ))
         {
-            return new ClashOpeningRefusal("Труба или воздуховод вдоль перекрытия: отверстие запрещено.", ClashOpeningRefusalKind.Forbidden);
+            return new ClashOpeningRefusal("Вдоль перекрытия отверстие запрещено.", ClashOpeningRefusalKind.Forbidden);
         }
 
         // The category alone does not make a task: a link holds other generic models too.
         if (clash.Kind == ClashOpeningServiceKind.Task && !clash.IsBox)
         {
-            return new ClashOpeningRefusal("Элемент связи не похож на задание: нужен один параллелепипед вдоль осей проёма.");
+            return new ClashOpeningRefusal("Это не задание: нужен один прямоугольный блок.");
         }
 
         bool takesOpening = ClashOpeningDecision.TakesOpening(clash.Kind);
@@ -81,11 +81,11 @@ internal static class ClashOpeningRules
         // The link can still be corrected, so the clash is not closed as «Активн.».
         if (clash.Kind == ClashOpeningServiceKind.Task && stopsShort)
         {
-            return new ClashOpeningRefusal("Задание не заходит в конструкцию. Исправьте его в связи.");
+            return new ClashOpeningRefusal("Задание не в конструкции. Исправьте в связи.");
         }
         bool tooLong = ClashOpeningSizing.ExceedsDiagonal(clash.Body, settings.MaxOpeningDiagonalMm, feetPerMm);
         return takesOpening && !stopsShort && tooLong
-            ? new ClashOpeningRefusal($"Диагональ коллизии превышает {settings.MaxOpeningDiagonalMm} мм.")
+            ? new ClashOpeningRefusal($"Диагональ больше {settings.MaxOpeningDiagonalMm} мм.")
             : null;
     }
 
@@ -101,16 +101,16 @@ internal static class ClashOpeningRules
         }
         if (plan.Clashes.Any(clash => !ClashOpeningDecision.TakesOpening(clash.Kind)))
         {
-            return new ClashOpeningRefusal("Отверстия только для ВК, ОВ, оборудования и заданий из связи.", ClashOpeningRefusalKind.Forbidden);
+            return new ClashOpeningRefusal("Только для ВК, ОВ, оборудования и заданий.", ClashOpeningRefusalKind.Forbidden);
         }
         if (plan.Clashes.Any(clash => ClashOpeningDecision.StopsShort(clash.Kind, clash.IsRun, clash.Body, clash.HostDepth, feetPerMm)))
         {
-            return new ClashOpeningRefusal("Элемент не проходит конструкцию насквозь: отверстие запрещено.", ClashOpeningRefusalKind.Forbidden);
+            return new ClashOpeningRefusal("Не проходит насквозь: отверстие запрещено.", ClashOpeningRefusalKind.Forbidden);
         }
         string noun = plan.Mode == ClashOpeningMode.Opening ? "отверстия" : "задания";
         if (ClashOpeningSizing.ExceedsDiagonal(plan.Sized, settings.MaxOpeningDiagonalMm, feetPerMm))
         {
-            return new ClashOpeningRefusal($"Диагональ {noun} превышает {settings.MaxOpeningDiagonalMm} мм. Сделайте вручную.");
+            return new ClashOpeningRefusal($"Диагональ {noun} больше {settings.MaxOpeningDiagonalMm} мм. Сделайте вручную.");
         }
         if (ClashOpeningSizing.Diagonal(plan.Sized) < settings.MinOpeningDiagonalMm * feetPerMm - ClashOpeningSizing.Tolerance)
         {
@@ -120,7 +120,7 @@ internal static class ClashOpeningRules
         double marginMm = settings.GetEdgeMarginMm(plan.HostIsWall);
         bool tooClose = marginMm > 0 && !plan.MeasureHostSides().All(side => KeepsFromEdges(plan.Sized, side, marginMm * feetPerMm, plan.HostIsWall));
         return tooClose
-            ? new ClashOpeningRefusal($"До края конструкции меньше {marginMm} мм. Сделайте вручную.")
+            ? new ClashOpeningRefusal($"До края меньше {marginMm} мм. Сделайте вручную.")
             : null;
     }
 

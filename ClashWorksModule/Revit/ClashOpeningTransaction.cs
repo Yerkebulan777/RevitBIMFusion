@@ -16,7 +16,7 @@ internal static class ClashOpeningTransaction
         using var transaction = new Transaction(document, transactionName);
         if (transaction.Start() != TransactionStatus.Started)
         {
-            throw new ClashOpeningException("Revit не даёт изменить модель. Повторите попытку.");
+            throw new ClashOpeningException("Revit не даёт изменить модель. Повторите.");
         }
 
         var failures = new RollBackTaskFailures { AnyCutFailure = rollBackCutFailures };

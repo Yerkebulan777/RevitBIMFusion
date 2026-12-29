@@ -38,31 +38,36 @@ internal sealed record ClashAutoFixPlan(
             : "Вырезание отверстий";
         text.AppendLine($"Режим: {modeLabel}");
         string candidatesLine = WallCandidateCount > 0 && FloorCandidateCount > 0
-            ? $"Будет обработано коллизий («Авто»): {Candidates.Count} (стен: {WallCandidateCount}, перекрытий: {FloorCandidateCount})"
+            ? $"Коллизий:{Candidates.Count} (стен: {WallCandidateCount}, перекрытий: {FloorCandidateCount})"
             : FloorCandidateCount > 0
-                ? $"Будет обработано коллизий (перекрытия «Авто»): {Candidates.Count}"
-                : $"Будет обработано коллизий (стены «Авто»): {Candidates.Count}";
+                ? $"Коллизий (перекрытия):{Candidates.Count}"
+                : $"Коллизий (стены):{Candidates.Count}";
         text.AppendLine(candidatesLine);
         if (HostPairCount > 0)
         {
-            text.AppendLine($"Из них пар конструкций: {HostPairCount}");
+            text.AppendLine($"Пар конструкций:{HostPairCount}");
         }
 
         AppendSkips(text);
 
         text.AppendLine();
         text.AppendLine(MarkResolved
-            ? "Исправленные коллизии получат в отчёте статус «Исправлено». Пересечение проверяется для отверстий, объединения и подрезки."
-            : "Статусы в отчёте не изменятся.");
+            ? "Исправленные получат статус «Исправлено»."
+            : "Статусы не изменятся.");
         text.AppendLine();
-        text.Append("Запустить автоисправление?");
+        text.Append("Запустить?");
         return text.ToString();
     }
+
+    /// <summary>Nothing was left out for a reason the user still has to deal with: every clash is fixed or there is none.</summary>
+    public bool NothingLeftToFix =>
+        SkippedWallSkipCount + SkippedWallManualCount + SkippedNonWallCount
+        + SkippedBlockedStatusCount + SkippedMissingLinkCount + SkippedIncompleteCount == 0;
 
     public string FormatEmptyMessage()
     {
         var text = new StringBuilder();
-        text.AppendLine("Автоисправлению нечего делать.");
+        text.AppendLine(NothingLeftToFix ? "Всё чисто! Исправлять нечего." : "Исправлять нечего.");
         AppendSkips(text);
         return text.ToString().TrimEnd();
     }
@@ -124,7 +129,9 @@ internal sealed class ClashAutoFixSummary(int total)
             ? ClashMessageSeverity.Error
             : Cancelled || Skipped > 0 || ResolutionCheckFailed > 0 || SubstitutedClashes.Count > 0
                 ? ClashMessageSeverity.Warning
-                : ClashMessageSeverity.Info;
+                : HasModelChanges || AlreadyCurrent > 0 || MarkedResolved > 0
+                    ? ClashMessageSeverity.Success
+                    : ClashMessageSeverity.Info;
 
     public void Record(ClashAutoFixStepResult result)
     {
@@ -186,15 +193,17 @@ internal sealed class ClashAutoFixSummary(int total)
         AddPart(parts, "пропущено", Skipped);
         AddPart(parts, "ошибок", Failed);
 
-        string header = Cancelled ? "Автоисправление остановлено" : "Автоисправление завершено";
+        string header = Cancelled ? "Автоисправление остановлено"
+            : Severity == ClashMessageSeverity.Success ? "Отлично! Автоисправление завершено"
+            : "Автоисправление завершено";
         string summary = $"{header}: {string.Join(", ", parts)}.";
         if (SubstitutedClashes.Count > 0)
         {
-            summary += $" Проверьте замену элемента в коллизиях: {string.Join(", ", SubstitutedClashes)}.";
+            summary += $" Проверьте замену элементов:{string.Join(", ", SubstitutedClashes)}.";
         }
         if (HtmlSaveError)
         {
-            summary += " Статусы в отчёт не сохранены.";
+            summary += " Статусы не сохранены.";
         }
         return summary;
     }

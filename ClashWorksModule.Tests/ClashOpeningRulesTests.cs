@@ -7,9 +7,9 @@ namespace ClashWorksModule.Tests;
 public sealed class ClashOpeningRulesTests
 {
     private const double FeetPerMm = 1 / 304.8;
-    private const string AlongSlab = "Труба или воздуховод вдоль перекрытия: отверстие запрещено.";
-    private const string WrongCategory = "Отверстия только для ВК, ОВ, оборудования и заданий из связи.";
-    private const string StopsShortText = "Элемент не проходит конструкцию насквозь: отверстие запрещено.";
+    private const string AlongSlab = "Вдоль перекрытия отверстие запрещено.";
+    private const string WrongCategory = "Только для ВК, ОВ, оборудования и заданий.";
+    private const string StopsShortText = "Не проходит насквозь: отверстие запрещено.";
 
     private static readonly ClashOpeningSettings Settings = new();
 
@@ -58,7 +58,7 @@ public sealed class ClashOpeningRulesTests
 
     [Theory]
     [InlineData(900, 1200, null)] // exactly 1500 mm
-    [InlineData(1500, 100, "Диагональ коллизии превышает 1500 мм.")]
+    [InlineData(1500, 100, "Диагональ больше 1500 мм.")]
     public void LongClashIsLeftByHandByItsDiagonal(double widthMm, double heightMm, string? message)
     {
         var pipe = Clash(ClashOpeningServiceKind.Pipe, widthMm, heightMm);
@@ -120,7 +120,7 @@ public sealed class ClashOpeningRulesTests
 
         ClashOpeningRefusal? refusal = ClashOpeningRules.RefuseClash(touching, Settings, FeetPerMm);
 
-        Assert.Equal("Задание не заходит в конструкцию. Исправьте его в связи.", refusal?.Message);
+        Assert.Equal("Задание не в конструкции. Исправьте в связи.", refusal?.Message);
         Assert.False(refusal?.Forbidden == true);
     }
 
@@ -150,8 +150,8 @@ public sealed class ClashOpeningRulesTests
 
     [Theory]
     [InlineData(nameof(ClashOpeningMode.Opening), 900, 1200, null)] // exactly 1500 mm
-    [InlineData(nameof(ClashOpeningMode.Opening), 1500, 1500, "Диагональ отверстия превышает 1500 мм. Сделайте вручную.")]
-    [InlineData(nameof(ClashOpeningMode.Task), 1500, 1500, "Диагональ задания превышает 1500 мм. Сделайте вручную.")]
+    [InlineData(nameof(ClashOpeningMode.Opening), 1500, 1500, "Диагональ отверстия больше 1500 мм. Сделайте вручную.")]
+    [InlineData(nameof(ClashOpeningMode.Task), 1500, 1500, "Диагональ задания больше 1500 мм. Сделайте вручную.")]
     public void OversizedOpeningIsLeftByHand(string mode, double widthMm, double heightMm, string? message)
     {
         var plan = new ClashOpeningPlanFacts(Enum.Parse<ClashOpeningMode>(mode), [Clash(ClashOpeningServiceKind.Pipe, 200, 200)], Sized(widthMm, heightMm), PlacesNew: true, true, NoEdgeRule);

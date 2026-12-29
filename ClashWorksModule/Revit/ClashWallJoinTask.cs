@@ -20,9 +20,9 @@ internal sealed record ClashWallFixRequest(Document Document, ClashOpeningElemen
 /// </summary>
 internal static class ClashWallJoinTask
 {
-    private const string DuplicateText = "Стены дублируют друг друга: удалите лишнюю вручную.";
+    private const string DuplicateText = "Стены-дубли: удалите лишнюю.";
     private const string StackedText = "Часть составной стены: объедините вручную.";
-    private const string UncheckedText = "Не удалось отменить изменение стены. Проверьте её и перезапустите Revit.";
+    private const string UncheckedText = "Стена не восстановлена. Проверьте её и перезапустите Revit.";
 
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallJoinTask));
 
@@ -56,10 +56,11 @@ internal static class ClashWallJoinTask
                 double common = pieces.Sum(piece => Math.Abs(piece.Volume));
                 bool noIntersection = common <= ClashOpeningGeometry.MinimumIntersectionVolume;
                 string? refusal = noIntersection
-                    ? "Элементы уже не пересекаются."
+                    ? "Уже чисто!"
                     : Refusal(request, settings, (common, TotalVolume(first), TotalVolume(second)), pieces);
                 ClashOpeningPreview preview = refusal is null
                     ? Preview(request.Issue, possible)
+                    : noIntersection ? Preview(request.Issue, refusal, canExecute: false, ClashMessageSeverity.Success)
                     : Preview(request.Issue, refusal, canExecute: false);
                 return (preview, noIntersection);
             }
@@ -93,7 +94,7 @@ internal static class ClashWallJoinTask
         }
         uiDocument.RefreshActiveView();
 
-        ClashMessageSeverity severity = ClashMessageSeverity.Info;
+        ClashMessageSeverity severity = ClashMessageSeverity.Success;
         if (!succeeded)
         {
             severity = result.Outcome == ClashFixOutcome.Failed ? ClashMessageSeverity.Error : ClashMessageSeverity.Warning;
@@ -193,11 +194,11 @@ internal static class ClashWallJoinTask
         {
             if (Measure(wall, other.Element) is not { } volumes)
             {
-                return ClashFixResult.Skipped("Не удалось проверить пересечение элементов.");
+                return ClashFixResult.Skipped("Пересечение не проверено.");
             }
             if (volumes.Common <= ClashOpeningGeometry.MinimumIntersectionVolume)
             {
-                return new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
+                return new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Уже чисто!");
             }
 
             bool joined = JoinGeometryUtils.AreElementsJoined(document, wall, other.Element);
@@ -219,7 +220,7 @@ internal static class ClashWallJoinTask
 
             if (groups is not null && !ClashWallJoinRules.CanJoin(Classify(groups, cutting), Classify(groups, cut)))
             {
-                return ClashFixResult.Skipped("Группы не позволяют: подрезаемая стена должна быть в «Авто», другая — не в «Пропустить».");
+                return ClashFixResult.Skipped("Подрезаемая — в «Авто», другая — не «Пропустить».");
             }
 
             string refusal;
@@ -229,9 +230,9 @@ internal static class ClashWallJoinTask
                 {
                     _logger.LogInformation("Clash {Clash}: joined: cutting={Cutting}, cut={Cut}",
                         clash, ElementIdHelper.GetRaw(cutting.Id), ElementIdHelper.GetRaw(cut.Id));
-                    return new ClashFixResult(ClashFixOutcome.Joined, "Геометрия объединена.", cut.Id);
+                    return new ClashFixResult(ClashFixOutcome.Joined, "Готово! Геометрия объединена.", cut.Id);
                 }
-                refusal = "После объединения пересечение осталось, изменение отменено.";
+                refusal = "Пересечение осталось, отменено.";
             }
             catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
             {
@@ -250,7 +251,7 @@ internal static class ClashWallJoinTask
         catch (Exception ex) when (ex is ClashOpeningException or Autodesk.Revit.Exceptions.ApplicationException)
         {
             _logger.LogWarning(ex, "Clash {Clash}: not joined: {Reason}", clash, ex.Message);
-            return ClashFixResult.Skipped(ex is ClashOpeningException ? ex.Message : "Не удалось объединить геометрию.");
+            return ClashFixResult.Skipped(ex is ClashOpeningException ? ex.Message : "Геометрия не объединена.");
         }
     }
 

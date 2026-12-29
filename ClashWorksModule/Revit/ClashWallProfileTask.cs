@@ -19,7 +19,7 @@ internal static class ClashWallProfileTask
 #if REVIT2019
     public static ClashFixResult Execute(
         Document document, Wall wall, IReadOnlyList<PlanarFace> overlapFaces, Func<bool> isTrimmed, string clash) =>
-        ClashFixResult.Skipped("В Revit 2019 эту стену можно исправить только вручную.");
+        ClashFixResult.Skipped("Revit 2019: исправьте вручную.");
 #else
     private static readonly ILogger _logger = LoggerFactory.CreateLogger(nameof(ClashWallProfileTask));
 
@@ -37,7 +37,7 @@ internal static class ClashWallProfileTask
         using var group = new TransactionGroup(document, "Подрезка профиля стены");
         if (group.Start() != TransactionStatus.Started)
         {
-            return ClashFixResult.Skipped("Revit не даёт изменить модель. Повторите попытку.");
+            return ClashFixResult.Skipped("Revit не даёт изменить модель. Повторите.");
         }
 
         string reason;
@@ -49,13 +49,13 @@ internal static class ClashWallProfileTask
             }
             else if (!isTrimmed())
             {
-                reason = "Подрезка не помогла или срезала лишнее и отменена.";
+                reason = "Неудачная подрезка отменена.";
             }
             else if (group.Assimilate() == TransactionStatus.Committed)
             {
                 _logger.LogInformation("Clash {Clash}: wall profile trimmed: wall={Wall}",
                     clash, ElementIdHelper.GetRaw(wall.Id));
-                return new ClashFixResult(ClashFixOutcome.Trimmed, "Профиль стены изменён.", wall.Id);
+                return new ClashFixResult(ClashFixOutcome.Trimmed, "Готово! Стена подрезана.", wall.Id);
             }
             else
             {
@@ -73,7 +73,7 @@ internal static class ClashWallProfileTask
         {
             _failedRollbacks.Add(wall.UniqueId);
             return new ClashFixResult(ClashFixOutcome.Failed,
-                $"{reason} Отменить изменение не удалось: проверьте стену и отмените вручную.", Abort: true);
+                $"{reason} Не отменилось: отмените вручную.", Abort: true);
         }
         return ClashFixResult.Skipped(reason);
     }
@@ -96,7 +96,7 @@ internal static class ClashWallProfileTask
         var sketch = (Sketch)document.GetElement(wall.SketchId);
         if (NewContour(sketch, overlapFaces) is not { } curves)
         {
-            return "Подрезка разделит стену или сделает в ней дыру: исправьте вручную.";
+            return "Подрезка разрежет стену: исправьте вручную.";
         }
 
         using var scope = new SketchEditScope(document, "Подрезка профиля стены");
@@ -107,7 +107,7 @@ internal static class ClashWallProfileTask
                     () => Draw(document, (Sketch)document.GetElement(wall.SketchId), curves) ? wall.Id : null,
                     rollBackCutFailures: true) is null)
             {
-                return "Новый контур стены не замкнут: исправьте вручную.";
+                return "Контур не замкнут: исправьте вручную.";
             }
             // Commit regenerates; Regenerate here would be outside a transaction and throw.
             scope.Commit(new ClashOpeningTransaction.RollBackTaskFailures { AnyCutFailure = true, DeleteWarnings = true });

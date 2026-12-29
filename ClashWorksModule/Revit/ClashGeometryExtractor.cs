@@ -152,7 +152,7 @@ internal static class ClashGeometryExtractor
             if (double.IsNaN(volume) || double.IsInfinity(volume))
             {
                 pieces.ForEach(piece => piece.Dispose());
-                return new IntersectionResult([], new ClashOpeningException("Не удалось измерить объём пересечения."));
+                return new IntersectionResult([], new ClashOpeningException("Объём пересечения не измерен."));
             }
             if (volume <= ClashOpeningGeometry.MinimumIntersectionVolume)
             {

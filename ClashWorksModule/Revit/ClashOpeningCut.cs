@@ -34,12 +34,12 @@ internal static class ClashOpeningCut
         if (result == CutResult.Reject)
         {
             throw new ClashOpeningException(updatingFamily
-                ? "Семейство перестало вырезать отверстие. Изменение отменено."
-                : "Отверстие не вырезалось в конструкции и отменено.");
+                ? "Семейство не вырезает. Отменено."
+                : "Отверстие не вырезано. Отменено.");
         }
         if (document.IsWorkshared && created.WorksetId.IntegerValue != host.WorksetId.IntegerValue)
         {
-            throw new ClashOpeningException("Не удалось перенести отверстие в рабочий набор конструкции.");
+            throw new ClashOpeningException("Не удалось сменить рабочий набор отверстия.");
         }
         return true;
     }

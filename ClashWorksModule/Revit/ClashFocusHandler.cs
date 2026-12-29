@@ -224,14 +224,14 @@ internal sealed class ClashFocusHandler(
                 }
                 if (request is ClashOpeningPreviewRequest)
                 {
-                    pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, true) { Severity = ClashMessageSeverity.Warning };
+                    pendingUpdate = new ClashHandlerUpdate("Откройте модель отчёта.", null, true) { Severity = ClashMessageSeverity.Warning };
                 }
                 else if (request is ClashAutoFixStepRequest autoFixStep)
                 {
-                    pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, false)
+                    pendingUpdate = new ClashHandlerUpdate("Откройте модель отчёта.", null, false)
                     {
                         Severity = ClashMessageSeverity.Warning,
-                        AutoFixStep = new ClashAutoFixStepResult(autoFixStep.Issue, ClashFixOutcome.Skipped, "Откройте модель этого отчёта.", Aborted: true),
+                        AutoFixStep = new ClashAutoFixStepResult(autoFixStep.Issue, ClashFixOutcome.Skipped, "Откройте модель отчёта.", Aborted: true),
                     };
                 }
                 else if (request is ClashLoadLinksRequest deferred)
@@ -240,7 +240,7 @@ internal sealed class ClashFocusHandler(
                 }
                 else if (request is ClashFocusRequest or ClashOpeningExecuteRequest or ClashResolveRequest or ClashApplyIsolationRequest or ClashApplyHighlightRequest)
                 {
-                    pendingUpdate = new ClashHandlerUpdate("Откройте модель этого отчёта.", null, false) { Severity = ClashMessageSeverity.Warning };
+                    pendingUpdate = new ClashHandlerUpdate("Откройте модель отчёта.", null, false) { Severity = ClashMessageSeverity.Warning };
                 }
             }
             else
@@ -307,10 +307,10 @@ internal sealed class ClashFocusHandler(
             }
             string message = rejected ? ex.Message : request switch
             {
-                ClashOpeningExecuteRequest => "Не удалось исправить коллизию. Подробности в журнале.",
-                ClashAutoFixStepRequest => "Автоисправление не удалось. Подробности в журнале.",
-                ClashResolveRequest => "Не удалось проверить пересечение. Подробности в журнале.",
-                _ => "Не удалось показать коллизию. Подробности в журнале.",
+                ClashOpeningExecuteRequest => "Не исправлено. См. журнал.",
+                ClashAutoFixStepRequest => "Автоисправление не удалось. См. журнал.",
+                ClashResolveRequest => "Пересечение не проверено.См. журнал.",
+                _ => "Коллизия не показана. См. журнал.",
             };
             if (request is ClashFocusRequest)
             {
@@ -388,7 +388,7 @@ internal sealed class ClashFocusHandler(
         int loaded = checks.Count(pair => pair.Check.Status == LinkFileStatus.LoadedNow);
         string summary = request.Summary
             + (removed > 0 ? $"\nУдалено связей: {removed}" : "")
-            + (madeAbsolute > 0 ? $"\nПуть заменён на полный у связей: {madeAbsolute}" : "")
+            + (madeAbsolute > 0 ? $"\nИсправлены пути связей:{madeAbsolute}" : "")
             + (loaded > 0 ? $"\nСвязей загружено: {loaded}" : "");
         var notInProject = checks.Where(pair => pair.Check.Status == LinkFileStatus.NotInProject).ToArray();
         if (notInProject.Length > 0 && request.LinkFiles is null)
@@ -504,7 +504,7 @@ internal sealed class ClashFocusHandler(
         document.PathName,
         FilePathHelper.TryGetCentralModelPath(document, _logger));
 
-    private const string ReadOnlyText = "Модель доступна только для чтения.";
+    private const string ReadOnlyText = "Модель только для чтения.";
 
     private static bool IsEditable(Document document) => !document.IsReadOnly && !document.IsFamilyDocument;
 
@@ -626,7 +626,7 @@ internal sealed class ClashFocusHandler(
                 issue.Name, modelName, issue.TouchesProject(modelName, modelPath, centralPath));
             if (issue.TouchesProject(modelName, modelPath, centralPath))
             {
-                return new ClashHandlerUpdate("Элементы коллизии не найдены в модели.", null, true) { Severity = ClashMessageSeverity.Error };
+                return new ClashHandlerUpdate("Элементы не найдены.", null, true) { Severity = ClashMessageSeverity.Error };
             }
             string[] sources = new[] { issue.FirstElement, issue.SecondElement }
                 .OfType<ClashElement>()
@@ -635,7 +635,7 @@ internal sealed class ClashFocusHandler(
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             string message = sources.Length == 0
-                ? "Элементы коллизии не найдены в модели."
+                ? "Элементы не найдены."
                 : $"Элементы в другой модели: {string.Join(", ", sources)}.";
             return new ClashHandlerUpdate(message, null, true) { Severity = ClashMessageSeverity.Error };
         }
@@ -746,7 +746,7 @@ internal sealed class ClashFocusHandler(
                 ClearFocusedOverlay();
                 latestPreview = null;
                 focusSeverity = ClashMessageSeverity.Error;
-                return (false, "Не удалось открыть 3D-вид. Подробности в журнале.");
+                return (false, "3D-вид не открыт. См. журнал.");
             }
             if (firstOpening)
             {
@@ -802,7 +802,7 @@ internal sealed class ClashFocusHandler(
             }
             if (!zoomed)
             {
-                summary += " · не удалось приблизить вид";
+                summary += " · вид не приближен";
             }
             if (autoLoaded > 0)
             {
@@ -830,7 +830,7 @@ internal sealed class ClashFocusHandler(
                 }
                 if (diagnostic)
                 {
-                    summary += " · показана другая пара, только для проверки";
+                    summary += " · показана другая пара";
                     focusSeverity = ClashMessageSeverity.Warning;
                 }
             }
@@ -899,7 +899,7 @@ internal sealed class ClashFocusHandler(
         if (!request.Issues.Any(issue => WasZoneZoomed(document, issue)))
         {
             _logger.LogWarning("ClashWorks: отверстие не выполнено, нет приближения зоны ни для одной из {Count} коллизий", request.Issues.Count);
-            return new ClashHandlerUpdate("Приблизьте зону коллизии и повторите.", null, true) { Severity = ClashMessageSeverity.Warning };
+            return new ClashHandlerUpdate("Приблизьте коллизию и повторите.", null, true) { Severity = ClashMessageSeverity.Warning };
         }
 
         using var collected = new CollectedClashElements();
@@ -965,7 +965,7 @@ internal sealed class ClashFocusHandler(
                     singleIssue.Name, _review.WhyNotResolvable(document, singleIssue));
             }
         }
-        ClashMessageSeverity severity = result.Succeeded && !collected.Substituted ? ClashMessageSeverity.Info : ClashMessageSeverity.Warning;
+        ClashMessageSeverity severity = result.Succeeded && !collected.Substituted ? ClashMessageSeverity.Success : ClashMessageSeverity.Warning;
         string message = collected.WithReplacements(result.Message);
         return new ClashHandlerUpdate(message, result.UpdatedPreview, true, resolve) { Severity = severity };
     }
@@ -1019,7 +1019,7 @@ internal sealed class ClashFocusHandler(
         {
             execution = ResolutionBlocker(document, request.Issue) is { } blocker
                 ? ClashFixResult.Skipped(blocker)
-                : new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Элементы уже не пересекаются.");
+                : new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Уже чисто!");
         }
 
         bool readyToResolve = false;
@@ -1070,7 +1070,7 @@ internal sealed class ClashFocusHandler(
         {
             _logger.LogWarning("Clash {Clash}: cannot be marked resolved: {Reason}",
                 request.Issue.Name, _review.WhyNotResolvable(request.Document, request.Issue));
-            throw new ClashOpeningException("Статус «Исправлено» не записан. Приблизьте зону коллизии и повторите.");
+            throw new ClashOpeningException("Статус не записан. Приблизьте коллизию и повторите.");
         }
 
         // A preview only enables the button. Recheck the current model before writing the report.
@@ -1104,7 +1104,7 @@ internal sealed class ClashFocusHandler(
                 onBlocked?.Invoke(pair);
             }
             _logger.LogWarning(ex, "Clash {Clash}: resolution check failed: {Reason}", issue.Name, ex.Message);
-            return ex is ClashOpeningException ? ex.Message : "Не удалось проверить пересечение элементов.";
+            return ex is ClashOpeningException ? ex.Message : "Пересечение не проверено.";
         }
     }
 
@@ -1193,13 +1193,13 @@ internal sealed class ClashFocusHandler(
     {
         if (first.Solids.Count == 0 || second.Solids.Count == 0 || first.Meshes.Count != 0 || second.Meshes.Count != 0)
         {
-            throw PairFailure(issue, pair, "не удалось проверить пересечение");
+            throw PairFailure(issue, pair, "пересечение не проверено");
         }
 
         using var result = ClashGeometryExtractor.TryComputeSolidIntersections(first.Solids, second.Solids);
         if (result.Intersects != false)
         {
-            throw PairFailure(issue, pair, result.Intersects == true ? "пересечение осталось" : "не удалось проверить пересечение", result.Error);
+            throw PairFailure(issue, pair, result.Intersects == true ? "пересечение осталось" : "пересечение не проверено", result.Error);
         }
     }
 
@@ -1281,7 +1281,7 @@ internal sealed class ClashFocusHandler(
                     error = string.Empty;
                     return (new ClashOpeningElement(blocker.First), expansion);
                 }
-                error = $"Проверку статуса блокирует другая пара (ID {ElementIdHelper.GetRaw(blocker.First.Id)} и {ElementIdHelper.GetRaw(blocker.Second.Id)}). Исправление не выполнено.";
+                error = $"Не исправлено: мешает другая пара (ID{ElementIdHelper.GetRaw(blocker.First.Id)} и {ElementIdHelper.GetRaw(blocker.Second.Id)}).";
                 return null;
             }
             if (blocker.Link is { } instance)
@@ -1332,7 +1332,7 @@ internal sealed class ClashFocusHandler(
     // No problem recorded means both IDs were found but did not give two distinct elements.
     private static string DescribeUnresolved(CollectedClashElements collected) => collected.Problems.Count > 0
         ? string.Join(" ", collected.Problems)
-        : "Не удалось определить пару элементов: оба ID ведут к одному или связь вставлена несколько раз.";
+        : "Пара не определена: одинаковые ID или повтор связи.";
 
     private void ClearFocusedOverlay()
     {
@@ -1429,7 +1429,7 @@ internal sealed class ClashFocusHandler(
                 if (element is null or RevitLinkInstance or ElementType)
                 {
                     state.Skipped.Add($"элемент {itemNumber} ID {item.Id} не является экземпляром этой модели (найдено: {element?.GetType().Name ?? "ничего"})");
-                    state.Problems.Add($"Элемент {itemNumber} (ID {item.Id}) не найден в модели. Возможно, удалён после выгрузки отчёта.");
+                    state.Problems.Add($"Элемент {itemNumber} (ID {item.Id}) не найден, возможно удалён.");
                 }
                 else if (!state.LocalElements.Any(existing => existing.Id == id))
                 {
@@ -1513,7 +1513,7 @@ internal sealed class ClashFocusHandler(
                 : $"элемент {itemNumber} ID {item.Id} из связи {source}");
             string where = $"Элемент {itemNumber} (ID {item.Id}, связь {LinkFileName(item)})";
             state.Problems.Add(symbolProblem is not null ? $"{where}: {symbolProblem}"
-                : linkLoaded ? $"{where} не найден. Возможно, удалён после выгрузки отчёта."
+                : linkLoaded ? $"{where} не найден, возможно удалён."
                 : $"{where} не найден: связь не загружена.");
             if (linkLoaded)
             {
@@ -1544,7 +1544,7 @@ internal sealed class ClashFocusHandler(
         if (TryGetClashPoint(document, issue, locals) is not { } point)
         {
             misses.Add("нет пригодной точки коллизии");
-            problem = "в отчёте указан тип, а не элемент, и найти элемент по точке коллизии нельзя.";
+            problem = "в отчёте тип без элемента, по точке не найти.";
             return null;
         }
 
@@ -1563,14 +1563,14 @@ internal sealed class ClashFocusHandler(
             misses.Add($"нет единственного экземпляра в {reachMm} мм: рядом {within} из {seen.Count}, ближайшие [{nearest}]");
             if (seen.Count == 0 && IsTypeUnused(symbols))
             {
-                problem = "в связи нет элементов типа из отчёта. Возможно, их удалили или сменили им тип.";
+                problem = "в связи нет элементов этого типа.";
             }
             else
             {
                 string found = within > 0 ? "подходящих несколько"
                     : seen.Count > 0 ? $"ближайший в {UnitManager.FootToMm(seen.Min(item => item.Feet)):F0} мм"
                     : "у элементов этого типа нет габаритов";
-                problem = $"в отчёте указан тип, а не элемент. Нужен один элемент этого типа в {reachMm} мм от точки коллизии: {found}.";
+                problem = $"в отчёте тип без элемента; в {reachMm} мм от точки нужен один:{found}.";
             }
         }
         return instances.Match;
@@ -1682,7 +1682,7 @@ internal sealed class ClashFocusHandler(
             }
         }
         var failure = local.Solids.Count == 0 || local.Meshes.Count != 0
-            ? new ClashOpeningException($"Коллизия {issue.Name}: не удалось проверить пересечение элементов.")
+            ? new ClashOpeningException($"Коллизия {issue.Name}: пересечение не проверено.")
             : null;
         return new PointSearch(taken, failure);
 
@@ -1691,7 +1691,7 @@ internal sealed class ClashFocusHandler(
 
         ClashOpeningException Blocked(LinkedClashElement item, PointCheck check) =>
             PairFailure(issue, new BlockingPair(locals[0], item.Element, item.Instance),
-                check.Location == PointIntersection.AtPoint ? "пересечение осталось" : "не удалось проверить пересечение", check.Error);
+                check.Location == PointIntersection.AtPoint ? "пересечение осталось" : "пересечение не проверено", check.Error);
 
         bool IsClear(LinkedClashElement candidate, bool asTask) => Check(candidate).Location == PointIntersection.Clear
             && ClashOpeningGeometry.TryGetServiceKind(candidate.Element, out ClashOpeningServiceKind kind)

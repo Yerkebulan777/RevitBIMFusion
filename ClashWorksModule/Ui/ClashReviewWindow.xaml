@@ -212,6 +212,9 @@
                     <Style TargetType="DataGridRow">
                         <EventSetter Event="MouseDoubleClick" Handler="FocusIssue" />
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding Status}" Value="{x:Static core:ClashStatus.Resolved}">
+                                <Setter Property="Foreground" Value="#1E6F3D" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsLinkMissing}" Value="True">
                                 <Setter Property="IsEnabled" Value="False" />
                                 <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
@@ -455,6 +458,9 @@
                                 <Style BasedOn="{StaticResource Caption}" TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding StatusSeverity}" Value="{x:Static core:ClashMessageSeverity.Success}">
+                                            <Setter Property="Foreground" Value="#1E6F3D" />
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding StatusSeverity}" Value="{x:Static core:ClashMessageSeverity.Warning}">
                                             <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
                                         </DataTrigger>

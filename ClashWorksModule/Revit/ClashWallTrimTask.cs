@@ -24,7 +24,7 @@ internal static class ClashWallTrimTask
         var wall = (Wall)target.Element;
         if (groups is not null && !ClashWallScanHandler.IsCut(groups, ClashHostKind.Wall, wall, cutter, request.ElementType))
         {
-            return ClashFixResult.Skipped("Конструкция или тип элемента не в группе «Авто».");
+            return ClashFixResult.Skipped("Не в группе «Авто».");
         }
         if (WallRefusal(wall, cutter) is { } refusal)
         {
@@ -40,7 +40,7 @@ internal static class ClashWallTrimTask
                 ClashGeometryExtractor.ExtractElementSolidsAndMeshes(cutter.Element, cutter.ToProject);
             if (ClashWallJoinTask.Overlap(own, other) is not { } overlap)
             {
-                return ClashFixResult.Skipped("Не удалось проверить пересечение элементов.");
+                return ClashFixResult.Skipped("Пересечение не проверено.");
             }
 
             var pieces = new List<Solid>();
@@ -49,7 +49,7 @@ internal static class ClashWallTrimTask
                 double volume = overlap.Sum(solid => Math.Abs(solid.Volume));
                 if (volume <= ClashOpeningGeometry.MinimumIntersectionVolume)
                 {
-                    return new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Пересечения уже нет.");
+                    return new ClashFixResult(ClashFixOutcome.AlreadyCurrent, "Уже чисто!");
                 }
                 foreach (Solid solid in overlap.Where(item => Math.Abs(item.Volume) > ClashOpeningGeometry.MinimumIntersectionVolume))
                 {
@@ -90,7 +90,7 @@ internal static class ClashWallTrimTask
                 FamilyInstance[] inserts = Inserts(document, wall);
                 if (inserts.Any(insert => Touches(insert, shapes.Select(shape => shape.Box))))
                 {
-                    return ClashFixResult.Skipped("Пересечение задевает вставку стены: исправьте вручную.");
+                    return ClashFixResult.Skipped("Задевает вставку стены: исправьте вручную.");
                 }
 
                 Facade whole = Project(own.Solids, origin, line.Direction);
@@ -101,7 +101,7 @@ internal static class ClashWallTrimTask
                 double maxTrim = UnitManager.MmToFoot(settings.MaxTrimMm);
                 if (shapes.Count == 0)
                 {
-                    return ClashFixResult.Skipped("Не удалось измерить пересечение.");
+                    return ClashFixResult.Skipped("Пересечение не измерено.");
                 }
                 Facade strip = shapes[0].Facade;
                 double height = fit == ClashWallFit.Bottom ? strip.MaxZ - whole.MinZ : whole.MaxZ - strip.MinZ;
@@ -155,7 +155,7 @@ internal static class ClashWallTrimTask
                         {
                             return wall.Id;
                         }
-                        reason = "Подрезка не помогла или срезала лишнее и отменена.";
+                        reason = "Неудачная подрезка отменена.";
                         return null;
                     },
                     rollBackCutFailures: true);
@@ -168,7 +168,7 @@ internal static class ClashWallTrimTask
                 _logger.LogInformation("Clash {Clash}: wall trimmed: wall={Wall}, fit={Fit}",
                     clash, ElementIdHelper.GetRaw(wall.Id), fit);
                 return new ClashFixResult(ClashFixOutcome.Trimmed,
-                    fit == ClashWallFit.Top ? "Высота стены уменьшена." : "Стена укорочена.", id);
+                    fit == ClashWallFit.Top ? "Готово! Стена стала ниже." : "Готово! Стена укорочена.", id);
             }
             finally
             {
@@ -180,7 +180,7 @@ internal static class ClashWallTrimTask
         {
             _logger.LogWarning(ex, "Clash {Clash}: wall not trimmed: {Reason}; {Details}",
                 clash, ex.Message, (ex as ClashOpeningException)?.Details);
-            return ClashFixResult.Skipped(ex is ClashOpeningException ? ex.Message : "Не удалось подрезать стену.");
+            return ClashFixResult.Skipped(ex is ClashOpeningException ? ex.Message : "Стена не подрезана.");
         }
     }
 

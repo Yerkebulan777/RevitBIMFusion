@@ -59,7 +59,7 @@ public sealed class ClashAutoFixTests
 
         Assert.Equal((candidates, candidates, skip, manual),
             (plan.Candidates.Count, plan.HostPairCount, plan.SkippedWallSkipCount, plan.SkippedWallManualCount));
-        Assert.Equal(candidates > 0, plan.FormatConfirmationMessage().Contains("Из них пар конструкций: 1"));
+        Assert.Equal(candidates > 0, plan.FormatConfirmationMessage().Contains("Пар конструкций:1"));
     }
 
     [Theory]
@@ -142,7 +142,7 @@ public sealed class ClashAutoFixTests
         summary.Record(new ClashAutoFixStepResult(MakeIssue("Left", 3), ClashFixOutcome.Skipped, "", Substituted: true));
 
         Assert.Equal(["Fixed"], summary.SubstitutedClashes);
-        Assert.Contains("Проверьте замену элемента в коллизиях: Fixed.", summary.FormatSummary());
+        Assert.Contains("Проверьте замену элементов:Fixed.", summary.FormatSummary());
 
         var onlySubstitute = new ClashAutoFixSummary(1);
         onlySubstitute.Record(new ClashAutoFixStepResult(MakeIssue("Fixed", 1), ClashFixOutcome.Created, "", Substituted: true));
@@ -339,7 +339,7 @@ public sealed class ClashAutoFixTests
 
         string message = plan.FormatConfirmationMessage();
         Assert.Contains("Вырезание отверстий", message);
-        Assert.Contains("Будет обработано коллизий (стены «Авто»): 4", message);
+        Assert.Contains("Коллизий (стены):4", message);
         Assert.Contains("Конструкции «Пропустить»: 1", message);
         Assert.Contains("Конструкции «Вручную»: 1", message);
         Assert.Contains("«Исправлено»", message);
@@ -388,13 +388,13 @@ public sealed class ClashAutoFixTests
         Assert.Equal(2, mixed.FloorCandidateCount);
         Assert.Equal(1, mixed.SkippedWallSkipCount);
         Assert.Equal(1, mixed.SkippedWallManualCount);
-        Assert.Contains("Будет обработано коллизий («Авто»): 3 (стен: 1, перекрытий: 2)", mixed.FormatConfirmationMessage());
+        Assert.Contains("Коллизий:3 (стен: 1, перекрытий: 2)", mixed.FormatConfirmationMessage());
 
         ClashAutoFixPlan floorsOnly = ClashAutoFix.BuildPlan(
             [floorCut2, floorCut1],
             ProjectKey,
             new ClashOpeningSettings(LocalHostMode: ClashOpeningMode.Opening, AutoFixMarkResolved: true));
-        Assert.Contains("Будет обработано коллизий (перекрытия «Авто»): 2", floorsOnly.FormatConfirmationMessage());
+        Assert.Contains("Коллизий (перекрытия):2", floorsOnly.FormatConfirmationMessage());
     }
 
     [Fact]
@@ -655,7 +655,7 @@ public sealed class ClashAutoFixTests
         await vm.PendingResolution;
 
         Assert.Equal(originalHtml, File.ReadAllText(path));
-        Assert.Equal(ClashMessageSeverity.Info, vm.StatusSeverity);
+        Assert.Equal(ClashMessageSeverity.Success, vm.StatusSeverity);
     }
 
     [Fact]
@@ -683,7 +683,7 @@ public sealed class ClashAutoFixTests
         await vm.PendingResolution;
 
         Assert.Equal(ClashMessageSeverity.Error, vm.StatusSeverity);
-        Assert.Contains("Статусы в отчёт не сохранены", vm.StatusText);
+        Assert.Contains("Статусы не сохранены", vm.StatusText);
         Assert.False(vm.ProjectIssues.Single(i => i.Name == "C1").MarkedResolved);
     }
 
@@ -880,7 +880,7 @@ public sealed class ClashAutoFixTests
         vm.ApplyUpdate(new ClashPaneUpdate(null, null, false)
         {
             Severity = ClashMessageSeverity.Warning,
-            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Skipped, "Откройте модель этого отчёта.", Aborted: true),
+            AutoFixStep = new ClashAutoFixStepResult(step0.Issue, ClashFixOutcome.Skipped, "Откройте модель отчёта.", Aborted: true),
         });
 
         Assert.False(vm.IsAutoFixRunning);
@@ -1083,7 +1083,7 @@ public sealed class ClashAutoFixTests
         Assert.Null(hostB.LastConfirmedAutoFixPlan);
         Assert.False(vmB.IsAutoFixRunning);
         Assert.Equal(ClashMessageSeverity.Warning, vmB.StatusSeverity);
-        Assert.Equal("Дождитесь обновления связей отчёта.", vmB.StatusText);
+        Assert.Equal("Дождитесь обновления связей.", vmB.StatusText);
     }
 
     [Fact]

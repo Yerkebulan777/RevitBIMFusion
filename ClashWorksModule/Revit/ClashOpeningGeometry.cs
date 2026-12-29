@@ -194,13 +194,13 @@ internal static class ClashOpeningGeometry
         {
             if (wall.Location is not LocationCurve { Curve: Line })
             {
-                throw new ClashOpeningException("Подходит только прямая вертикальная стена.");
+                throw new ClashOpeningException("Нужна прямая вертикальная стена.");
             }
 
             XYZ exterior = host.ToProjectVector(wall.Orientation).Normalize();
             if (Math.Abs(exterior.Z) > Tolerance)
             {
-                throw new ClashOpeningException("Подходит только вертикальная стена.");
+                throw new ClashOpeningException("Нужна вертикальная стена.");
             }
             normal = PlanarMath.Flatten(exterior).Normalize();
             width = XYZ.BasisZ.CrossProduct(normal);
@@ -239,7 +239,7 @@ internal static class ClashOpeningGeometry
         double second = ReadFaceDepth(hostObject, secondSide, host.ToProject, frame.BasisZ);
         if (Math.Abs(first - second) <= Tolerance)
         {
-            throw new ClashOpeningException("Не удалось определить толщину конструкции.");
+            throw new ClashOpeningException("Толщина конструкции не определена.");
         }
         return (Math.Min(first, second), Math.Max(first, second));
     }
@@ -279,7 +279,7 @@ internal static class ClashOpeningGeometry
 
         XYZ Place(XYZ point) => toOpening.OfPoint(host.ToProject?.OfPoint(point) ?? point);
 
-        static ClashOpeningException Unmeasured() => new("Не удалось измерить края конструкции.");
+        static ClashOpeningException Unmeasured() => new("Края конструкции не измерены.");
     }
 
     public static ExtractedElementGeometry ExtractHostSolids(ClashOpeningElement host)
@@ -314,7 +314,7 @@ internal static class ClashOpeningGeometry
         {
             throw new ClashOpeningException(ClashOpeningRefusal.NoIntersection);
         }
-        return body ?? throw new ClashOpeningException("Не удалось измерить элемент.");
+        return body ?? throw new ClashOpeningException("Элемент не измерен.");
     }
 
     /// <summary>The box of a service with its insulation between the host faces; null when nothing of it is there.</summary>
@@ -439,7 +439,7 @@ internal static class ClashOpeningGeometry
     private static bool HasSolidIntersection(IReadOnlyList<Solid> sourceSolids, IReadOnlyList<Solid> hostSolids)
     {
         using var result = ClashGeometryExtractor.TryComputeSolidIntersections(sourceSolids, hostSolids);
-        return result.Intersects ?? throw new ClashOpeningException("Не удалось проверить пересечение элементов.", result.Error!)
+        return result.Intersects ?? throw new ClashOpeningException("Пересечение не проверено.", result.Error!)
         {
             Details = result.Error!.Message,
         };
