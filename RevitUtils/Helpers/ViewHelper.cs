@@ -80,7 +80,7 @@ public static class ViewHelper
         return view;
     }
 
-    /// <summary>The user's Navisworks view that the 3D exports and the ClashWorks review view are copied from.</summary>
+    /// <summary>The user's Navisworks view that the 3D exports use and the ClashWorks review view is copied from.</summary>
     public static View3D? FindNavisworksView(Document document) =>
         NavisworksViewSelector.Select(Get3DViews(document).Where(view => !view.IsPerspective), view => view.Name);
 

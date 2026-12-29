@@ -16,7 +16,7 @@ public sealed class NwcViewService(ILogger Logger)
         BuiltInCategory.OST_Mass,
         BuiltInCategory.OST_MassForm,
         BuiltInCategory.OST_Lines
-    }.Select(category => new ElementId(category))];
+    }.Select(category => category.ToElementId())];
 
     private const double SmallRunMaxMm = 50;
 
@@ -36,7 +36,7 @@ public sealed class NwcViewService(ILogger Logger)
         BuiltInCategory.OST_PipeInsulations,
         BuiltInCategory.OST_DuctInsulations,
         BuiltInCategory.OST_DuctLinings
-    }.Select(category => new ElementId(category))];
+    }.Select(category => category.ToElementId())];
 
     private static readonly BuiltInParameter[] RunSizeParameters =
     [
@@ -69,7 +69,6 @@ public sealed class NwcViewService(ILogger Logger)
                 + $"{blocker}3D views that can be renamed: {Describe3DViews(doc)}.");
         }
 
-        Logger.LogInformation("3D export source view {ViewId}: {ViewName}", view.Id, view.Name);
         if (template is not null && !AssignViewTemplate(doc, view, template))
         {
             return ExportResult.Failure(
@@ -163,13 +162,19 @@ public sealed class NwcViewService(ILogger Logger)
     // or temporary isolation hides. A view template keeps the detail level and style it controls.
     private bool ConfigureView(Document doc, View3D view)
     {
-        bool configured = TryChange(doc, "Set up view for 3D export", view.Name, () =>
+        var configured = TryChange(doc, "Set up view for 3D export", view.Name, () =>
         {
             view.IsSectionBoxActive = false;
             view.CropBoxActive = false;
             if (view.IsTemporaryHideIsolateActive())
             {
                 view.DisableTemporaryViewMode(TemporaryViewMode.TemporaryHideIsolate);
+            }
+
+            // In this mode the collector may return hidden elements too.
+            if (view.IsInTemporaryViewMode(TemporaryViewMode.RevealHiddenElements))
+            {
+                view.DisableTemporaryViewMode(TemporaryViewMode.RevealHiddenElements);
             }
 
             if (view.CanModifyDetailLevel())
@@ -183,14 +188,18 @@ public sealed class NwcViewService(ILogger Logger)
             }
 
             return view;
-        }) is not null;
+        });
+        if (configured is null)
+        {
+            return false;
+        }
 
-        if (configured && view.DetailLevel != ViewDetailLevel.Fine)
+        if (view.DetailLevel != ViewDetailLevel.Fine)
         {
             Logger.LogWarning("3D view {ViewName} exports at {DetailLevel} detail: its view template controls it", view.Name, view.DetailLevel);
         }
 
-        return configured;
+        return true;
     }
 
     // Opened as ClashWorks opens its review view. A failure here does not stop the export.
@@ -205,12 +214,17 @@ public sealed class NwcViewService(ILogger Logger)
     // Only views worth renaming: no perspective, no ClashWorks view, no personal "{3D - user}" view Revit makes per colleague.
     private static string Describe3DViews(Document doc)
     {
-        string names = string.Join(", ", ViewHelper.Get3DViews(doc)
+        return JoinOrNone(ViewHelper.Get3DViews(doc)
             .Where(view => !view.IsPerspective && view.Name != NavisworksViewSelector.ServiceViewName
                 && !NavisworksViewSelector.IsPersonalView(view.Name))
             .OrderBy(view => view.Name, StringComparer.OrdinalIgnoreCase)
             .Select(view => $"'{view.Name}'"));
-        return names.Length == 0 ? "none" : names;
+    }
+
+    private static string JoinOrNone(IEnumerable<string> items)
+    {
+        string joined = string.Join(", ", items);
+        return joined.Length == 0 ? "none" : joined;
     }
 
     private ExportResult ExportCleaned(Document doc, View3D view, ExportRequest request, string fileFormat, Action<View3D, string?, string> exportView)
@@ -263,23 +277,20 @@ public sealed class NwcViewService(ILogger Logger)
         }
 
         Logger.LogInformation(
-            "3D view {ViewName} ({ViewId}) ready: template {TemplateName}, detail {DetailLevel}, style {DisplayStyle}; newly hidden: {Hidden}",
+            "3D view {ViewName} ({ViewId}): template {TemplateName}, detail {DetailLevel}, style {DisplayStyle}; newly hidden: {Hidden}",
             view.Name, view.Id, doc.GetElement(view.ViewTemplateId)?.Name ?? "none", view.DetailLevel, view.DisplayStyle,
-            CountByReason(matches[true].Select(match => match.Reason!)));
+            CountByReason(matches[true].Select(match => match.Reason)));
         if (matches[false].Any())
         {
             Logger.LogWarning("Left visible, Revit cannot hide them in 3D view {ViewName}: {Elements}",
-                view.Name, CountByReason(matches[false].Select(match => match.Reason!)));
+                view.Name, CountByReason(matches[false].Select(match => match.Reason)));
         }
 
         return true;
     }
 
-    private static string CountByReason(IEnumerable<string> reasons)
-    {
-        string counts = string.Join(", ", reasons.GroupBy(reason => reason).Select(group => $"{group.Key} {group.Count()}"));
-        return counts.Length == 0 ? "none" : counts;
-    }
+    private static string CountByReason(IEnumerable<string?> reasons) =>
+        JoinOrNone(reasons.GroupBy(reason => reason).Select(group => $"{group.Key} {group.Count()}"));
 
     private static bool IsSmallRun(Element element) =>
         element.Category is { } category
@@ -353,14 +364,9 @@ public sealed class NwcViewService(ILogger Logger)
     // A view that stays is not an export failure: the active view and a colleague's view cannot be deleted.
     private void DeleteView(Document doc, View3D view)
     {
-        if (!view.IsValidObject)
-        {
-            return;
-        }
-
         ElementId viewId = view.Id;
         string viewName = view.Name;
-        if (TryChange(doc, "Clean up 3D export view", viewName, () => doc.Delete(viewId)) is not null)
+        if (TryChange(doc, "Delete outdated ClashWorks view", viewName, () => doc.Delete(viewId)) is not null)
         {
             Logger.LogInformation("3D view deleted: {ViewName} ({ViewId})", viewName, viewId);
         }
