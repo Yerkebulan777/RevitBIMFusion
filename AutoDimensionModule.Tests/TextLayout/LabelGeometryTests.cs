@@ -54,11 +54,14 @@ public sealed class LabelGeometryTests
     {
         LabelCandidate first = Box(0, 0, 2, 1);
         LabelCandidate overlapping = Box(1, 0, 3, 1);
-        LabelCandidate leaderA = Box(10, 2, 11, 3) with { HasLeader = true, Origin = new LabelPoint(10, 0), Elbow = new LabelPoint(12, 2), End = new LabelPoint(11, 2) };
-        LabelCandidate leaderB = Box(13, 2, 14, 3) with { HasLeader = true, Origin = new LabelPoint(12, 0), Elbow = new LabelPoint(10, 2), End = new LabelPoint(13, 2) };
+        LabelCandidate leaderA = Box(10, 2, 11, 3) with { Row = 1, HasLeader = true, Origin = new LabelPoint(10, 0), Elbow = new LabelPoint(12, 2), End = new LabelPoint(11, 2) };
+        LabelCandidate leaderB = Box(13, 2, 14, 3) with { Row = 1, HasLeader = true, Origin = new LabelPoint(12, 0), Elbow = new LabelPoint(10, 2), End = new LabelPoint(13, 2) };
 
         Assert.False(leaderA.Frame.Intersects(leaderB.Frame));
         Assert.Equal(2, LabelGeometry.CountConflicts([first, overlapping, leaderA, leaderB], static (_, _) => 0));
+        // Текст на своей линии: его выноска сливается с линией и никому не мешает.
+        Assert.False(LabelGeometry.Conflicts(leaderA with { Row = 0 }, leaderB));
+        Assert.False(LabelGeometry.Conflicts(leaderA, leaderB with { Row = 0 }));
     }
 
     [Fact]
@@ -71,6 +74,7 @@ public sealed class LabelGeometryTests
             LabelCandidate box = Box(x, y, x + 1 + (random.NextDouble() * 3), y + 1);
             return random.Next(3) > 0 ? box : box with
             {
+                Row = 1,
                 HasLeader = true,
                 Origin = new LabelPoint(x + (random.NextDouble() * 6) - 3, y - 2),
                 Elbow = new LabelPoint(x, y),

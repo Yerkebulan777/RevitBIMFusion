@@ -126,18 +126,19 @@ public sealed class LabelConstraintRepairTests
     [Fact]
     public void RepairRejectsAnAlternativeWhoseLeaderCrossesPlacedLeader()
     {
-        LayoutLabel crossing = Label(3, 0.15) with
+        LayoutLabel crossing = Label(3, 0.05) with
         {
-            DefaultPosition = new LabelPoint(0.15, -0.2), Origin = new LabelPoint(0.15, -0.2),
-            Along = new LabelPoint(0, 1), Normal = new LabelPoint(-1, 0),
+            DefaultPosition = new LabelPoint(0.05, -0.1), Origin = new LabelPoint(0.05, -0.1),
+            Along = new LabelPoint(0, 1), Normal = new LabelPoint(1, 0),
         };
+        var raised = new LabelPoint(0.24, 0.125);
         LayoutLabel[] labels = [Label(0, 0), Label(1, -0.24), Label(2, 0), crossing];
         IReadOnlyList<LabelQuad>[] obstacles =
-        [OnlyAllow(labels[0], 0, 0.24), OnlyAllow(labels[1], -0.24, 0),
-            OnlyAllow(labels[2], 0, -0.24), OnlyAllowPoints(crossing, new LabelPoint(0.15, 0.04))];
+        [OnlyAllowPoints(labels[0], new LabelPoint(0, 0), raised), OnlyAllow(labels[1], -0.24, 0),
+            OnlyAllow(labels[2], 0, -0.24), OnlyAllowPoints(crossing, new LabelPoint(0.175, 0.14))];
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles);
         LabelCandidate alternative = LabelCandidates.BuildCandidates(labels[0], new LabelRole(LabelKind.FitMedium, AlongDirection.None))
-            .Single(candidate => candidate.Row == 0 && Math.Abs(candidate.Position.X - 0.24) < 1e-8);
+            .Single(candidate => (candidate.Position - raised).Length < 1e-8);
         Assert.False(alternative.Frame.Intersects(result.Placements[3]!.Frame));
         Assert.True(LabelGeometry.Conflicts(alternative, result.Placements[3]!));
         Assert.Equal(0, result.Placements[0]!.Position.X, 8);

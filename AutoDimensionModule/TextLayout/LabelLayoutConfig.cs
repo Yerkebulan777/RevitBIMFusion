@@ -78,6 +78,9 @@ internal static class LabelLayoutConfig
 
     internal static double CalculateDefaultAlongPitch(double proxyHeight) => proxyHeight * AlongPitchHeightFactor;
 
+    // Обратная сторона линии нежелательна: выше TwoSidedRows подпись поднимается только на своей.
+    internal static int MaxRowOn(int side) => side < 0 ? TwoSidedRows : MaxRows;
+
     // Шаг 1 = ширина эталона W, дальше +alongPitch.
     internal static double CalculateAlongOffset(int step, double width, double alongPitch) =>
         step <= 0 ? 0 : width + ((step - 1) * alongPitch);

@@ -13,7 +13,7 @@ internal static partial class LabelBatchLayout
         int ownSteps = 0;
         foreach ((LabelCandidate candidate, _) in EnumeratePlacementCandidates(batch, i))
         {
-            if ((lineOnly && candidate.Row != 0) || !IsObstacleClear(batch, i, candidate))
+            if ((lineOnly && candidate.Row != 0) || candidate.Row > LabelLayoutConfig.MaxRowOn(candidate.Side) || !IsObstacleClear(batch, i, candidate))
             {
                 continue;
             }
@@ -105,7 +105,8 @@ internal static partial class LabelBatchLayout
         var options = new List<LabelCandidate>();
         foreach ((LabelCandidate alternative, _) in EnumeratePlacementCandidates(batch, blocker))
         {
-            if (alternative.CandidateKey != current && IsObstacleClear(batch, blocker, alternative)
+            if (alternative.CandidateKey != current && alternative.Row <= LabelLayoutConfig.MaxRowOn(alternative.Side)
+                && IsObstacleClear(batch, blocker, alternative)
                 && HasNeighborGap(batch, blocker, alternative)
                 && FindPlacedBlocker(batch, alternative, placed, blocker) < 0)
             {
@@ -147,7 +148,7 @@ internal static partial class LabelBatchLayout
             || !batch.StackColumns.TryGetValue(group, out StackColumn column)
             || column.Locked.Row < 1
             || column.MaxRow != column.Locked.Row
-            || column.MaxRow >= LabelLayoutConfig.MaxRows
+            || column.MaxRow >= LabelLayoutConfig.MaxRowOn(column.Locked.Side)
             || EnumeratePlacementCandidates(batch, i).Any(item => IsCandidateFree(batch, i, item.Candidate, placed)))
         {
             return false;
@@ -182,7 +183,7 @@ internal static partial class LabelBatchLayout
 
             int toward = batch.Labels[n].Sequence > label.Sequence ? -1 : 1;
             if (batch.Placements[n] is not { Row: > 0 } old
-                || old.Row >= LabelLayoutConfig.MaxRows
+                || old.Row >= LabelLayoutConfig.MaxRowOn(old.Side)
                 || old.AlongShift * toward <= LabelLayoutConfig.GeometryTolerance
                 || HasPlacedDependents(batch, n))
             {

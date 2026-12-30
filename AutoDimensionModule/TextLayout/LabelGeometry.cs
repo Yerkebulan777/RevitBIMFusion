@@ -22,7 +22,8 @@ internal static class LabelGeometry
             return true;
         }
 
-        if (!first.HasLeader || !second.HasLeader)
+        // Выноска текста на своей линии сливается с этой линией, а размерные линии выноскам не мешают.
+        if (!first.HasLeader || !second.HasLeader || SitsOnOwnLine(first) || SitsOnOwnLine(second))
         {
             return false;
         }

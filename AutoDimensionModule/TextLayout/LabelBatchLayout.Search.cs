@@ -9,7 +9,7 @@ internal static partial class LabelBatchLayout
     private static bool TryPlaceBeside(Batch batch, int i, LabelCandidate anchor, PlanXyIndex placed)
     {
         LayoutLabel label = batch.Labels[i];
-        for (int row = Math.Max(1, anchor.Row + 1); row <= LabelLayoutConfig.MaxRows; row++)
+        for (int row = Math.Max(1, anchor.Row + 1); row <= LabelLayoutConfig.MaxRowOn(anchor.Side); row++)
         {
             foreach ((LabelCandidate candidate, _) in LabelCandidates.EnumerateStackLadder(label, anchor, row, row))
             {
