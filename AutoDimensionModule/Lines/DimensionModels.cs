@@ -87,6 +87,7 @@ internal sealed record DimLine(
 
     // Инвариант «оценённая линия ⇒ источники границ разрешены»: методы ниже, меняющие идентификаторы границ, голоса или вес,
     // сбрасывают Score — оценка по чужим источникам невыполнима, EnsureScored пересчитает её на следующей границе.
+    // Исключение — WithCrossingWalls: он работает после оценки.
     internal DimLineScore? Score { get; init; }
 
     internal IReadOnlyList<double> ReferenceAlongFt { get; init; } = [];
@@ -247,10 +248,14 @@ internal sealed record DimLine(
         return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, ElementWeights = votes, Score = null };
     }
 
+    // Пересекающие стены только добавляют грани уже оценённой линии, голоса и вес прежние: Score остаётся, выбор граней обновит в нём плотность.
     internal DimLine WithCrossingWalls(IEnumerable<long> crossings, IReadOnlyDictionary<long, XYZ> wallDirections)
-        => WithAdopted(crossings.Where(id => wallDirections.TryGetValue(id, out XYZ? axis)
+    {
+        DimLine adopted = WithAdopted(crossings.Where(id => wallDirections.TryGetValue(id, out XYZ? axis)
             && LineDimensionWitness.ClassifyHostDirection(Direction, axis) == WitnessHost.Crossing)
             .Select(ElementIdHelper.Create), "crossing");
+        return ReferenceEquals(adopted, this) ? this : adopted with { Score = Score };
+    }
 
     internal DimLine WithPerpendicularWallsOnly(Func<long, XYZ[]> axesOf)
         => KeepBoundaryIds(raw => IsPerpendicularOrAxisless(axesOf(raw)));

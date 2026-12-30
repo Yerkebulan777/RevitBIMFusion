@@ -331,7 +331,8 @@ internal static class DimensionReferenceSelection
         DimLine adopted = winner.WithAdoptedVotes(donorIds, loser, "dup");
         if (adopted.Adopted.Count > winner.Adopted.Count)
         {
-            adopted = adopted with { OpposingParents = winner.MergeOpposingParents(loser, donorIds) };
+            // Survivors are rescored in DuplicateLineSelection; a winner removed later still needs its score for the journal row.
+            adopted = adopted with { OpposingParents = winner.MergeOpposingParents(loser, donorIds), Score = winner.Score };
         }
         if ((clearPerpendicularOnly || !loser.PerpendicularOnly) && adopted.PerpendicularOnly)
         {

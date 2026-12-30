@@ -35,6 +35,47 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Fact]
+    public void ScoredLineWithNewCrossingWallIsEvaluated()
+    {
+        var scored = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
+        {
+            OwnBoundaryElementIds = [new ElementId(1)], Score = new DimLineScore(0.4, 0.5, 1000),
+        };
+        DimLine line = scored.WithCrossingWalls([2], new Dictionary<long, XYZ> { [2] = XYZ.BasisY });
+        Assert.Contains(2L, line.BoundaryRawIds);
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(
+            [new(line, [1, 2], [Candidate("a", 1, 0), Candidate("b", 2, 1000, true)])], 1, filterEnabled: false, selectDuplicates: false);
+
+        Assert.Equal(scored.Score!.Value.Gap, Assert.Single(batch.Rooms).Score!.Value.Gap);
+    }
+
+    [Fact]
+    public void WinnerRemovedLaterKeepsItsScoreForTheJournal()
+    {
+        DimLine Scored(int trace, double score, long id) => new(XYZ.BasisX, XYZ.BasisY, 0, 20, 0, [])
+        {
+            TraceId = trace, Score = new DimLineScore(score, 0, 1000), OwnBoundaryElementIds = [new ElementId(id)],
+        };
+        DimensionReferenceSelection.Face[] faces = [Candidate("a", 1, 0), Candidate("b", 2, 1000), Candidate("c", 3, 2000)];
+        DimensionReferenceSelection.Input[] inputs =
+        [
+            new(Scored(1, -1, 99), [1, 2, 3], faces),
+            new(Scored(2, -0.5, 1), [1, 2, 3], faces),
+            new(Scored(3, 1, 1) with { AlongMax = 8 }, [1, 2, 4], [faces[0], faces[1], Candidate("d", 4, 1500)]),
+            new(Scored(4, 1, 3) with { AlongMin = 2 }, [2, 3, 5], [.. new[] { faces[1], faces[2], Candidate("e", 5, 2600) }
+                .Select(face => face with { AlongMm = face.AlongMm - RevitUtils.Helpers.UnitManager.FootToMm(2) })]),
+        ];
+
+        var batch = DimensionReferenceSelection.SelectLinesAndReferences(inputs, inputs.Length, filterEnabled: true);
+
+        Assert.Equal([1], batch.Lines[0].Removal!.Value.CoveringLines);
+        Assert.NotNull(batch.Lines[1].Removal);
+        Assert.Contains(99L, batch.Lines[1].Line.BoundaryRawIds);
+        Assert.NotNull(batch.Lines[1].Line.Score);
+    }
+
+    [Fact]
     public void MatchedActiveFaceKeepsMainWallId()
     {
         var loser = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
