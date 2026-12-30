@@ -11,9 +11,9 @@ internal static partial class LabelBatchLayout
         var alternatives = new Dictionary<int, List<LabelCandidate>>();
         var moves = new List<(LabelCandidate Candidate, int OwnStep, int Blocker, LabelCandidate Alternative, int BlockerStep)>();
         int ownSteps = 0;
-        foreach ((LabelCandidate candidate, _) in EnumeratePlacementCandidates(batch, i))
+        foreach (LabelCandidate candidate in EnumerateRepairCandidates(batch, i))
         {
-            if ((lineOnly && candidate.Row != 0) || candidate.Row > LabelLayoutConfig.MaxRowOn(candidate.Side) || !IsObstacleClear(batch, i, candidate))
+            if ((lineOnly && candidate.Row != 0) || !IsObstacleClear(batch, i, candidate))
             {
                 continue;
             }
@@ -99,14 +99,18 @@ internal static partial class LabelBatchLayout
         return false;
     }
 
+    // Предел рядов стоит здесь, а не в общем перечислении: по тому считаются свободные места и порядок расстановки.
+    private static IEnumerable<LabelCandidate> EnumerateRepairCandidates(Batch batch, int i) =>
+        EnumeratePlacementCandidates(batch, i).Select(static item => item.Candidate)
+            .Where(static candidate => candidate.Row <= LabelLayoutConfig.MaxRowOn(candidate.Side));
+
     private static List<LabelCandidate> FindBlockerAlternatives(Batch batch, int blocker, PlanXyIndex placed)
     {
         string current = batch.Placements[blocker]!.CandidateKey;
         var options = new List<LabelCandidate>();
-        foreach ((LabelCandidate alternative, _) in EnumeratePlacementCandidates(batch, blocker))
+        foreach (LabelCandidate alternative in EnumerateRepairCandidates(batch, blocker))
         {
-            if (alternative.CandidateKey != current && alternative.Row <= LabelLayoutConfig.MaxRowOn(alternative.Side)
-                && IsObstacleClear(batch, blocker, alternative)
+            if (alternative.CandidateKey != current && IsObstacleClear(batch, blocker, alternative)
                 && HasNeighborGap(batch, blocker, alternative)
                 && FindPlacedBlocker(batch, alternative, placed, blocker) < 0)
             {

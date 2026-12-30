@@ -209,40 +209,36 @@ internal static class LabelCandidates
         }
     }
 
-    // Места ближе distance хотя бы на шаг вдоль линии: сначала своя сторона, на каждой от ближних к дальним.
+    // Места ближе текущего хотя бы на шаг вдоль линии: сначала своя сторона, на каждой от ближних к дальним.
     // Сдвиг начинается с ширины текста, как у обычных слотов, но растёт мельче. Со своей стороны на обратную не уходит.
-    internal static IEnumerable<LabelCandidate> EnumerateCloser(LayoutLabel label, LabelCandidate current, double distance)
+    internal static IEnumerable<LabelCandidate> EnumerateCloser(LayoutLabel label, LabelCandidate current)
     {
-        double limit = distance - label.AlongPitch;
+        double limit = (current.Position - label.DefaultPosition).Length - label.AlongPitch;
         double pullStep = LabelLayoutConfig.PullStepHeightFactor * label.Height;
         int[] sides = current.Side > 0 ? [1] : [1, -1];
-        var spots = new List<(double Distance, int Row, int Side, double Along)>();
+        var spots = new List<(double Distance, int Row, double Along)>();
         for (int row = 1; row <= current.Row; row++)
         {
             double across = LabelLayoutConfig.CalculateRowOffset(row, label.Height, label.RowPitch);
-            for (int step = 0; ; step++)
+            for (int step = 1; ; step++)
             {
-                double along = label.Width + (step * pullStep);
+                double along = LabelLayoutConfig.CalculateAlongOffset(step, label.Width, pullStep);
                 double spotDistance = RoundPreference(Math.Sqrt((along * along) + (across * across)));
                 if (spotDistance > limit)
                 {
                     break;
                 }
 
-                foreach (int side in sides)
-                {
-                    spots.Add((spotDistance, row, side, along));
-                    spots.Add((spotDistance, row, side, -along));
-                }
+                spots.Add((spotDistance, row, along));
+                spots.Add((spotDistance, row, -along));
             }
         }
 
         // При равном расстоянии — сдвиг в ту же сторону, что и сейчас.
-        return spots
-            .OrderByDescending(static spot => spot.Side)
-            .ThenBy(static spot => spot.Distance)
-            .ThenByDescending(spot => spot.Along * current.AlongShift)
-            .Select(spot => CreateColumnCandidate(label, current with { Side = spot.Side }, spot.Row, spot.Along));
+        var ordered = spots.OrderBy(static spot => spot.Distance).ThenByDescending(spot => spot.Along * current.AlongShift).ToList();
+        string textKey = BuildTextKey(label);
+        return sides.SelectMany(side => ordered.Select(spot =>
+            CreateCandidate(label, textKey, new CandidateGeometry(PositionAt(label, spot.Along, side, spot.Row), spot.Row, current.Step, side))));
     }
 
     private static double CalculateAlongFromOrigin(LayoutLabel label, double alongShift) =>

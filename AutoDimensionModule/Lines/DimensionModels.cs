@@ -87,7 +87,7 @@ internal sealed record DimLine(
 
     // Инвариант «оценённая линия ⇒ источники границ разрешены»: методы ниже, меняющие идентификаторы границ, голоса или вес,
     // сбрасывают Score — оценка по чужим источникам невыполнима, EnsureScored пересчитает её на следующей границе.
-    // Исключение — WithCrossingWalls: он работает после оценки.
+    // Исключения, работающие после оценки: WithCrossingWalls и DimensionReferenceSelection.AdoptDuplicateIds.
     internal DimLineScore? Score { get; init; }
 
     internal IReadOnlyList<double> ReferenceAlongFt { get; init; } = [];

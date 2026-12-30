@@ -14,7 +14,7 @@ internal static partial class LabelBatchLayout
             moved = false;
             int[] far = [.. Enumerable.Range(0, batch.Labels.Count)
                 .Where(i => batch.Placements[i] is { Row: >= LabelLayoutConfig.FarRow })
-                .OrderByDescending(i => DistanceFromDefault(batch, i))
+                .OrderByDescending(i => (batch.Placements[i]!.Position - batch.Labels[i].DefaultPosition).Length)
                 .ThenBy(i => batch.Traces[i].Rank)];
             foreach (int i in far)
             {
@@ -26,9 +26,11 @@ internal static partial class LabelBatchLayout
     private static bool TryPullCloser(Batch batch, int i, PlanXyIndex placed)
     {
         LabelCandidate current = batch.Placements[i]!;
-        foreach (LabelCandidate closer in LabelCandidates.EnumerateCloser(batch.Labels[i], current, DistanceFromDefault(batch, i)))
+        foreach (LabelCandidate closer in LabelCandidates.EnumerateCloser(batch.Labels[i], current))
         {
-            if (IsObstacleClear(batch, i, closer) && FindPlacedBlocker(batch, closer, placed, ignored: i) < 0)
+            // Мимо IsObstacleClear: его кеш ищет по ссылке, а эти кандидаты одноразовые и только занимали бы память.
+            if (IsClearOfBoxes(batch, i, closer) && IsDimensionLineClear(batch, i, closer, out _)
+                && FindPlacedBlocker(batch, closer, placed, ignored: i) < 0)
             {
                 placed.Remove(i);
                 placed.Add(i, closer.Envelope);
@@ -39,7 +41,4 @@ internal static partial class LabelBatchLayout
 
         return false;
     }
-
-    private static double DistanceFromDefault(Batch batch, int i) =>
-        (batch.Placements[i]!.Position - batch.Labels[i].DefaultPosition).Length;
 }
