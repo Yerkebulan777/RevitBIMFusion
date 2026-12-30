@@ -54,7 +54,7 @@ internal static class UnifiedDuplicateMerge
         return measurements with { Lost = [.. measurements.Lost.Where(Kept)], ExactLost = [.. measurements.ExactLost.Where(Kept)] };
     }
 
-    // State of one stage-12 run: the working lines and what earlier merges and removals have decided.
+    // State of one DimStep.Dimensions run: the working lines and what earlier merges and removals have decided.
     private sealed class MergeRun
     {
         private readonly DimensionRunContext _context;

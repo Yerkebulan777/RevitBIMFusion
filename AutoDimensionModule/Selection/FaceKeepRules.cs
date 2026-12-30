@@ -121,7 +121,7 @@ internal static class FaceKeepRules
             {
                 WitnessFact candidate = target.Witnesses[k];
                 double alongDistance = Math.Abs((directionSign * candidate.AlongMm) - anchorAlong);
-                if (!FaceDuplicateRule.IsStage12Duplicate(anchor.HostId, candidate.HostId, alongDistance, acrossMm))
+                if (!FaceDuplicateRule.IsFaceDuplicate(anchor.HostId, candidate.HostId, alongDistance, acrossMm))
                 {
                     continue;
                 }

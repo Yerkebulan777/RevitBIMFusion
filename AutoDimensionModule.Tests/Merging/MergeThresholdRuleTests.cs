@@ -13,7 +13,7 @@ using static AutoDimensionModule.Tests.MergeAxisScoreTests;
 
 namespace AutoDimensionModule.Tests;
 
-// Порог склейки этапов 11 и 12: предел своих стен (OwnWallMaxMm).
+// Порог склейки DimStep.CrossMerge и DimStep.Dimensions: предел своих стен (OwnWallMaxMm).
 // Линии идут вдоль X и стоят у y = 0 и y = ±100. Поперечная стена (CrossWall) стоит поперёк них: центр x, от yFrom вверх.
 [Collection("DimLineJournal")]
 public sealed class MergeThresholdRuleTests

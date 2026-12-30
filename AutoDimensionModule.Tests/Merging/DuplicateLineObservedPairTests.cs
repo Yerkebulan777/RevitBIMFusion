@@ -11,7 +11,7 @@ public sealed class DuplicateLineObservedPairTests
     [Fact]
     public void OneGeometricDuplicateRemovesTheLowerScoredObservedLine()
     {
-        // TEST_AR1_M3, view 3506938, stage 10; line coordinates are rounded to the nearest mm in the journal.
+        // TEST_AR1_M3, view 3506938, DimStep.SmallRoom; line coordinates are rounded to the nearest mm in the journal.
         var firstLine = new DimLine(XYZ.BasisY, XYZ.BasisX.Negate(), TestUnits.Mm(7125), TestUnits.Mm(10725), TestUnits.Mm(-6125), []) { Weight = BoundaryWeight.Brickwork };
         var secondLine = new DimLine(XYZ.BasisY, XYZ.BasisX, TestUnits.Mm(7347), TestUnits.Mm(10925), TestUnits.Mm(7392), []) { Weight = BoundaryWeight.Brickwork };
         var first = new DuplicateLineFilter.Candidate([5188443, 5205223, 5638313], ["5188443:6", "5188443:5", "5638313:5"], 3.64, 65, firstLine)

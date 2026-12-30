@@ -23,7 +23,7 @@ internal static class FaceDuplicateRule
 
     // DimStep.Dimensions duplicate rule (independent of BoundaryWeight):
     // same non-zero HostId within FaceHostMm along and 3000 mm across, or geometric within FaceGeometryMm along and 1500 mm across.
-    internal static bool IsStage12Duplicate(long firstHostId, long secondHostId, double alongDistanceMm, double perpDistanceMm)
+    internal static bool IsFaceDuplicate(long firstHostId, long secondHostId, double alongDistanceMm, double perpDistanceMm)
         => firstHostId != 0 && firstHostId == secondHostId
             ? IsSameHost(firstHostId, secondHostId, alongDistanceMm) && perpDistanceMm <= DimensionThresholds.MergeMaxPerpMm * 2 + 1e-9
             : IsGeometric(alongDistanceMm) && perpDistanceMm <= DimensionThresholds.MergeMaxPerpMm + 1e-9;

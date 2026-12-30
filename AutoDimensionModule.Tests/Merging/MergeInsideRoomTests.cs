@@ -31,6 +31,22 @@ public sealed class MergeInsideRoomTests
     }
 
     [Fact]
+    public void AbsorbedLinesKeepTheirShiftReasonInTheJournal()
+    {
+        var traceIds = new TraceIds();
+        DimLine first = Segment(traceIds.Allocate(), along0: 0, along1: 1000) with { OffsetWhy = "(base250+gap50)" };
+        DimLine second = Segment(traceIds.Allocate(), along0: 1000, along1: 2000) with { OffsetWhy = "(base250)" };
+        DimLineJournal.Lines.Clear();
+
+        Assert.Single(RoomBoundaryFilter.MergeShiftedLines(
+            [first, second],
+            new DimLineContext(new View(), new DimensionReferenceCounter(), [], [], traceIds)));
+
+        Assert.Contains(DimLineJournal.Lines, static text => text.EndsWith("merged #1 (base250+gap50)", StringComparison.Ordinal));
+        Assert.Contains(DimLineJournal.Lines, static text => text.EndsWith("merged #2 (base250)", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void MergeTakesNextTraceIdAndRecordsParents()
     {
         var traceIds = new TraceIds();

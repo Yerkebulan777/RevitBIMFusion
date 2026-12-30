@@ -11,7 +11,7 @@ public sealed class DuplicateLineHoleTests
     [Fact]
     public void OppositeHoleSidesWithOneSharedWallAreDuplicates()
     {
-        // TEST_AR1_M3, stage 10: two horizontal 500 mm RoomHole lines 1300 mm apart (t324 above, t328 below), both along 3625..4125.
+        // TEST_AR1_M3, DimStep.SmallRoom: two horizontal 500 mm RoomHole lines 1300 mm apart (t324 above, t328 below), both along 3625..4125.
         // Face positions are assumed: the shared wall 5198563 at the start, the other hosts at the end (the log does not record them).
         var upper = Hole(324, 1.87, XYZ.BasisY, 22725, [5198455, 5198563], [500, 0]);
         var lower = Hole(328, 2.54, XYZ.BasisY.Negate(), -21425, [5198512, 5198563], [500, 0]);

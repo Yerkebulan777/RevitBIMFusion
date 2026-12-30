@@ -238,13 +238,13 @@ public sealed class UnifiedDuplicateMergeTests
     [Fact]
     public void DuplicateRuleChecksSameHostUpToThreeMetersAndDifferentHostGeometricUpToFifteenHundredRegardlessOfWeight()
     {
-        Assert.True(FaceDuplicateRule.IsStage12Duplicate(101, 101, 30, 3000));
-        Assert.False(FaceDuplicateRule.IsStage12Duplicate(101, 101, 31, 3000));
-        Assert.False(FaceDuplicateRule.IsStage12Duplicate(101, 101, 10, 3001));
+        Assert.True(FaceDuplicateRule.IsFaceDuplicate(101, 101, 30, 3000));
+        Assert.False(FaceDuplicateRule.IsFaceDuplicate(101, 101, 31, 3000));
+        Assert.False(FaceDuplicateRule.IsFaceDuplicate(101, 101, 10, 3001));
 
-        Assert.True(FaceDuplicateRule.IsStage12Duplicate(101, 202, 50, 1500));
-        Assert.False(FaceDuplicateRule.IsStage12Duplicate(101, 202, 51, 1500));
-        Assert.False(FaceDuplicateRule.IsStage12Duplicate(101, 202, 10, 1501));
+        Assert.True(FaceDuplicateRule.IsFaceDuplicate(101, 202, 50, 1500));
+        Assert.False(FaceDuplicateRule.IsFaceDuplicate(101, 202, 51, 1500));
+        Assert.False(FaceDuplicateRule.IsFaceDuplicate(101, 202, 10, 1501));
     }
 
     [Fact]
@@ -685,7 +685,7 @@ public sealed class UnifiedDuplicateMergeTests
     }
 
     [Fact]
-    public void AntiParallelChainsWorkAcrossStage12ComparabilityDuplicatesAndUniqueConnector()
+    public void AntiParallelChainsWorkAcrossFaceSelectionComparabilityDuplicatesAndUniqueConnector()
     {
         // line1: Dx=+1, PerpMm=0, witnesses at Along 0..2000 (world X = 0..2000, Y = 0).
         // line2: Dx=-1, PerpMm=-2000 (world Y = 2000), witnesses at Along -2000..0 (world X = 2000..0).

@@ -29,7 +29,7 @@ public sealed class SmallRoomFilterTests
     [Theory]
     [InlineData(0.05, true)]
     [InlineData(0.15, false)]
-    public void Stage12CrossingUsesTheFaceSelectionAngleTolerance(double degrees, bool expected)
+    public void FaceCrossingUsesTheSelectionAngleTolerance(double degrees, bool expected)
     {
         double angle = degrees * Math.PI / 180;
         var line = new DimLine(XYZ.BasisY, XYZ.BasisX, 0, 100, 0, []);
@@ -41,7 +41,7 @@ public sealed class SmallRoomFilterTests
     }
 
     [Fact]
-    public void Stage12CrossingAddsOnlyIntersectedPerpendicularWallsAndKeepsExistingReasons()
+    public void FaceCrossingAddsOnlyIntersectedPerpendicularWallsAndKeepsExistingReasons()
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 100, 0, [])
         {

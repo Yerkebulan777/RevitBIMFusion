@@ -16,7 +16,7 @@ internal static class RetainedMerge
     // The built line checked against its parents and rescored on the merged faces. Why is set, and Line is null, when the merge is refused.
     internal static (DimLine? Line, ChainFact? Fact, string? Why) Evaluate(
         DimensionRunContext context, DimLine built, PreparedDimensionReferences references, ChainFact[] parents, DimLine[] neighbours,
-        Stage12FaceSelection? selection = null)
+        MergeFaceSelection? selection = null)
     {
         HashSet<long>? droppedAuxiliaryHosts = null;
         if (selection is not null)
@@ -99,8 +99,8 @@ internal static class RetainedMerge
     }
 }
 
-// One trial axis. Only substitutions from the accepted axis participate in the stage-12 audit.
-internal sealed class Stage12FaceSelection
+// One trial axis. Only substitutions from the accepted axis participate in the DimStep.Dimensions audit.
+internal sealed class MergeFaceSelection
 {
     private readonly Dictionary<string, (WitnessFact Dropped, WitnessFact Kept)> _replacements = new(StringComparer.Ordinal);
     private double _axisMm;

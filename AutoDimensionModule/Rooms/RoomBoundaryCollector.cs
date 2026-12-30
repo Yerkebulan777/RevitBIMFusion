@@ -127,11 +127,7 @@ internal static class RoomBoundaryCollector
         lines = RoomLineCornerJoin.AttachIds(lines, state.CutElevation, state.Probe.FindIntersectingElements);
         lines = RoomBoundaryFilter.DropShort(lines);
         lines = RoomOffsetLineBuilder.ApplyOffset(lines, state.Context);
-        return RoomLineMerger.MergeInsideRoom(
-            lines,
-            state.Context,
-            DimensionThresholds.ContourCollinearPerpMm,
-            DimensionThresholds.ContourCollinearPerpMm);
+        return RoomBoundaryFilter.MergeShiftedLines(lines, state.Context);
     }
 
     private readonly record struct RoomShape(Room Room, RoomRef Ref, List<(List<IList<XYZ>> Curves, List<XYZ> Polygon, double AbsArea)> Loops, int OuterIndex);

@@ -12,7 +12,7 @@ public class SharedReferenceDuplicatesTests
     private static RoomRef Room(long id) => new(new ElementId(id), 0);
 
     [Fact]
-    public void Stage13RoomIdsMergeOwnedAndEnteredRooms()
+    public void ChainRoomIdsMergeOwnedAndEnteredRooms()
     {
         DimLine line = TestLine with { Rooms = [Room(10)], EnteredRooms = [Room(10), Room(20)] };
 

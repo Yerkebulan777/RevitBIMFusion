@@ -60,7 +60,7 @@ internal readonly record struct MergeFrame(DimLine Frame, DimLine Item, double I
             Math.Min(Math.Abs(alongMin - axis.AlongMax), Math.Abs(axis.AlongMin - alongMax));
     }
 
-    // Стык концов в пределах допуска: единый признак пары без общей грани для склейки (12) и фактора Common (11).
+    // Стык концов в пределах допуска: единый признак пары без общей грани для склейки DimStep.Dimensions и фактора Common в DimStep.CrossMerge.
     public bool AreEndsMetMm(double toleranceMm) => EndsGapMm() <= toleranceMm + 1e-9;
 
     private static bool CoversShortLine(double wallMin, double wallMax, double shortAlongMin, double shortAlongMax, double slackMm)

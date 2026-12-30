@@ -12,7 +12,7 @@ namespace AutoDimensionModule.Tests;
 public sealed class ProcessingAxisTests
 {
     [Fact]
-    public void Stage09CannotAbsorbALineOutsideTheRoom()
+    public void SmallRoomCannotAbsorbALineOutsideTheRoom()
     {
         RoomRef room = new(new ElementId(1), 20);
         DimLine winner = Line(10, 0, length: 4000) with { Rooms = [room], Score = new DimLineScore(1, 0, 1000) };

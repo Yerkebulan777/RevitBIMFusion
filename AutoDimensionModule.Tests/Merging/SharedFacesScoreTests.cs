@@ -65,7 +65,7 @@ public sealed class SharedFacesScoreTests : IDisposable
     [Theory]
     [InlineData(30, 0, 1, "30mm")]    // стык в пределах допуска
     [InlineData(50, 0, 1, "50mm")]    // ровно порог берётся
-    [InlineData(30, 145, 1, "30mm")]  // вдоль-осевой зазор, как на этапе 12: перпендикуляр оценивает Collinearity
+    [InlineData(30, 145, 1, "30mm")]  // вдоль-осевой зазор, как в DimStep.Dimensions: перпендикуляр оценивает Collinearity
     [InlineData(300, 0, 0, "300mm")]  // нет общих граней (0) и опор (−1), касания нет → нейтральный 0
     public void EndGapDrivesGeoTouch(double gapMm, double offsetMm, double expectedCommon, string expectedGeo)
     {

@@ -34,10 +34,10 @@ public sealed class SharedFaceMergerTests
     }
 
     [Fact]
-    public void MergesThroughAFaceStageThirteenRemovedAsDuplicate()
+    public void MergesThroughAFaceRemovedAsDuplicate()
     {
         DimensionRunContext context = CreateContext([]);
-        // Stage 13 removed "B" from the first chain as a duplicate of "C"; the faces still coincide geometrically, but no stable key is shared.
+        // An earlier selection removed "B" from the first chain as a duplicate of "C"; the faces still coincide geometrically, but no stable key is shared.
         DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]) with
         {
             ReferenceKeys = ["A"],
@@ -135,7 +135,7 @@ public sealed class SharedFaceMergerTests
         DimensionRunContext context = CreateContext([]);
         // source has score -4; lowPartner is closer (100 mm) with lower score (-1),
         // highPartner is farther (750 mm) with higher score (+4).
-        // Stage 12 tries partners with higher score first, so source merges with highPartner.
+        // DimStep.Dimensions tries partners with higher score first, so source merges with highPartner.
         DimLine source = Chain(context, 11, 0, 0, 600, ["A", "B"]) with
         {
             Score = new DimLineScore(-1, -1, 50, CollisionCount: 2),
@@ -164,7 +164,7 @@ public sealed class SharedFaceMergerTests
     public void AllowsMergeBelowParentsAverageAndWithScoreBetweenZeroAndOne()
     {
         DimensionRunContext context = CreateContext([]);
-        // Stage 12 uses Stage 11 thresholds (MergeLineMinScore = 0), no longer requiring > 1 or >= parents average.
+        // DimStep.Dimensions uses DimStep.CrossMerge thresholds (MergeLineMinScore = 0), no longer requiring > 1 or >= parents average.
         DimLine first = Chain(context, 11, 0, 0, 600, ["A", "B"]);
         DimLine second = Chain(context, 12, 100, 600, 2000, ["B", "C"]) with
         {
@@ -278,7 +278,7 @@ public sealed class SharedFaceMergerTests
         Assert.Equal(expectedCount, result.Rooms.Count);
     }
 
-    // The same near-wall rule as stage 11: two parents already inside the threshold may merge across the wall on the farther parent's axis.
+    // The same near-wall rule as DimStep.CrossMerge: two parents already inside the threshold may merge across the wall on the farther parent's axis.
     [Fact]
     public void CrossingWallBetweenTwoNearParentsMergesOnFarthestParentAxis()
     {
@@ -295,8 +295,8 @@ public sealed class SharedFaceMergerTests
         Assert.Equal(-400, UnitManager.FootToWholeMm(Assert.Single(result.Rooms).CenterPoint.Y));
     }
 
-    // Parents 100 and 150 mm from the wall between them: every parent axis is closer than the 300 mm floor, so stage 12 shifts the axis
-    // to 300 mm past the face on the farther parent's side, as stage 11 does.
+    // Parents 100 and 150 mm from the wall between them: every parent axis is closer than the 300 mm floor, so DimStep.Dimensions shifts the axis
+    // to 300 mm past the face on the farther parent's side, as DimStep.CrossMerge does.
     [Fact]
     public void CrossingWallBetweenNearParentsBelowFloorMergesAtFloor()
     {
@@ -349,7 +349,7 @@ public sealed class SharedFaceMergerTests
         Assert.True(merged.Score.Value.Total < 1);
     }
 
-    // The moved axis (y = -50) stands 280 mm from a wall at y = -330 that the 250 mm near-wall limit allows: the 300 mm test refuses it, as on stage 11.
+    // The moved axis (y = -50) stands 280 mm from a wall at y = -330 that the 250 mm near-wall limit allows: the 300 mm test refuses it, as in DimStep.CrossMerge.
     [Fact]
     public void FrontShiftedAxisCloserThanFloorToAnotherWallIsRefused()
     {

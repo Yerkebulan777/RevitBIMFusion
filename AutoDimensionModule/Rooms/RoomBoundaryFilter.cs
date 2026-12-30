@@ -19,6 +19,24 @@ internal static class RoomBoundaryFilter
                 DimensionThresholds.FinishCollinearMergeMm,
                 DimensionThresholds.FinishCollinearMergeMm))];
 
+    public static List<DimLine> MergeShiftedLines(IReadOnlyList<DimLine> lines, DimLineContext context)
+    {
+        List<DimLine> merged = RoomLineMerger.MergeInsideRoom(
+            lines,
+            context,
+            DimensionThresholds.ContourCollinearPerpMm,
+            DimensionThresholds.ContourCollinearPerpMm);
+
+        // Снимок печатает причину сдвига только у выживших линий, поглощённые слиянием называются здесь.
+        HashSet<int> kept = [.. merged.Select(static line => line.TraceId)];
+        foreach (DimLine line in lines.Where(line => line.OffsetWhy.Length > 0 && !kept.Contains(line.TraceId)))
+        {
+            DimLineJournal.LogStageMessage(DimLineStyles.Rooms, $"merged #{line.TraceId} {line.OffsetWhy}");
+        }
+
+        return merged;
+    }
+
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
     {
         // Отсеянная линия не попадает ни в один снимок, поэтому журнал называет её здесь.

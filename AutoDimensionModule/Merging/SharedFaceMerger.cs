@@ -223,9 +223,9 @@ internal static class SharedFaceMerger
     // A surviving line's geometry and retained references stay fixed. Only the live neighbours and support usage change.
     internal sealed class MergeCache(DimensionRunContext context)
     {
-        private readonly List<(int Left, int Right, Stage12FaceSelection Selection)> _accepted = [];
+        private readonly List<(int Left, int Right, MergeFaceSelection Selection)> _accepted = [];
 
-        internal void RecordSelection(int left, int right, Stage12FaceSelection selection)
+        internal void RecordSelection(int left, int right, MergeFaceSelection selection)
             => _accepted.Add((left, right, selection));
 
         internal ChainFact ApplySelections(ChainFact source)
@@ -335,7 +335,7 @@ internal static class SharedFaceMerger
         }
     }
 
-    private sealed record MergePlan(DimLine Line, double PairScore, Stage12FaceSelection Selection,
+    private sealed record MergePlan(DimLine Line, double PairScore, MergeFaceSelection Selection,
         IReadOnlyList<(DimLine Other, MergePlan Step)> FollowUps);
 
     private static MergePlan? ChooseAxis(
@@ -453,7 +453,7 @@ internal static class SharedFaceMerger
 
             hasValidGeometry = true;
             DimLine built = RoomMergePair.BuildPlanLine(frame, axis, context.Scoring.GapWalls);
-            var selection = new Stage12FaceSelection();
+            var selection = new MergeFaceSelection();
             (DimLine? scored, ChainFact? fact, string? joinMiss) = RetainedMerge.Evaluate(
                 context, built, references, parents, neighbours, selection);
             if (scored is null)

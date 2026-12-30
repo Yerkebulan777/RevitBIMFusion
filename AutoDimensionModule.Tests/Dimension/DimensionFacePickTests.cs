@@ -154,7 +154,7 @@ public class DimensionFacePickTests
     [InlineData(WitnessHost.Along, false, false, FaceKeepRules.FaceRank.WallEnd)]
     [InlineData(WitnessHost.Crossing, false, true, FaceKeepRules.FaceRank.Cross)]
     [InlineData(WitnessHost.Crossing, false, false, FaceKeepRules.FaceRank.Inner)]
-    internal void RankOfFollowsStage12PriorityWithoutEnd(WitnessHost host, bool corner, bool crossesInside, FaceKeepRules.FaceRank expected)
+    internal void RankOfFollowsFaceSelectionPriorityWithoutEnd(WitnessHost host, bool corner, bool crossesInside, FaceKeepRules.FaceRank expected)
         => Assert.Equal(expected, DimensionFacePick.RankOf(host, corner, crossesInside));
 
     [Fact]

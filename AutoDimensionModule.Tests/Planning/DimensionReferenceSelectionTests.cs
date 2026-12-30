@@ -400,7 +400,7 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Fact]
-    public void PerimeterDoesNotParticipateInStage10DuplicateSelectionWhileRoomsDeduplicate()
+    public void PerimeterDoesNotParticipateInDuplicateSelectionWhileRoomsDeduplicate()
     {
         var loserRoom = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {
@@ -890,7 +890,7 @@ public sealed class DimensionReferenceSelectionTests
     }
 
     [Fact]
-    public void Stage12KeepsEachLinesOwnFacesAndRetainsCrossingAndCornerMetadata()
+    public void FaceSelectionKeepsEachLinesOwnFacesAndRetainsCrossingAndCornerMetadata()
     {
         var line = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [])
         {

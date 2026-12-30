@@ -24,7 +24,7 @@ public sealed class RetainedMergeCharacterizationTests
         var other = new WitnessFact(1000 + gap, -200, 5, 2, WitnessHost.Along)
             { ReferenceKey = "B", Weight = BoundaryWeight.Auxiliary };
         var trial = new ChainFact(0, false, 1, 0, axis, [corner, other], 0);
-        var selection = new Stage12FaceSelection();
+        var selection = new MergeFaceSelection();
         selection.Select(trial, trial with { Witnesses = [corner] }, trial with { Witnesses = [other] });
 
         Assert.Equal(expected is null || expected == "A", selection.Keeps("A"));
@@ -32,20 +32,20 @@ public sealed class RetainedMergeCharacterizationTests
     }
 
     [Fact]
-    public void Stage12KeepsBothSidesOfThinWallAndShortParentSegments()
+    public void FaceSelectionKeepsBothSidesOfThinWallAndShortParentSegments()
     {
         var a = new WitnessFact(1000, 0, 20, 1, WitnessHost.Crossing) { ReferenceKey = "A", ThicknessMm = 40 };
         var b = a with { AlongMm = 1040, ReferenceKey = "B" };
         var trial = new ChainFact(0, false, 1, 0, 0, [a, b], 0);
-        Assert.False(new Stage12FaceSelection().Select(trial, trial with { Witnesses = [a] }, trial with { Witnesses = [b] }));
+        Assert.False(new MergeFaceSelection().Select(trial, trial with { Witnesses = [a] }, trial with { Witnesses = [b] }));
 
         var c = b with { HostId = 2, ReferenceKey = "C" };
         var parent = trial with { Witnesses = [a, c] };
-        Assert.False(new Stage12FaceSelection().Select(parent, parent, trial with { Witnesses = [] }));
+        Assert.False(new MergeFaceSelection().Select(parent, parent, trial with { Witnesses = [] }));
     }
 
     [Fact]
-    public void Stage12RetainsAdjacentMeasurementsWithDifferentCoincidentHosts()
+    public void FaceSelectionRetainsAdjacentMeasurementsWithDifferentCoincidentHosts()
     {
         DimensionRunContext context = SharedFaceMergerTests.CreateContext([]);
         DimLine first = SharedFaceMergerTests.Chain(context, 11, 0, 0, 1500, ["A", "B"]);
