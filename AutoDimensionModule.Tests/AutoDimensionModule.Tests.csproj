@@ -106,7 +106,10 @@
         <Compile Include="..\AutoDimensionModule\Merging\SharedFaceMerger.cs" Link="AutoDimensionModule\Merging\SharedFaceMerger.cs" />
         <Compile Include="..\AutoDimensionModule\Merging\StayReason.cs" Link="AutoDimensionModule\Merging\StayReason.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelApply.cs" Link="AutoDimensionModule\TextLayout\LabelApply.cs" />
+        <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.Conflicts.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.Conflicts.cs" />
+        <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.Order.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.Order.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.Repair.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.Repair.cs" />
+        <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.Search.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.Search.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelCandidates.cs" Link="AutoDimensionModule\TextLayout\LabelCandidates.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelClassifier.cs" Link="AutoDimensionModule\TextLayout\LabelClassifier.cs" />
