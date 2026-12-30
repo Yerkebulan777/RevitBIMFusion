@@ -234,7 +234,7 @@ internal static class ExistingLinearDimensionPolicy
             }
 
             XYZ point = new(position.X, position.Y, cutZ);
-            outlines.Add(glyphMetrics.WithVisibleTextWidth(text).CreateProxyOutline(point, outlineAlong) with { DimensionId = dimension.Id });
+            outlines.Add(glyphMetrics.WithVisibleTextWidth(text).CreateProxyOutline(point, outlineAlong) with { DimensionId = ElementIdHelper.GetRaw(dimension.Id) });
         }
     }
 

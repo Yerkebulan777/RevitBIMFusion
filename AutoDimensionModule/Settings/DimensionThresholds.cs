@@ -187,6 +187,11 @@ internal static class DimensionThresholds
     public static double ReachToWallMaxMm { get; set; } = 1500.0;
     public static double ReachPastWallMm { get; set; } = 150.0;
 
+    // Forward grid reach caps by wall weight (DimStep.Rooms): a RoomHole line reaches a grid up to 3000 mm, a Brickwork line up to 1500 mm,
+    // and only when ReachMaxMm does not already cap it. Fixed policy, not settings (no catalog rows).
+    public const double RoomHoleGridMaxReachMm = 3000.0;
+    public const double BrickworkGridMaxReachMm = 1500.0;
+
     public static double MergeMaxPerpMm { get; set; } = 1500.0;
     // Hard ban on a merged axis next to a parallel wall face or a column face:
     // 500 mm (largeLimitMm) when the obstacle is ahead along the effective shift normal OR on Revit's text side (-X for vertical, +Y for horizontal),

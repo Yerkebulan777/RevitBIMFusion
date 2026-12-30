@@ -124,7 +124,7 @@ internal sealed class DimensionTextLayoutSession(
             CreatedChain chain = _created[i];
             layoutSegments.Clear();
             handles.Clear();
-            bool readable = DimensionTextPositions.TryReadLayoutSegments(chain.Dimension, layoutSegments, handles, hosts.CutElevation);
+            bool readable = DimensionTextPositions.TryReadLayoutSegments(chain.Dimension, layoutSegments, handles);
             int expected = Math.Max(1, chain.Dimension.NumberOfSegments);
             if (layoutSegments.Count < expected)
             {
@@ -384,7 +384,7 @@ internal sealed class DimensionTextLayoutSession(
         }
 
         var alongPoint = new LabelPoint(along.X, along.Y);
-        List<LabelPoint> textPositions = layoutSegments.ConvertAll(segment => new LabelPoint(segment.TextPosition.X, segment.TextPosition.Y));
+        List<LabelPoint> textPositions = layoutSegments.ConvertAll(static segment => segment.TextPosition);
 
         int[] order = LabelChainKeys.OrderByAlong(textPositions, alongPoint);
         string chainKey = LabelChainKeys.BuildFromSource(dimension.UniqueId, alongPoint, textPositions, order);

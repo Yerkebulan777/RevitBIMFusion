@@ -1,9 +1,8 @@
-using Autodesk.Revit.DB;
 using AutoDimensionModule.Lines;
 
 namespace AutoDimensionModule.TextLayout;
 
-internal readonly record struct TextLayoutSegment(double Length, XYZ TextPosition, VisibleText Text);
+internal readonly record struct TextLayoutSegment(double Length, LabelPoint TextPosition, VisibleText Text);
 
 internal readonly record struct LabelPoint(double X, double Y)
 {
@@ -82,6 +81,9 @@ internal readonly record struct LabelRole(LabelKind Kind, AlongDirection Directi
     internal AlongDirection AlongPreference => Preferred == AlongDirection.None ? Directions : Preferred;
 
     internal int GroupPartnerIndex { get; init; } = -1;
+
+    // Сосед по своей линии, в сторону которого сдвинута подпись; -1 — соседа нет.
+    internal int LineNeighborIndex(double alongShift) => alongShift < 0 ? NegativeLineNeighborIndex : PositiveLineNeighborIndex;
 }
 
 internal sealed record LayoutLabel(int Id, int ChainId, int Sequence, double Length, LabelPoint Origin, LabelPoint DefaultPosition, LabelPoint Along, LabelPoint Normal, double Width, double Height, double BottomPad = 0, string ChainKey = "", int CharCount = 0)

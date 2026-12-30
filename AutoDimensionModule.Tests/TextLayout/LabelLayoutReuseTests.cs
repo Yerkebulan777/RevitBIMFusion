@@ -14,7 +14,7 @@ public sealed class LabelLayoutReuseTests
         IReadOnlyList<LabelQuad>[] obstacles = [[], []];
         LabelLayoutResult solved = LabelBatchLayout.ArrangeLabels(planned, obstacles);
 
-        LabelLayoutResult? reused = LabelLayoutReuse.TryReuse(planned, obstacles, solved, actual, obstacles);
+        LabelLayoutResult? reused = LabelBatchLayout.TryAdapt(solved, planned, obstacles, actual, obstacles);
 
         Assert.NotNull(reused);
         Assert.Equal(solved.Placements.Select(p => p?.Position), reused.Placements.Select(p => p?.Position));
@@ -30,8 +30,8 @@ public sealed class LabelLayoutReuseTests
         LayoutLabel[] moved = [planned[0] with { DefaultPosition = new LabelPoint(1, 0.00000000001) }];
         IReadOnlyList<LabelQuad>[] changed = [[LabelQuad.FromBox(new XyBox(0, 0, 1, 1))]];
 
-        Assert.Null(LabelLayoutReuse.TryReuse(planned, obstacles, solved, moved, obstacles));
-        Assert.Null(LabelLayoutReuse.TryReuse(planned, obstacles, solved, planned, changed));
+        Assert.Null(LabelBatchLayout.TryAdapt(solved, planned, obstacles, moved, obstacles));
+        Assert.Null(LabelBatchLayout.TryAdapt(solved, planned, obstacles, planned, changed));
     }
 
     [Fact]
@@ -42,8 +42,8 @@ public sealed class LabelLayoutReuseTests
         IReadOnlyList<LabelQuad>[] obstacles = [[]];
         LabelLayoutResult solved = LabelBatchLayout.ArrangeLabels(planned, obstacles);
 
-        Assert.NotNull(LabelLayoutReuse.TryReuse(planned, obstacles, solved, actual, obstacles));
-        Assert.Null(LabelLayoutReuse.TryReuse(planned, obstacles, solved with { Truncated = true }, actual, obstacles));
+        Assert.NotNull(LabelBatchLayout.TryAdapt(solved, planned, obstacles, actual, obstacles));
+        Assert.Null(LabelBatchLayout.TryAdapt(solved with { Truncated = true }, planned, obstacles, actual, obstacles));
     }
     [Fact]
     public void ReusesAndRebasesRealisticFloatingPointDifferences()
@@ -54,7 +54,7 @@ public sealed class LabelLayoutReuseTests
         IReadOnlyList<LabelQuad>[] obstacles = [[]];
         LabelLayoutResult solved = LabelBatchLayout.ArrangeLabels(planned, obstacles);
 
-        LabelLayoutResult? reused = LabelLayoutReuse.TryReuse(planned, obstacles, solved, actual, obstacles);
+        LabelLayoutResult? reused = LabelBatchLayout.TryAdapt(solved, planned, obstacles, actual, obstacles);
 
         Assert.NotNull(reused);
         Assert.Equal(solved.Placements[0]!.Position + delta, reused.Placements[0]!.Position);
@@ -76,7 +76,7 @@ public sealed class LabelLayoutReuseTests
 
         Assert.False(original.Frame.Intersects(obstacle));
         Assert.True(LabelCandidates.CreateDefaultCandidate(actual[0]).Frame.Intersects(obstacle));
-        Assert.Null(LabelLayoutReuse.TryReuse(planned, obstacles, solved, actual, obstacles));
+        Assert.Null(LabelBatchLayout.TryAdapt(solved, planned, obstacles, actual, obstacles));
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class LabelLayoutReuseTests
         IReadOnlyList<LabelQuad>[] obstacles = [[]];
         LabelLayoutResult solved = LabelBatchLayout.ArrangeLabels(planned, obstacles);
 
-        Assert.Null(LabelLayoutReuse.TryReuse(planned, obstacles, solved, actual, obstacles));
+        Assert.Null(LabelBatchLayout.TryAdapt(solved, planned, obstacles, actual, obstacles));
     }
 
     [Fact]
@@ -117,5 +117,3 @@ public sealed class LabelLayoutReuseTests
         return new LayoutLabel(sequence, 0, sequence, 2, p, p, new LabelPoint(1, 0), new LabelPoint(0, 1), 0.4, 0.15, ChainKey: key, CharCount: 3);
     }
 }
-
-

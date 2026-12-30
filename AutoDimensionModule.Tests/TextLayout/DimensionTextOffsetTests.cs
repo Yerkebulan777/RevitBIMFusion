@@ -23,7 +23,7 @@ public sealed class DimensionTextOffsetTests
         TextOutline outline = metrics.CreateProxyOutline(point, new XYZ(x, y, 0));
         XyBox box = outline.ToQuad().Bounds;
         var position = new LabelPoint(point.X, point.Y);
-        var along = new LabelPoint(outline.Axis.X, outline.Axis.Y);
+        var along = outline.Axis;
         var normal = new LabelPoint(-along.Y, along.X);
         var label = new LayoutLabel(0, 0, 0, 10, position, position, along, normal, metrics.Width, metrics.Height)
         {
@@ -31,7 +31,7 @@ public sealed class DimensionTextOffsetTests
         };
         LabelCandidate candidate = LabelCandidates.CreateDefaultCandidate(label);
 
-        Assert.Equal(point, outline.TextPoint);
+        Assert.Equal(position, outline.TextPoint);
         Assert.Equal(position, candidate.Position);
         Assert.Equal(box.MinX, candidate.Box.MinX, 9);
         Assert.Equal(box.MinY, candidate.Box.MinY, 9);

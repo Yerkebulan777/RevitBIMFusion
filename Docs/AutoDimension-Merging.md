@@ -43,3 +43,5 @@
 | Очередь 07                      | `RoomLineMerger.MergeAcrossRooms`                          |
 | Склейка готовых цепочек 08 и 09 | `SharedFaceMerger`, `FinalCollinearMerge`, `RetainedMerge` |
 | Минимумы счёта                  | `MergeScoreGate`                                           |
+| Дубли граней 08: что снимается  | `UnifiedDuplicateMerge` (через `DuplicateSegmentRemoval`)  |
+| Кто уступает при дубле грани    | `FaceKeepRules` (`WitnessPriority`, `FaceScore`)           |

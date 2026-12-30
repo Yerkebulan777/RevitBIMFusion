@@ -290,6 +290,9 @@ internal static class LabelGeometry
     internal static LabelQuad CreateDimensionLineQuad(LabelPoint mid, LabelPoint direction, double halfLengthFt, double overhangFt = 0) =>
         new(mid, direction, halfLengthFt + overhangFt, UnitManager.MmToFoot(LabelLayoutConfig.DimensionLineHalfThicknessMm));
 
+    // Подпись в своём ряду лежит на линии своей цепочки: это место, а не пересечение.
+    internal static bool SitsOnOwnLine(LabelCandidate candidate) => candidate.Row == 0 && candidate.Side > 0;
+
     internal static int CountDimensionLineHits(int ownChainId, LabelCandidate candidate, IReadOnlyList<ChainDimensionLine>? chainLines)
     {
         if (chainLines is null || chainLines.Count == 0)
@@ -301,7 +304,7 @@ internal static class LabelGeometry
         for (int i = 0; i < chainLines.Count; i++)
         {
             ChainDimensionLine line = chainLines[i];
-            if (line.ChainId == ownChainId && candidate.Row == 0 && candidate.Side > 0)
+            if (line.ChainId == ownChainId && SitsOnOwnLine(candidate))
             {
                 continue;
             }

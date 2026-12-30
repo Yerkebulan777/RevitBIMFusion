@@ -12,14 +12,6 @@ internal static class LabelCandidates
 
     private readonly record struct CandidateGeometry(LabelPoint Position, int Row, int Step, int Side, double? Reach = null, string? CandidateKey = null);
 
-    private sealed class CandidatePool(LayoutLabel label, Dictionary<LabelSlotKey, LabelCandidate>? created)
-    {
-        internal LayoutLabel Label { get; } = label;
-        internal string TextKey { get; } = BuildTextKey(label);
-        internal Dictionary<LabelSlotKey, LabelCandidate>? Created { get; } = created;
-        internal int Rank;
-    }
-
     private static readonly RowSpec[] FitAndChainEndRows =
     [
         new(1, 1, 5), new(-1, 1, 5),
@@ -38,10 +30,11 @@ internal static class LabelCandidates
 
     internal static IEnumerable<LabelCandidate> EnumerateCandidates(LayoutLabel label, LabelRole role, Dictionary<LabelSlotKey, LabelCandidate>? created)
     {
-        var pool = new CandidatePool(label, created);
+        string textKey = BuildTextKey(label);
+        int rank = 0;
         foreach (Slot slot in EnumerateSlots(label, role))
         {
-            yield return GetOrCreate(pool, slot, CalculateSlotPosition(label, slot));
+            yield return GetOrCreate(label, textKey, slot, rank++, created);
         }
     }
 
@@ -74,7 +67,7 @@ internal static class LabelCandidates
             {
                 foreach (Slot slot in AlongLine(0, 1, direction, range.First, range.Last))
                 {
-                    if (FitsAlongSegment(defaultAlong, maxShift, direction * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Width, label.AlongPitch)))
+                    if (FitsAlongSegment(defaultAlong, maxShift, GetSlotAlong(label, slot)))
                     {
                         fitted.Add((direction, slot.Step));
                         yield return slot;
@@ -198,24 +191,22 @@ internal static class LabelCandidates
     private static double GetSlotAlong(LayoutLabel label, Slot slot) =>
         double.IsNaN(slot.Along) ? slot.Sign * LabelLayoutConfig.CalculateAlongOffset(slot.Step, label.Width, label.AlongPitch) : slot.Along;
 
-    private static LabelCandidate GetOrCreate(CandidatePool pool, Slot slot, LabelPoint position)
+    private static LabelCandidate GetOrCreate(LayoutLabel label, string textKey, Slot slot, int rank, Dictionary<LabelSlotKey, LabelCandidate>? created)
     {
-        LayoutLabel label = pool.Label;
+        LabelPoint position = PositionAt(label, GetSlotAlong(label, slot), slot.Side, slot.Row);
         var key = new LabelSlotKey(slot.Side, slot.Row, slot.Step, RoundPreference((position - label.DefaultPosition).Dot(label.Along)));
-        if (pool.Created != null && pool.Created.TryGetValue(key, out LabelCandidate? cached))
+        if (created != null && created.TryGetValue(key, out LabelCandidate? cached))
         {
-            pool.Rank++;
             return cached;
         }
 
-        double reach = CalculateReachFromOrigin(label, (position - label.Origin).Dot(label.Along), slot.Row);
-        var spec = new CandidateGeometry(position, slot.Row, slot.Step, slot.Side, reach, BuildCandidateKey(key));
-        LabelCandidate candidate = CreateCandidate(label, pool.TextKey, spec) with
+        var spec = new CandidateGeometry(position, slot.Row, slot.Step, slot.Side, CandidateKey: BuildCandidateKey(key));
+        LabelCandidate candidate = CreateCandidate(label, textKey, spec) with
         {
             IsNeighborLine = slot.IsNeighborLine,
-            PreferenceRank = pool.Rank++,
+            PreferenceRank = rank,
         };
-        pool.Created?.Add(key, candidate);
+        created?.Add(key, candidate);
         return candidate;
     }
 
@@ -243,9 +234,6 @@ internal static class LabelCandidates
         double rounded = Math.Round(value, 9);
         return rounded == 0 ? 0 : rounded;
     }
-
-    private static LabelPoint CalculateSlotPosition(LayoutLabel label, Slot slot) =>
-        PositionAt(label, GetSlotAlong(label, slot), slot.Side, slot.Row);
 
     private static LabelPoint PositionAt(LayoutLabel label, double along, int side, int row) =>
         label.DefaultPosition + (label.Along * along) + (label.Normal * (side * LabelLayoutConfig.CalculateRowOffset(row, label.Height, label.RowPitch)));

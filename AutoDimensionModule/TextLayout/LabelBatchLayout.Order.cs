@@ -6,6 +6,26 @@ namespace AutoDimensionModule.TextLayout;
 /// <summary>Очередь подписей: кто размещается следующим и сколько у каждой свободных мест.</summary>
 internal static partial class LabelBatchLayout
 {
+    // Позиция из снимка: Free меняется по мере расстановки соседей, Eligible (зазор и стены) — нет.
+    private struct FreeSlot
+    {
+        internal LabelCandidate Candidate;
+        // Огибающая с допуском нужна только для отбора кандидатов рядом с изменившейся позицией.
+        internal XyBox Reach;
+        internal bool Eligible;
+        internal bool Free;
+        internal bool IsColumn;
+    }
+
+    // Снимок свободных кандидатов подписи: при сдвиге одной подписи перепроверяются только позиции рядом.
+    // null в Batch.FreeStates — снимок устарел и считается заново.
+    private sealed class FreeCountState
+    {
+        internal FreeSlot[] Slots = [];
+        internal int Count;
+        internal int StandaloneCount;
+    }
+
     private static int[] SortLabelsForPlacement(Batch batch)
     {
         int[] order = [.. Enumerable.Range(0, batch.Labels.Count)];
@@ -51,7 +71,6 @@ internal static partial class LabelBatchLayout
     {
         int? firstOfKind = null;
         var eligible = new List<int>();
-        HashSet<int>? chainsWithPositive = null;
         foreach (int i in ctx.Order)
         {
             if (ctx.Done[i])
@@ -76,40 +95,35 @@ internal static partial class LabelBatchLayout
                 return i;
             }
 
-            if (!ctx.ReuseFreeCounts || ctx.FreeCounts[i] < 0)
+            if (!ctx.ReuseFreeCounts || batch.FreeStates[i] is null)
             {
-                CountFreeCandidates(batch, i, ctx.Placed, ctx.FreeCountIndex, ctx.FreeCounts);
+                CountFreeCandidates(batch, i, ctx.Placed, ctx.FreeCountIndex);
             }
 
             eligible.Add(i);
-            if (ctx.FreeCounts[i] > 0)
-            {
-                (chainsWithPositive ??= []).Add(batch.Labels[i].ChainId);
-            }
         }
 
-        int best = SelectBestEligibleLabel(batch, ctx, eligible, chainsWithPositive);
+        int best = SelectBestEligibleLabel(batch, eligible);
         return best >= 0 ? best : firstOfKind ?? -1;
     }
 
-    private static int SelectBestEligibleLabel(
-        Batch batch,
-        ArrangementContext ctx,
-        List<int> eligible,
-        HashSet<int>? chainsWithPositive)
+    // У всех eligible снимок свободных мест уже посчитан.
+    private static int SelectBestEligibleLabel(Batch batch, List<int> eligible)
     {
+        HashSet<int> chainsWithPositive = [.. eligible.Where(i => batch.FreeStates[i]!.Count > 0).Select(i => batch.Labels[i].ChainId)];
         int best = -1, fewest = int.MaxValue;
         double nearestColumnShift = double.PositiveInfinity;
         bool hasAnyStandaloneSelected = false;
         foreach (int i in eligible)
         {
-            int count = ctx.FreeCounts[i];
-            if (count == 0 && chainsWithPositive is not null && chainsWithPositive.Contains(batch.Labels[i].ChainId))
+            FreeCountState state = batch.FreeStates[i]!;
+            int count = state.Count;
+            if (count == 0 && chainsWithPositive.Contains(batch.Labels[i].ChainId))
             {
                 continue;
             }
 
-            bool hasStandalone = (batch.FreeStates[i]?.StandaloneCount ?? 0) > 0;
+            bool hasStandalone = state.StandaloneCount > 0;
             // Column-only labels place after standalone ones in this category and nearest-to-anchor first so leaders nest cleanly.
             if (!hasStandalone && count > 0)
             {
@@ -118,7 +132,7 @@ internal static partial class LabelBatchLayout
                     continue;
                 }
 
-                double minShift = GetMinFreeColumnShift(batch.FreeStates[i]);
+                double minShift = GetMinFreeColumnShift(state);
                 if (minShift < nearestColumnShift - LabelLayoutConfig.GeometryTolerance
                     || (Math.Abs(minShift - nearestColumnShift) <= LabelLayoutConfig.GeometryTolerance && count < fewest))
                 {
@@ -141,19 +155,14 @@ internal static partial class LabelBatchLayout
         return best;
     }
 
-    private static double GetMinFreeColumnShift(FreeCountState? state)
+    private static double GetMinFreeColumnShift(FreeCountState state)
     {
-        if (state is null)
-        {
-            return double.PositiveInfinity;
-        }
-
         double minShift = double.PositiveInfinity;
-        for (int k = 0; k < state.Candidates.Length; k++)
+        foreach (FreeSlot slot in state.Slots)
         {
-            if (state.Free[k] && state.IsColumn[k])
+            if (slot.Free && slot.IsColumn)
             {
-                minShift = Math.Min(minShift, Math.Abs(state.Candidates[k].AlongShift));
+                minShift = Math.Min(minShift, Math.Abs(slot.Candidate.AlongShift));
             }
         }
 
@@ -183,7 +192,6 @@ internal static partial class LabelBatchLayout
                 var update = new FreeCountUpdate
                 {
                     Batch = batch,
-                    FreeCounts = ctx.FreeCounts,
                     OldPlacement = oldPlacement,
                     NewPlacement = newPlacement,
                     Placed = ctx.Placed,
@@ -195,13 +203,13 @@ internal static partial class LabelBatchLayout
             }
             else
             {
-                ctx.FreeCountIndex.Visit(oldPlacement.Envelope, neighbor => ctx.FreeCounts[neighbor] = -1);
-                ctx.FreeCountIndex.Visit(newPlacement.Envelope, neighbor => ctx.FreeCounts[neighbor] = -1);
+                ctx.FreeCountIndex.Visit(oldPlacement.Envelope, neighbor => batch.FreeStates[neighbor] = null);
+                ctx.FreeCountIndex.Visit(newPlacement.Envelope, neighbor => batch.FreeStates[neighbor] = null);
             }
 
             foreach (int dependent in ctx.Dependents[i])
             {
-                ctx.FreeCounts[dependent] = -1;
+                batch.FreeStates[dependent] = null;
             }
 
             int group = batch.Roles[i].StackGroupId;
@@ -209,7 +217,7 @@ internal static partial class LabelBatchLayout
             {
                 foreach (int dependent in ctx.StackGroups[group])
                 {
-                    ctx.FreeCounts[dependent] = -1;
+                    batch.FreeStates[dependent] = null;
                 }
             }
 
@@ -217,7 +225,7 @@ internal static partial class LabelBatchLayout
         }
     }
 
-    private static void CountFreeCandidates(Batch batch, int i, PlanXyIndex placed, PlanXyIndex freeCountIndex, int[] freeCounts)
+    private static void CountFreeCandidates(Batch batch, int i, PlanXyIndex placed, PlanXyIndex freeCountIndex)
     {
         if (batch.Candidates[i] is null)
         {
@@ -226,23 +234,21 @@ internal static partial class LabelBatchLayout
                 : [.. LabelCandidates.EnumerateCandidates(batch.Labels[i], batch.Roles[i], batch.Created[i])];
         }
         var positionIndices = new Dictionary<LabelPoint, int>();
-        var candidates = new List<LabelCandidate>();
-        var eligible = new List<bool>();
-        var free = new List<bool>();
-        var isColumn = new List<bool>();
-        var reaches = new List<XyBox>();
+        var slots = new List<FreeSlot>();
         double tolerance = LabelLayoutConfig.GeometryTolerance;
         XyBox? candidateReach = null;
         int freeCount = 0;
         int standaloneCount = 0;
-        foreach ((LabelCandidate candidate, bool column) in EnumeratePlacementCandidates(batch, i, batch.Created[i]))
+        foreach ((LabelCandidate candidate, bool column) in EnumeratePlacementCandidates(batch, i))
         {
             if (positionIndices.TryGetValue(candidate.Position, out int existing))
             {
-                if (!column && isColumn[existing])
+                FreeSlot known = slots[existing];
+                if (!column && known.IsColumn)
                 {
-                    isColumn[existing] = false;
-                    if (free[existing])
+                    known.IsColumn = false;
+                    slots[existing] = known;
+                    if (known.Free)
                     {
                         standaloneCount++;
                     }
@@ -251,15 +257,19 @@ internal static partial class LabelBatchLayout
                 continue;
             }
 
-            positionIndices[candidate.Position] = candidates.Count;
-            candidateReach = candidateReach?.Union(candidate.Envelope) ?? candidate.Envelope;
-            reaches.Add(batch.EnvelopeOf(candidate).Expand(tolerance));
+            positionIndices[candidate.Position] = slots.Count;
+            XyBox envelope = batch.EnvelopeOf(candidate);
+            candidateReach = candidateReach?.Union(envelope) ?? envelope;
             bool fits = HasNeighborGap(batch, i, candidate) && IsObstacleClear(batch, i, candidate);
             bool isFree = fits && FindPlacedBlocker(batch, candidate, placed) < 0;
-            candidates.Add(candidate);
-            eligible.Add(fits);
-            free.Add(isFree);
-            isColumn.Add(column);
+            slots.Add(new FreeSlot
+            {
+                Candidate = candidate,
+                Reach = envelope.Expand(tolerance),
+                Eligible = fits,
+                Free = isFree,
+                IsColumn = column,
+            });
             if (isFree)
             {
                 freeCount++;
@@ -270,75 +280,56 @@ internal static partial class LabelBatchLayout
             }
         }
 
-        var state = new FreeCountState
-        {
-            Candidates = [.. candidates],
-            Eligible = [.. eligible],
-            Free = [.. free],
-            IsColumn = [.. isColumn],
-            Reaches = [.. reaches],
-            Count = freeCount,
-            StandaloneCount = standaloneCount,
-        };
-        batch.FreeStates[i] = state;
-        freeCounts[i] = state.Count;
+        batch.FreeStates[i] = new FreeCountState { Slots = [.. slots], Count = freeCount, StandaloneCount = standaloneCount };
         freeCountIndex.Remove(i);
         if (candidateReach is { } reach)
         {
-            freeCountIndex.Add(i, reach.Expand(LabelLayoutConfig.GeometryTolerance));
+            freeCountIndex.Add(i, reach.Expand(tolerance));
         }
     }
 
     // Перепроверяются только кандидаты, чья огибающая пересекает старую или новую позицию изменившейся подписи.
-    private static void UpdateFreeCount(Batch batch, int i, int[] freeCounts, LabelCandidate oldPlacement, LabelCandidate newPlacement, PlanXyIndex placed)
+    private static void UpdateFreeCount(Batch batch, int i, LabelCandidate oldPlacement, LabelCandidate newPlacement, PlanXyIndex placed)
     {
-        if (freeCounts[i] < 0 || batch.FreeStates[i] is not FreeCountState state)
+        if (batch.FreeStates[i] is not { } state)
         {
             return;
         }
 
         XyBox oldEnvelope = oldPlacement.Envelope;
         XyBox newEnvelope = newPlacement.Envelope;
-        for (int k = 0; k < state.Candidates.Length; k++)
+        for (int k = 0; k < state.Slots.Length; k++)
         {
-            if (!state.Eligible[k])
+            ref FreeSlot slot = ref state.Slots[k];
+            if (!slot.Eligible || !slot.Reach.Intersects(slot.Free ? newEnvelope : oldEnvelope))
             {
                 continue;
             }
 
-            XyBox reach = state.Reaches[k];
-            if (!reach.Intersects(state.Free[k] ? newEnvelope : oldEnvelope))
-            {
-                continue;
-            }
-
-            LabelCandidate candidate = state.Candidates[k];
+            LabelCandidate candidate = slot.Candidate;
             // Свободный кандидат мог быть занят только новой позицией: старая не конфликтовала с ним,
             // иначе он не был бы свободен. Занятому нужен полный пересчёт: он мог освободиться.
-            bool free = state.Free[k]
+            bool free = slot.Free
                 ? !LabelGeometry.Conflicts(candidate, newPlacement, batch.EnvelopeOf(candidate), newEnvelope)
                 : FindPlacedBlocker(batch, candidate, placed) < 0;
-            if (free == state.Free[k])
+            if (free == slot.Free)
             {
                 continue;
             }
 
-            state.Free[k] = free;
+            slot.Free = free;
             int delta = free ? 1 : -1;
             state.Count += delta;
-            if (!state.IsColumn[k])
+            if (!slot.IsColumn)
             {
                 state.StandaloneCount += delta;
             }
         }
-
-        freeCounts[i] = state.Count;
     }
 
     private struct FreeCountUpdate : PlanXyIndex.IVisitor
     {
         internal Batch Batch;
-        internal int[] FreeCounts;
         internal LabelCandidate OldPlacement;
         internal LabelCandidate NewPlacement;
         internal PlanXyIndex Placed;
@@ -352,27 +343,9 @@ internal static partial class LabelBatchLayout
                 return true;
             }
             Visited[id] = Stamp;
-            UpdateFreeCount(Batch, id, FreeCounts, OldPlacement, NewPlacement, Placed);
+            UpdateFreeCount(Batch, id, OldPlacement, NewPlacement, Placed);
             return true;
         }
-    }
-
-    // Подпись можно попытаться пристроить только к её паре; после обработки обеих она уже не разместится.
-    private static void CountPermanent(Batch batch, int i, bool[] done)
-    {
-        if (!done[i] || batch.Permanent[i] || batch.Placements[i] is not null)
-        {
-            return;
-        }
-
-        int partner = batch.Roles[i].GroupPartnerIndex;
-        if (partner >= 0 && !done[partner])
-        {
-            return;
-        }
-
-        batch.Permanent[i] = true;
-        batch.PermanentUnresolved++;
     }
 
     private static List<int>[] FindFreeCountDependents(Batch batch)

@@ -3,6 +3,7 @@ using AutoDimensionModule.Lines;
 
 namespace AutoDimensionModule.Settings;
 
+// Values are historical: never order by them. Display and execution order is StageInfo.Number (1-10); PlanSteps is hand-ordered.
 internal enum DimStep
 {
     Contour = 1,

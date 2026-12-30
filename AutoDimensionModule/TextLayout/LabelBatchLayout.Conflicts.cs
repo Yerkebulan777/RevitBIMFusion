@@ -14,16 +14,18 @@ internal static partial class LabelBatchLayout
         }
 
         var boxes = batch.Obstacles[labelIndex];
-        bool clear;
-        if (batch.Cache is { } cache && cache.TryGetObstacleClear(candidate, boxes, out bool cachedClear, out int cachedHits))
+        if (batch.Cache is { } cache && cache.TryGetObstacleClear(candidate, boxes, out bool clear))
         {
-            batch.ObstacleHits += cachedHits;
-            clear = cachedClear;
+            // Попадание в стену считается и тогда, когда ответ взят из кеша.
+            if (!clear)
+            {
+                batch.ObstacleHits++;
+            }
         }
         else
         {
             clear = IsClearOfBoxes(batch, labelIndex, candidate);
-            batch.Cache?.SetObstacleClear(candidate, boxes, clear, clear ? 0 : 1);
+            batch.Cache?.SetObstacleClear(candidate, boxes, clear);
         }
 
         if (clear && !IsDimensionLineClear(batch, labelIndex, candidate, out _))
@@ -43,7 +45,7 @@ internal static partial class LabelBatchLayout
             return true;
         }
 
-        int? ignoredChain = candidate.Row == 0 && candidate.Side > 0 ? batch.Labels[labelIndex].ChainId : null;
+        int? ignoredChain = LabelGeometry.SitsOnOwnLine(candidate) ? batch.Labels[labelIndex].ChainId : null;
         var search = new DimensionLineSearch(lines, candidate.Frame, ignoredChain);
         index.Visit(candidate.Box, ref search);
         bool blocked = search.FirstHit < lines.Count;
@@ -80,9 +82,9 @@ internal static partial class LabelBatchLayout
     private static bool IsClearOfBoxes(Batch batch, int labelIndex, LabelCandidate candidate)
     {
         var boxes = batch.Obstacles[labelIndex];
-        var search = new ObstacleClearSearch { Batch = batch, Boxes = boxes, Frame = candidate.Frame, Clear = true };
-        batch.Indexes[boxes].Visit(candidate.Box, ref search);
-        return search.Clear;
+        var search = new ObstacleClearSearch { Batch = batch, Boxes = boxes, Frame = candidate.Frame };
+        // Visit возвращает false, только когда поиск остановлен первым попаданием.
+        return batch.Indexes[boxes].Visit(candidate.Box, ref search);
     }
 
     private struct ObstacleClearSearch : PlanXyIndex.IVisitor
@@ -90,7 +92,6 @@ internal static partial class LabelBatchLayout
         internal Batch Batch;
         internal IReadOnlyList<LabelQuad> Boxes;
         internal LabelQuad Frame;
-        internal bool Clear;
 
         public bool Visit(int id, XyBox box)
         {
@@ -100,7 +101,6 @@ internal static partial class LabelBatchLayout
             }
 
             Batch.ObstacleHits++;
-            Clear = false;
             return false;
         }
     }
@@ -109,23 +109,6 @@ internal static partial class LabelBatchLayout
     private static bool IsBlockedByOwnChainText(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed) =>
         IsObstacleClear(batch, i, candidate)
         && SearchPlaced(batch, candidate, placed, toleratedChain: batch.Labels[i].ChainId) is { HitTolerated: true, Blocker: < 0 };
-
-    private static double GetSegmentStart(LayoutLabel label, LabelPoint along) => label.Origin.Dot(along) - (label.Length * 0.5);
-
-    private static double GetSegmentEnd(LayoutLabel label, LabelPoint along) => label.Origin.Dot(along) + (label.Length * 0.5);
-
-    private static bool IsWithinAdjacentSegments(Batch batch, int i, LabelCandidate candidate)
-    {
-        if (candidate.Row == 0 && Math.Abs(candidate.AlongShift) <= LabelLayoutConfig.GeometryTolerance)
-        {
-            return true;
-        }
-
-        (double minAlong, double maxAlong) = batch.AdjacentAlongBounds[i];
-        double along = candidate.Position.Dot(batch.Labels[i].Along);
-        return along >= minAlong - LabelLayoutConfig.GeometryTolerance
-            && along <= maxAlong + LabelLayoutConfig.GeometryTolerance;
-    }
 
     private static bool IsCandidateFree(Batch batch, int i, LabelCandidate candidate, PlanXyIndex placed)
     {
@@ -151,7 +134,7 @@ internal static partial class LabelBatchLayout
         }
 
         LabelRole role = roles[i];
-        int neighborIndex = alongShift < 0 ? role.NegativeLineNeighborIndex : role.PositiveLineNeighborIndex;
+        int neighborIndex = role.LineNeighborIndex(alongShift);
         if (neighborIndex < 0 || placements[neighborIndex] is not { Row: 0 } neighbor)
         {
             return true;

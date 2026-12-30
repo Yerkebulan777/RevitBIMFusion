@@ -21,8 +21,7 @@ internal static class DimensionTextPositions
     internal static bool TryReadLayoutSegments(
         Dimension dimension,
         List<TextLayoutSegment> segments,
-        List<DimensionSegment?> handles,
-        double cutZ)
+        List<DimensionSegment?> handles)
     {
         bool anySegment = false;
         foreach (DimensionSegment segment in dimension.Segments)
@@ -39,7 +38,7 @@ internal static class DimensionTextPositions
                 continue;
             }
 
-            XYZ textPosition = new(position.X, position.Y, cutZ);
+            var textPosition = new LabelPoint(position.X, position.Y);
             segments.Add(new TextLayoutSegment(segment.Value.Value, textPosition, text));
             handles.Add(segment);
         }
@@ -62,7 +61,7 @@ internal static class DimensionTextPositions
             return false;
         }
 
-        XYZ wholeTextPosition = new(whole.X, whole.Y, cutZ);
+        var wholeTextPosition = new LabelPoint(whole.X, whole.Y);
         segments.Add(new TextLayoutSegment(dimension.Value.Value, wholeTextPosition, wholeText));
         handles.Add(null);
         return true;

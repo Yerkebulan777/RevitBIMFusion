@@ -92,7 +92,7 @@ public sealed class LabelLayoutMetricsTests
         LabelMetrics metrics = LabelLayoutConfig.CreateMetrics(glyphHeight: 4);
 
         TextOutline outline = metrics.CreateProxyOutline(textPoint, new XYZ(alongX, alongY, 0));
-        Assert.Equal(textPoint, outline.TextPoint);
+        Assert.Equal(new LabelPoint(10, 20), outline.TextPoint);
         Assert.Equal(metrics.BottomPad, outline.BottomPad, 9);
         Assert.Equal(metrics.Width, outline.Width, 9);
         Assert.Equal(metrics.Height, outline.Height, 9);

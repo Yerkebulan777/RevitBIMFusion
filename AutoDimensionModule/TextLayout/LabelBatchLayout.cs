@@ -31,24 +31,11 @@ internal static partial class LabelBatchLayout
                 ^ System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item.Obstacles));
     }
 
-    // Снимок свободных кандидатов подписи: при сдвиге одной подписи перепроверяются только кандидаты рядом.
-    private sealed class FreeCountState
-    {
-        internal LabelCandidate[] Candidates = [];
-        internal bool[] Eligible = [];
-        internal bool[] Free = [];
-        internal bool[] IsColumn = [];
-        // Огибающая с допуском нужна только для отбора кандидатов рядом с изменившейся позицией.
-        internal XyBox[] Reaches = [];
-        internal int Count;
-        internal int StandaloneCount;
-    }
-
     internal sealed class CandidateCache
     {
         private const int MaxCandidates = 1000000;
         private readonly Dictionary<(LayoutLabel Label, LabelRole Role), (LabelCandidate[] Candidates, int Count)> _entries = [];
-        private readonly Dictionary<(LabelCandidate Candidate, IReadOnlyList<LabelQuad> Obstacles), (bool Clear, int Hits)> _obstacleClear = new(SameCandidateObstacles.Instance);
+        private readonly Dictionary<(LabelCandidate Candidate, IReadOnlyList<LabelQuad> Obstacles), bool> _obstacleClear = new(SameCandidateObstacles.Instance);
         private int _count;
 
         internal int Misses { get; private set; }
@@ -73,25 +60,14 @@ internal static partial class LabelBatchLayout
             return candidates;
         }
 
-        internal bool TryGetObstacleClear(LabelCandidate candidate, IReadOnlyList<LabelQuad> obstacles, out bool clear, out int hits)
-        {
-            if (_obstacleClear.TryGetValue((candidate, obstacles), out var cached))
-            {
-                clear = cached.Clear;
-                hits = cached.Hits;
-                return true;
-            }
+        internal bool TryGetObstacleClear(LabelCandidate candidate, IReadOnlyList<LabelQuad> obstacles, out bool clear) =>
+            _obstacleClear.TryGetValue((candidate, obstacles), out clear);
 
-            clear = false;
-            hits = 0;
-            return false;
-        }
-
-        internal void SetObstacleClear(LabelCandidate candidate, IReadOnlyList<LabelQuad> obstacles, bool clear, int hits)
+        internal void SetObstacleClear(LabelCandidate candidate, IReadOnlyList<LabelQuad> obstacles, bool clear)
         {
             if (_obstacleClear.Count < MaxCandidates)
             {
-                _obstacleClear[(candidate, obstacles)] = (clear, hits);
+                _obstacleClear[(candidate, obstacles)] = clear;
             }
         }
     }
@@ -101,7 +77,7 @@ internal static partial class LabelBatchLayout
         internal readonly IReadOnlyList<LayoutLabel> Labels = labels;
         internal readonly IReadOnlyList<IReadOnlyList<LabelQuad>> Obstacles = obstacles;
         internal readonly (IReadOnlyList<ChainDimensionLine> Lines, PlanXyIndex Index)? DimensionLines = chainLines is { Count: > 0 }
-            ? (chainLines, new PlanXyIndex(LabelLayoutConfig.CalculateSpatialCellSize(labels[0].Height))) : null;
+            ? (chainLines, PlanXyIndex.FromQuads([.. chainLines.Select(static line => line.Frame)], LabelLayoutConfig.CalculateSpatialCellSize(labels[0].Height))) : null;
         internal readonly ILookup<int, int> Chains = Enumerable.Range(0, labels.Count).ToLookup(i => labels[i].ChainId);
         internal readonly LabelCandidate[] Defaults = new LabelCandidate[labels.Count];
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
@@ -168,6 +144,109 @@ internal static partial class LabelBatchLayout
             : BuildResult(batch);
     }
 
+    /// <summary>Перевод прошлой раскладки на чуть сдвинувшиеся входы: null — входы разошлись, нужна новая раскладка.</summary>
+    internal static LabelLayoutResult? TryAdapt(
+        LabelLayoutResult previous,
+        IReadOnlyList<LayoutLabel> planned,
+        IReadOnlyList<IReadOnlyList<LabelQuad>> plannedObstacles,
+        IReadOnlyList<LayoutLabel> labels,
+        IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles)
+    {
+        if (previous.Truncated || planned.Count != labels.Count || planned.Count != previous.Placements.Length
+            || planned.Count != plannedObstacles.Count || labels.Count != obstacles.Count
+            || planned.Select(static label => (label.ChainId, label.Sequence)).Distinct().Count() != planned.Count)
+        {
+            return null;
+        }
+
+        var keys = new Dictionary<string, string>(StringComparer.Ordinal);
+        bool geometryChanged = false;
+        for (int i = 0; i < planned.Count; i++)
+        {
+            LayoutLabel before = planned[i], after = labels[i];
+            string beforeKey = LabelCandidates.BuildTextKey(before);
+            if (Math.Abs(before.Length - after.Length) > LabelLayoutConfig.GeometryTolerance
+                || (before.Origin - after.Origin).Length > LabelLayoutConfig.GeometryTolerance
+                || (before.DefaultPosition - after.DefaultPosition).Length > LabelLayoutConfig.GeometryTolerance
+                || before with { ChainKey = "", Length = after.Length, Origin = after.Origin, DefaultPosition = after.DefaultPosition }
+                    != after with { ChainKey = "" }
+                || !plannedObstacles[i].SequenceEqual(obstacles[i]) || keys.ContainsKey(beforeKey))
+            {
+                return null;
+            }
+
+            keys.Add(beforeKey, LabelCandidates.BuildTextKey(after));
+            geometryChanged |= before.Length != after.Length || before.Origin != after.Origin || before.DefaultPosition != after.DefaultPosition;
+        }
+
+        if (keys.Values.Distinct(StringComparer.Ordinal).Count() != keys.Count)
+        {
+            return null;
+        }
+
+        if (previous.Placements.Any(candidate => candidate is not null && !keys.ContainsKey(candidate.TextKey))
+            || previous.Plans.Any(plan => plan.TextKeys.Any(key => !keys.ContainsKey(key))
+                || plan.Chosen.Any(candidate => candidate is not null && !keys.ContainsKey(candidate.TextKey))))
+        {
+            return null;
+        }
+
+        var rebased = new Dictionary<string, LabelCandidate>(StringComparer.Ordinal);
+        if (geometryChanged)
+        {
+            if (previous.UnresolvedCount != 0 || previous.Placements.Any(static candidate => candidate is null))
+            {
+                return null;
+            }
+
+            LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
+            if (!roles.SequenceEqual(LabelClassifier.ClassifyLabels(planned)))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < planned.Count; i++)
+            {
+                LabelCandidate candidate = previous.Placements[i]!;
+                if (candidate.TextKey != LabelCandidates.BuildTextKey(planned[i]))
+                {
+                    return null;
+                }
+                LayoutLabel label = labels[i];
+                LabelCandidate adjusted = LabelCandidates.RebaseCandidate(label, candidate, candidate.Position + (labels[i].DefaultPosition - planned[i].DefaultPosition));
+                if (adjusted.HasLeader != candidate.HasLeader
+                    || (roles[i].IsFit && adjusted.Row == 0 && adjusted.Step > 0 && !adjusted.IsNeighborLine
+                        && !LabelCandidates.FitsAlongSegment(label, (adjusted.Position - label.DefaultPosition).Dot(label.Along), adjusted.Step)))
+                {
+                    return null;
+                }
+                rebased.Add(candidate.TextKey, adjusted);
+            }
+
+            LabelCandidate[] before = [.. previous.Placements.Select(static candidate => candidate!)];
+            LabelCandidate[] after = [.. before.Select(candidate => rebased[candidate.TextKey])];
+            if (after.Where((candidate, i) => !HasNeighborGap(labels, roles, after, i, candidate)).Any()
+                || LabelGeometry.CountConflicts(before, (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, plannedObstacles[i])) != 0
+                || LabelGeometry.CountConflicts(after, (i, candidate) => LabelGeometry.CountObstacleHits(candidate.Frame, obstacles[i])) != 0)
+            {
+                return null;
+            }
+        }
+
+        LabelCandidate? Remap(LabelCandidate? candidate) => candidate is null ? null
+            : geometryChanged ? rebased[candidate.TextKey] : candidate with { TextKey = keys[candidate.TextKey] };
+
+        return previous with
+        {
+            Placements = [.. previous.Placements.Select(Remap)],
+            Components = [.. previous.Plans.Select(plan => plan with
+            {
+                TextKeys = [.. plan.TextKeys.Select(key => keys[key])],
+                Chosen = [.. plan.Chosen.Select(Remap)],
+            })],
+        };
+    }
+
     private static void PrepareBatch(Batch batch)
     {
         foreach (var chain in batch.Chains)
@@ -183,14 +262,12 @@ internal static partial class LabelBatchLayout
             {
                 int idx = sequence[k];
                 LayoutLabel current = batch.Labels[idx];
-                double curCenter = current.Origin.Dot(current.Along);
-                double curHalf = current.Length * 0.5;
                 double minAlong = k == 0
                     ? double.NegativeInfinity
-                    : Math.Min(curCenter - curHalf, GetSegmentStart(batch.Labels[sequence[k - 1]], current.Along));
+                    : Math.Min(GetSegmentStart(current, current.Along), GetSegmentStart(batch.Labels[sequence[k - 1]], current.Along));
                 double maxAlong = k == sequence.Length - 1
                     ? double.PositiveInfinity
-                    : Math.Max(curCenter + curHalf, GetSegmentEnd(batch.Labels[sequence[k + 1]], current.Along));
+                    : Math.Max(GetSegmentEnd(current, current.Along), GetSegmentEnd(batch.Labels[sequence[k + 1]], current.Along));
                 batch.AdjacentAlongBounds[idx] = (minAlong, maxAlong);
             }
 
@@ -219,14 +296,11 @@ internal static partial class LabelBatchLayout
         }
 
         BuildObstacleIndexes(batch);
-        if (batch.DimensionLines is (var lines, var index))
-        {
-            for (int i = 0; i < lines.Count; i++)
-            {
-                index.Add(i, lines[i].Frame.Bounds);
-            }
-        }
     }
+
+    private static double GetSegmentStart(LayoutLabel label, LabelPoint along) => label.Origin.Dot(along) - (label.Length * 0.5);
+
+    private static double GetSegmentEnd(LayoutLabel label, LabelPoint along) => label.Origin.Dot(along) + (label.Length * 0.5);
 
     private static void AddToList(Dictionary<int, List<int>> lists, int key, int value)
     {
@@ -261,7 +335,6 @@ internal static partial class LabelBatchLayout
         internal required bool[] Competing { get; init; }
         internal required PlanXyIndex Placed { get; init; }
         internal required PlanXyIndex FreeCountIndex { get; init; }
-        internal required int[] FreeCounts { get; init; }
         internal required LabelCandidate?[] Previous { get; init; }
         internal required List<int>[] Dependents { get; init; }
         internal required ILookup<int, int> StackGroups { get; init; }
@@ -281,7 +354,6 @@ internal static partial class LabelBatchLayout
             Competing = FindCompetingLabels(batch),
             Placed = new PlanXyIndex(cellSize),
             FreeCountIndex = new PlanXyIndex(cellSize),
-            FreeCounts = [.. Enumerable.Repeat(-1, order.Length)],
             Previous = new LabelCandidate?[order.Length],
             Dependents = FindFreeCountDependents(batch),
             StackGroups = Enumerable.Range(0, batch.Labels.Count)
@@ -318,13 +390,26 @@ internal static partial class LabelBatchLayout
         return false;
     }
 
-    private static void PlaceNextLabel(Batch batch, int i, PlanXyIndex placed, bool[] done)
+    // Подпись можно попытаться пристроить только к её паре; после обработки обеих она уже не разместится.
+    private static void CountPermanent(Batch batch, int i, bool[] done)
     {
-        if (done[i])
+        if (!done[i] || batch.Permanent[i] || batch.Placements[i] is not null)
         {
             return;
         }
 
+        int partner = batch.Roles[i].GroupPartnerIndex;
+        if (partner >= 0 && !done[partner])
+        {
+            return;
+        }
+
+        batch.Permanent[i] = true;
+        batch.PermanentUnresolved++;
+    }
+
+    private static void PlaceNextLabel(Batch batch, int i, PlanXyIndex placed, bool[] done)
+    {
         done[i] = true;
         batch.Traces[i].Rank = batch.Processed++;
         bool alreadyIndexed = PlaceLabel(batch, i, placed);
@@ -394,9 +479,7 @@ internal static partial class LabelBatchLayout
         var placedKeys = new List<string>();
         var placedChosen = new List<LabelCandidate?>();
         var unresolvedKeys = new List<string>();
-        var unresolvedChosen = new List<LabelCandidate?>();
         int byObstacle = 0, byPlaced = 0;
-        int unresolved = 0;
         for (int i = 0; i < batch.Placements.Length; i++)
         {
             string key = batch.Defaults[i].TextKey;
@@ -407,9 +490,7 @@ internal static partial class LabelBatchLayout
                 continue;
             }
 
-            unresolved++;
             unresolvedKeys.Add(key);
-            unresolvedChosen.Add(null);
             byObstacle += batch.Traces[i].ByObstacle;
             byPlaced += batch.Traces[i].ByPlaced;
         }
@@ -425,12 +506,12 @@ internal static partial class LabelBatchLayout
             LabelRejectReason reason = byPlaced > byObstacle ? LabelRejectReason.TextBlocked
                 : byObstacle > 0 ? LabelRejectReason.ObstacleBlocked
                 : LabelRejectReason.NoCandidate;
-            components.Add(new LabelComponentPlan(unresolvedKeys, unresolvedChosen, reason));
+            components.Add(new LabelComponentPlan(unresolvedKeys, new LabelCandidate?[unresolvedKeys.Count], reason));
         }
 
         int candidateCount = Enumerable.Range(0, batch.Created.Length)
             .Sum(i => Math.Max(batch.Created[i]?.Count ?? 0, batch.CandidateCounts[i]));
 
-        return new LabelLayoutResult(batch.Placements, unresolved, components, batch.ObstacleHits, candidateCount, batch.PlacedConflictChecks, batch.OversizedObstacleCount, batch.Traces);
+        return new LabelLayoutResult(batch.Placements, unresolvedKeys.Count, components, batch.ObstacleHits, candidateCount, batch.PlacedConflictChecks, batch.OversizedObstacleCount, batch.Traces);
     }
 }

@@ -112,6 +112,7 @@
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.Search.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.Search.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelCandidates.cs" Link="AutoDimensionModule\TextLayout\LabelCandidates.cs" />
+        <Compile Include="..\AutoDimensionModule\TextLayout\LabelChainKeys.cs" Link="AutoDimensionModule\TextLayout\LabelChainKeys.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelClassifier.cs" Link="AutoDimensionModule\TextLayout\LabelClassifier.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelForecast.cs" Link="AutoDimensionModule\TextLayout\LabelForecast.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelGeometry.cs" Link="AutoDimensionModule\TextLayout\LabelGeometry.cs" />

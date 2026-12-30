@@ -11,8 +11,6 @@ namespace AutoDimensionModule.Rooms;
 
 internal static class RoomLineReach
 {
-    private const double RoomHoleGridMaxReachMm = 3000.0;
-    private const double BrickworkGridMaxReachMm = 1500.0;
     private const double DistanceEpsilon = 1e-9;
 
     internal readonly record struct Limits(double MinHalfWidth, double MaxReach, double WallMaxReach, double PastWall, double HalfSquare, double PerimeterHalfSquare)
@@ -108,8 +106,8 @@ internal static class RoomLineReach
 
     private static double? GetForwardGridMaxDistance(BoundaryWeight weight) => weight switch
     {
-        BoundaryWeight.RoomHole => UnitManager.MmToFoot(RoomHoleGridMaxReachMm),
-        BoundaryWeight.Brickwork => UnitManager.MmToFoot(BrickworkGridMaxReachMm),
+        BoundaryWeight.RoomHole => UnitManager.MmToFoot(DimensionThresholds.RoomHoleGridMaxReachMm),
+        BoundaryWeight.Brickwork => UnitManager.MmToFoot(DimensionThresholds.BrickworkGridMaxReachMm),
         _ => null,
     };
 
