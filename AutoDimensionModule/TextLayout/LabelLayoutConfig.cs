@@ -72,6 +72,10 @@ internal static class LabelLayoutConfig
     internal const int MaxRows = 5;
     internal const int TwoSidedRows = 3;
 
+    // С этого ряда подпись считается уехавшей далеко: после расстановки ей ищется место ближе.
+    internal const int FarRow = 3;
+    internal const double PullStepHeightFactor = 0.1;
+
     internal static double CalculateDefaultAlongPitch(double proxyHeight) => proxyHeight * AlongPitchHeightFactor;
 
     // Шаг 1 = ширина эталона W, дальше +alongPitch.

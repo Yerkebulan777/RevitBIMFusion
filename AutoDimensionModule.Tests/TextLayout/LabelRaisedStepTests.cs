@@ -38,6 +38,27 @@ public sealed class LabelRaisedStepTests
     }
 
     [Fact]
+    public void FarLabelMovesIntoCloserGapBetweenSteps()
+    {
+        var origin = new LabelPoint(0, 0);
+        var label = new LayoutLabel(0, 0, 0, 0.7, origin, origin, new LabelPoint(1, 0), new LabelPoint(0, 1), 3, 1);
+        // Рядом свободен только просвет x −0,2…3,1: обычные шаги (от ширины текста) в него не попадают.
+        XyBox[] obstacles =
+        [
+            new(-20, 0.1, -0.2, 3.9),
+            new(3.1, 0.1, 20, 3.9),
+            new(-20, -20, 20, -0.1),
+        ];
+
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels([label], [[.. obstacles.Select(LabelQuad.FromBox)]]);
+
+        LabelCandidate chosen = Assert.IsType<LabelCandidate>(result.Placements[0]);
+        Assert.Equal(1, chosen.Row);
+        Assert.InRange(chosen.AlongShift, 1.3 - 1e-9, 1.6 + 1e-9);
+        Assert.All(obstacles, obstacle => Assert.False(chosen.Box.Intersects(obstacle)));
+    }
+
+    [Fact]
     public void OwnSideRowsComeBeforeOppositeSide()
     {
         var origin = new LabelPoint(0, 0);

@@ -209,6 +209,41 @@ internal static class LabelCandidates
         }
     }
 
+    // Места ближе distance хотя бы на шаг вдоль линии, от ближних к дальним; сдвиги мельче, чем у обычных слотов,
+    // но не меньше шага: у подписи в ряду выноска должна быть видна.
+    internal static IEnumerable<LabelCandidate> EnumerateCloser(LayoutLabel label, LabelCandidate current, double distance)
+    {
+        double limit = distance - label.AlongPitch;
+        double pullStep = LabelLayoutConfig.PullStepHeightFactor * label.Height;
+        var spots = new List<(double Distance, int Row, int Side, double Along)>();
+        for (int row = 1; row <= current.Row; row++)
+        {
+            double across = LabelLayoutConfig.CalculateRowOffset(row, label.Height, label.RowPitch);
+            for (int step = 0; ; step++)
+            {
+                double along = label.AlongPitch + (step * pullStep);
+                double spotDistance = RoundPreference(Math.Sqrt((along * along) + (across * across)));
+                if (spotDistance > limit)
+                {
+                    break;
+                }
+
+                foreach (int side in new[] { 1, -1 })
+                {
+                    spots.Add((spotDistance, row, side, along));
+                    spots.Add((spotDistance, row, side, -along));
+                }
+            }
+        }
+
+        // При равном расстоянии — своя сторона линии, затем сдвиг в ту же сторону, что и сейчас.
+        return spots
+            .OrderBy(static spot => spot.Distance)
+            .ThenByDescending(static spot => spot.Side)
+            .ThenByDescending(spot => spot.Along * current.AlongShift)
+            .Select(spot => CreateColumnCandidate(label, current with { Side = spot.Side }, spot.Row, spot.Along));
+    }
+
     private static double CalculateAlongFromOrigin(LayoutLabel label, double alongShift) =>
         Math.Abs(RoundPreference((label.DefaultPosition - label.Origin).Dot(label.Along)) + alongShift);
 

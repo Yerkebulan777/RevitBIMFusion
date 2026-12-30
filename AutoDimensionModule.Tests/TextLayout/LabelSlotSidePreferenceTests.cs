@@ -56,9 +56,9 @@ public sealed class LabelSlotSidePreferenceTests
 
         LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [.. chain.Select(_ => walls)]);
 
-        // A column could climb to own row 4 while row 3 on the other side is still free.
+        // A column could climb to own row 4 while the other side is still free; the final pull takes the nearest free spot there.
         Assert.Equal(0, result.UnresolvedCount);
-        Assert.Equal((3, -1), (result.Placements[2]!.Row, result.Placements[2]!.Side));
+        Assert.Equal((1, -1), (result.Placements[2]!.Row, result.Placements[2]!.Side));
     }
 
     [Fact]

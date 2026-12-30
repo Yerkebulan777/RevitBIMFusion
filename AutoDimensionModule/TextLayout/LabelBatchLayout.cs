@@ -409,6 +409,7 @@ internal static partial class LabelBatchLayout
             UpdateFreeCountsAfterPlacement(batch, first, ctx);
         }
 
+        PullFarLabelsCloser(batch, ctx.Placed);
         return false;
     }
 

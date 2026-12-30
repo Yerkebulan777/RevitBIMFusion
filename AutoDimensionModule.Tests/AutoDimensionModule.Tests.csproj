@@ -108,6 +108,7 @@
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelApply.cs" Link="AutoDimensionModule\TextLayout\LabelApply.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.Conflicts.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.Conflicts.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.Order.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.Order.cs" />
+        <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.Pull.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.Pull.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.Repair.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.Repair.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.Search.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.Search.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelBatchLayout.cs" Link="AutoDimensionModule\TextLayout\LabelBatchLayout.cs" />
