@@ -1,6 +1,6 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Selection;
 using RevitUtils.Helpers;
 using Xunit;
 

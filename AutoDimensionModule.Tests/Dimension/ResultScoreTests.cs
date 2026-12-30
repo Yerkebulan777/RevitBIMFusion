@@ -1,5 +1,5 @@
-﻿using AutoDimensionModule.Core;
-using AutoDimensionModule.Services;
+﻿using AutoDimensionModule.Lines;
+using AutoDimensionModule.Merging;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;

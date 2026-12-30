@@ -1,5 +1,5 @@
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Dimensions;
+using AutoDimensionModule.Planning;
 using GeometryUtils;
 using Xunit;
 

@@ -1,5 +1,5 @@
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
+using AutoDimensionModule.Journal;
+using AutoDimensionModule.Lines;
 using RevitUtils.Helpers;
 using Xunit;
 

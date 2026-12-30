@@ -1,7 +1,7 @@
 using System.IO;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using AutoDimensionModule.Core;
+using AutoDimensionModule.Pipeline;
 using CommonUtils.Logging;
 using Microsoft.Extensions.Logging;
 using RevitUtils.Failures;

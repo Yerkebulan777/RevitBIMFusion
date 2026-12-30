@@ -1,4 +1,5 @@
-using AutoDimensionModule.Core;
+using AutoDimensionModule.Selection;
+using AutoDimensionModule.Settings;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;

@@ -1,4 +1,4 @@
-using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.TextLayout;
 using RevitUtils.Helpers;
 using Xunit;
 

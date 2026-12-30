@@ -1,8 +1,8 @@
-using AutoDimensionModule.Core;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Data;
+using AutoDimensionModule.Copy;
 
 namespace AutoDimensionModule.Ui;
 

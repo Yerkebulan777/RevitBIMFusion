@@ -50,4 +50,4 @@
 
 ## Код
 
-`AutoDimensionModule/Services/TextLayout/`: `LabelClassifier` (категории) → `LabelCandidates` (слоты) → `LabelBatchLayout` (выбор и перестановки) → `LabelApply` (запись). Размеры рамки, шаги и пределы — `LabelLayoutConfig`.
+`AutoDimensionModule/TextLayout/`: `LabelClassifier` (категории) → `LabelCandidates` (слоты) → `LabelBatchLayout` (выбор и перестановки) → `LabelApply` (запись). Размеры рамки, шаги и пределы — `LabelLayoutConfig`.

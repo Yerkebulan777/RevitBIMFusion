@@ -1,0 +1,160 @@
+using Autodesk.Revit.DB;
+using RevitUtils.Helpers;
+
+namespace AutoDimensionModule.Settings;
+
+public static partial class DimLineStyles
+{
+    internal static readonly string[] LineSnapshots = [.. DimensionSettingsCatalog.OrderedStages.Where(static stage => stage.Step != DimStep.Creation).Select(static stage => stage.LayerName)];
+
+    public static readonly string[] All = [.. LineSnapshots, Text];
+
+    private static readonly DimStep[] _allSteps = (DimStep[])Enum.GetValues(typeof(DimStep));
+
+    private static readonly string[] _former =
+    [
+        "14 DIM SharedMerge",
+        "14 DIM ShortMerge",
+        "15 DIM Placement",
+        "16 DIM Text",
+        "16 DIM Creation",
+        "17 DIM Analysis",
+        "14 DIM References",
+        "16 DIM Analysis",
+        "05 DIM Weight",
+        "06 DIM Offset",
+        "07 DIM RoomMerge",
+        "08 DIM Extend",
+        "10 DIM CrossMerge",
+        "11 DIM LineSelection",
+        "13 DIM Text",
+        "14 DIM Analysis",
+        "16 DIM Lines",
+        "13 DIM Lines",
+        "15 DIM Analysis",
+        "03 DIM Finish",
+        "04 DIM Weight",
+        "05 DIM Offset",
+        "06 DIM RoomMerge",
+        "07 DIM Extend",
+        "08 DIM SmallRoom",
+        "09 DIM Faces",
+        "07 DIM SmallRoom",
+        "08 DIM Faces",
+        "09 DIM Extend",
+        "11 DIM Winner",
+        "12 DIM DupRef",
+        "07 DIM Faces",
+        "08 DIM LongMerge",
+        "09 DIM LongMerge",
+        "09 DIM CrossMerge",
+        "12 DIM Extend",
+        "12 DIM Winner",
+        "13 DIM DupRef",
+        "15 DIM ExtendAfterMerge",
+        "10 DIM Winner",
+        "11 DIM DupRef",
+        "04 DIM Gap",
+        "10 DIM Continue",
+        "08 DIM Weight",
+        "08 DIM CrossMerge",
+        "09 DIM Continue",
+        "10 DIM Nested",
+        "10 DIM Opposite",
+        "09 DIM Nested",
+        "11 DIM Opposite",
+        "09 DIM Holes",
+        "10 DIM Holes",
+        "10 DIM Shared",
+        "11 DIM Nested",
+        "11 DIM Holes",
+        "11 DIM Shared",
+        "12 DIM Opposite",
+        "11 DIM Stage",
+        "11 DIM Place",
+        "11 DIM Proxy",
+        "11 DIM Reject",
+        "11 DIM Obstacle",
+        "11 DIM Leader",
+        "08 DIM Nested",
+        "09 DIM Opposite",
+        "11 DIM Continue",
+        "12 DIM Shared",
+        "12 DIM Extra",
+        "13 DIM Extra",
+        "13 DIM Cull",
+        "09 DIM Winner",
+        "16 DIM SmallWinner",
+        "07 DIM SmallWinner",
+        "05 DIM RoomMerge",
+        "10 DIM LongMerge",
+        "12 DIM LineSelection",
+        "10 DIM SmallRoom",
+    ];
+
+    internal static readonly string[] Previous;
+
+    static DimLineStyles()
+        => Previous = [.. All, .. RenumberedLayers.Select(static layer => layer.Name), .. _former];
+
+    internal static void EnsureAll(Document doc)
+    {
+        CategoryNameMap subCategories = doc.Settings.Categories
+            .get_Item(BuiltInCategory.OST_Lines)
+            .SubCategories;
+        foreach (string style in All)
+        {
+            if (subCategories.Contains(style))
+            {
+                continue;
+            }
+
+            _ = DebugLineHelper.EnsureLineStyle(doc, style, GetColor(style));
+            doc.Settings.Categories
+                .get_Item(BuiltInCategory.OST_Lines)
+                .SubCategories
+                .get_Item(style)
+                .SetLineWeight(5, GraphicsStyleType.Projection);
+        }
+    }
+
+    internal static string GetLayerName(DimStep step) => DimensionSettingsCatalog.GetStage(step).LayerName;
+
+    internal static bool TryGetStep(string style, out DimStep step)
+    {
+        foreach (DimStep candidate in _allSteps)
+        {
+            if (GetLayerName(candidate) == style
+                || DimensionSettingsCatalog.GetStageLogTitle(candidate).Equals(style, StringComparison.OrdinalIgnoreCase))
+            {
+                step = candidate;
+                return true;
+            }
+        }
+
+        step = default;
+        return false;
+    }
+
+    internal static string GetStageTitle(string section)
+        => TryGetStep(section, out DimStep step)
+            ? DimensionSettingsCatalog.GetStageNumber(step) + " " + DimensionSettingsCatalog.GetStageLogTitle(step)
+            : section;
+
+    internal static Color GetColor(string style)
+        => style switch
+        {
+            Contour => new Color(90, 90, 90),
+            Perim => new Color(0, 0, 220),
+            Rooms => new Color(0, 170, 170),
+            Faces => new Color(80, 70, 170),
+            Extend => new Color(140, 40, 190),
+            Planning => new Color(100, 70, 200),
+            References => new Color(150, 80, 20),
+            CrossMerge => new Color(190, 0, 120),
+            SmallRoom => new Color(70, 130, 180),
+            Text => new Color(0, 170, 220),
+            _ => new Color(200, 0, 0),
+        };
+
+}

@@ -1,7 +1,8 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Merging;
+using AutoDimensionModule.Selection;
+using AutoDimensionModule.Settings;
 using Xunit;
 using static AutoDimensionModule.Tests.MergeAxisScoreTests;
 using static AutoDimensionModule.Tests.TestUnits;

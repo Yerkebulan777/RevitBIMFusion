@@ -1,5 +1,5 @@
-using AutoDimensionModule.Core;
 using System.Xml.Linq;
+using AutoDimensionModule.Settings;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;

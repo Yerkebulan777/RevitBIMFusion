@@ -1,5 +1,6 @@
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Perimeter;
+using AutoDimensionModule.Rooms;
+using AutoDimensionModule.Settings;
 using RevitUtils.Helpers;
 using static AutoDimensionModule.Tests.TestUnits;
 using Xunit;

@@ -1,7 +1,10 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Merging;
+using AutoDimensionModule.Planning;
+using AutoDimensionModule.Rooms;
+using AutoDimensionModule.Settings;
+using AutoDimensionModule.Walls;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;

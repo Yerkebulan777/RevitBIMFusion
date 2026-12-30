@@ -1,4 +1,5 @@
-using AutoDimensionModule.Core;
+using AutoDimensionModule.Settings;
+
 
 namespace AutoDimensionModule.Tests;
 

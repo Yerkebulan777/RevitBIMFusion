@@ -1,4 +1,4 @@
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Lines;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;

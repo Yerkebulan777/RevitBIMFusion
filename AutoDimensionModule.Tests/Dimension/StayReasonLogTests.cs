@@ -1,4 +1,4 @@
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Merging;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;

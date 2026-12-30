@@ -1,5 +1,5 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Walls;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Tests;

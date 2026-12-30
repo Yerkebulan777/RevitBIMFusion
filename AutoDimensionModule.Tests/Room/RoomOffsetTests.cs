@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
+using AutoDimensionModule.Journal;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Settings;
 using GeometryUtils;
 using Xunit;
 

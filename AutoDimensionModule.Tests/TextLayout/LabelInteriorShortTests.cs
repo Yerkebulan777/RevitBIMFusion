@@ -1,5 +1,5 @@
-using AutoDimensionModule.Services;
-using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.TextLayout;
 using RevitUtils.Helpers;
 using Xunit;
 using static AutoDimensionModule.Tests.LabelLayoutTestKit;

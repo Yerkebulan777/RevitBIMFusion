@@ -1,7 +1,7 @@
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services;
 using static AutoDimensionModule.Tests.MergeAxisScoreTests;
 using static AutoDimensionModule.Tests.TestUnits;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Merging;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;

@@ -1,6 +1,8 @@
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Merging;
+using AutoDimensionModule.Selection;
+using AutoDimensionModule.Walls;
+
 
 namespace AutoDimensionModule.Tests;
 

@@ -1,4 +1,4 @@
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Perimeter;
 using GeometryUtils;
 using Xunit;
 

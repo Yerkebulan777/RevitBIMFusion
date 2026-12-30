@@ -1,4 +1,4 @@
-using AutoDimensionModule.Models;
+using AutoDimensionModule.Lines;
 using Xunit;
 using static AutoDimensionModule.Tests.MergeAxisScoreTests;
 

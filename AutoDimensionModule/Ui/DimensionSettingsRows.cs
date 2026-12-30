@@ -1,5 +1,5 @@
-using AutoDimensionModule.Core;
 using System.ComponentModel;
+using AutoDimensionModule.Settings;
 
 namespace AutoDimensionModule.Ui;
 

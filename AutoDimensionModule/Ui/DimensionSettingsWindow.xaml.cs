@@ -1,6 +1,3 @@
-using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Services;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
@@ -8,6 +5,9 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using Autodesk.Revit.DB;
+using AutoDimensionModule.Pipeline;
+using AutoDimensionModule.Settings;
 
 namespace AutoDimensionModule.Ui;
 

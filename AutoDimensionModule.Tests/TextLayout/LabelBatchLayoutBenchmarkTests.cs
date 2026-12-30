@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.TextLayout;
 using Xunit;
 using Xunit.Abstractions;
 

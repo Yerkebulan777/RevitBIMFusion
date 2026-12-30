@@ -1,7 +1,7 @@
-using AutoDimensionModule.Core;
-using Xunit;
-using AutoDimensionModule.Models;
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Selection;
+using Xunit;
 
 namespace AutoDimensionModule.Tests;
 

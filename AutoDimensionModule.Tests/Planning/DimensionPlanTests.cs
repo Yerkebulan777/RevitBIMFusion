@@ -1,8 +1,13 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services;
-using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.Dimensions;
+using AutoDimensionModule.Journal;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Merging;
+using AutoDimensionModule.Pipeline;
+using AutoDimensionModule.Planning;
+using AutoDimensionModule.Selection;
+using AutoDimensionModule.TextLayout;
+using AutoDimensionModule.Walls;
 using Xunit;
 using static AutoDimensionModule.Tests.MergeAxisScoreTests;
 using static AutoDimensionModule.Tests.TestUnits;

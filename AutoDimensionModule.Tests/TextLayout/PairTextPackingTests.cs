@@ -1,6 +1,5 @@
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Services;
-using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.TextLayout;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;

@@ -1,5 +1,6 @@
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Planning;
+using AutoDimensionModule.Selection;
+using AutoDimensionModule.Settings;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;
@@ -452,7 +453,7 @@ public class PlanSearchTests
             DimensionThresholds.DimLineScoreTieShare = 0;
             int[] bands = OppositePass.GetScoreBands([5, 5], i => [1 - i]);
             Assert.Equal([0, 0], bands);
-            var line = new AutoDimensionModule.Models.DimLine(Autodesk.Revit.DB.XYZ.BasisX, Autodesk.Revit.DB.XYZ.BasisY, 0, 10, 0, []);
+            var line = new AutoDimensionModule.Lines.DimLine(Autodesk.Revit.DB.XYZ.BasisX, Autodesk.Revit.DB.XYZ.BasisY, 0, 10, 0, []);
             DuplicateLineFilter.Candidate[] candidates = [new([1], ["a", "b"], 5, 1, line), new([1], ["a", "b"], 5, 2, line)];
             Assert.All(DuplicateLineFilter.SelectSurvivingLines(candidates), decision => Assert.Null(decision.Removal));
             PlanResult result = Run([Chain(1, 0, 100) with { Score = 5 }, Chain(2, 0, 100) with { Score = 5 }],

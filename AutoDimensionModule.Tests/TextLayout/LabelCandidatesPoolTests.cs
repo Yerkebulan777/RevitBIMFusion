@@ -1,4 +1,4 @@
-using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.TextLayout;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;

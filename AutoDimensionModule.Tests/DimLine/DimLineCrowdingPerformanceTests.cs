@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Walls;
 using RevitUtils.Helpers;
 using Xunit;
 using Xunit.Abstractions;
@@ -68,7 +68,7 @@ public sealed class DimLineCrowdingPerformanceTests(ITestOutputHelper output)
         {
             TraceId = trace,
             OwnBoundaryElementIds = [new ElementId(host)],
-            Score = Core.DimLineScore.Calculate(3000, [20], new(double.PositiveInfinity, 0)),
+            Score = Lines.DimLineScore.Calculate(3000, [20], new(double.PositiveInfinity, 0)),
         };
 
     private static PlanWallAxes.Axis Wall(long hostId, double yMm, double halfWidthMm)

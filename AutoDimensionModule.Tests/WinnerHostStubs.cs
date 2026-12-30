@@ -1,7 +1,9 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Planning;
+using AutoDimensionModule.Rooms;
+using AutoDimensionModule.Settings;
+using AutoDimensionModule.TextLayout;
 
 namespace AutoDimensionModule.Tests
 {
@@ -10,7 +12,7 @@ namespace AutoDimensionModule.Tests
     public sealed class DimLineJournalCollection;
 }
 
-namespace AutoDimensionModule.Core
+namespace AutoDimensionModule.Journal
 {
     internal static class DimLineJournal
     {
@@ -38,7 +40,7 @@ namespace AutoDimensionModule.Core
     }
 }
 
-namespace AutoDimensionModule.Services
+namespace AutoDimensionModule.Selection
 {
     internal sealed class DimensionReferenceCounter : IDimLineMeasurer
     {
@@ -98,7 +100,10 @@ namespace AutoDimensionModule.Services
             return PairTextPacking.PackTextRows(line.ReferenceAlongFt, frame, metrics, characters);
         }
     }
+}
 
+namespace AutoDimensionModule.Lines
+{
     internal static class BoundaryWeightResolver
     {
         public static (BoundaryWeight Weight, string Why) ResolveWeightWithReason(Element? element, View view)

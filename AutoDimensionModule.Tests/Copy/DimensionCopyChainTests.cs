@@ -1,6 +1,4 @@
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Copy;
 using RevitUtils.Helpers;
 using Xunit;
 

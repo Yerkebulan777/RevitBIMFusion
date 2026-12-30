@@ -1,6 +1,6 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Services;
-using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.TextLayout;
 using RevitUtils.Helpers;
 using Xunit;
 

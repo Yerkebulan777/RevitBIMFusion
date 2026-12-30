@@ -1,5 +1,5 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
+using AutoDimensionModule.Pipeline;
 using Xunit;
 
 namespace AutoDimensionModule.Tests;

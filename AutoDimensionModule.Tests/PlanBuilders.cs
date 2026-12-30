@@ -1,6 +1,7 @@
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Services;
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Planning;
+using AutoDimensionModule.Rooms;
+using AutoDimensionModule.Walls;
 
 namespace AutoDimensionModule.Tests;
 

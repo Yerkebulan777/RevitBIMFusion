@@ -1,5 +1,5 @@
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.Planning;
+using AutoDimensionModule.TextLayout;
 using Xunit;
 using static AutoDimensionModule.Tests.TestChains;
 

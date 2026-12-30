@@ -1,8 +1,8 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services;
-using AutoDimensionModule.Services.TextLayout;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Rooms;
+using AutoDimensionModule.TextLayout;
+using AutoDimensionModule.Walls;
 using RevitUtils.Helpers;
 using static AutoDimensionModule.Tests.TestUnits;
 using Xunit;

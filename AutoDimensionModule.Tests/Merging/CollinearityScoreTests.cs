@@ -1,8 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using AutoDimensionModule.Core;
-using AutoDimensionModule.Models;
-using AutoDimensionModule.Services;
+using AutoDimensionModule.Journal;
+using AutoDimensionModule.Lines;
+using AutoDimensionModule.Merging;
+using AutoDimensionModule.Selection;
 using Xunit;
 using static AutoDimensionModule.Tests.TestUnits;
 using static AutoDimensionModule.Tests.MergeAxisScoreTests;
