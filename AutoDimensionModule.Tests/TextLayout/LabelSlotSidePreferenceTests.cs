@@ -36,16 +36,14 @@ public sealed class LabelSlotSidePreferenceTests
     }
 
     [Fact]
-    public void OppositeRowsTwoAndThreeFollowOwnRowsFourAndFive()
+    public void RaisedRowsAlternateSidesUpToRowThreeThenGoFurtherOnOwnSide()
     {
-        LayoutLabel label = RowShortLabel();
         var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
-        List<LabelCandidate> slots = [.. LabelCandidates.BuildCandidates(label, role)];
+        IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(RowShortLabel(), role);
 
-        LabelCandidate ownRow5 = slots.First(c => c.Side > 0 && c.Row == 5 && c.Step == 1 && c.AlongShift > 0);
-        LabelCandidate oppositeRow2 = slots.First(c => c.Side < 0 && c.Row == 2 && c.Step == 1 && c.AlongShift > 0);
-        Assert.True(LabelCandidates.ComparePreference(ownRow5, oppositeRow2) < 0);
-        Assert.True(slots.IndexOf(ownRow5) < slots.IndexOf(oppositeRow2));
+        var order = slots.Where(c => c.Row > 0).Select(c => (c.Side, c.Row)).Distinct();
+
+        Assert.Equal([(1, 1), (-1, 1), (1, 2), (-1, 2), (1, 3), (-1, 3), (1, 4), (1, 5)], order);
     }
 
     [Fact]

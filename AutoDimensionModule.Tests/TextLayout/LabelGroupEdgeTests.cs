@@ -26,15 +26,15 @@ public sealed class LabelGroupEdgeTests
 
         var slots = LabelCandidates.BuildCandidates(chain[2], role);
         Assert.DoesNotContain(slots, candidate => candidate.Row == 0);
-        // Row order for IsolatedShort/RowShort: +1 (10), -1 (10), +2 (10), +3 (10), +4(1..3: 6), +5(1..3: 6), -2(1..3: 6), -3(1..3: 6).
+        // Row order for IsolatedShort/RowShort: +1 (10), -1 (10), +2 (10), -2(1..3: 6), +3 (10), -3(1..3: 6), +4(1..3: 6), +5(1..3: 6).
         Assert.Equal((1, 1), (slots[0].Row, slots[0].Side));
         Assert.Equal((1, -1), (slots[10].Row, slots[10].Side));
         Assert.Equal((2, 1), (slots[20].Row, slots[20].Side));
-        Assert.Equal((3, 1), (slots[30].Row, slots[30].Side));
-        Assert.Equal((4, 1), (slots[40].Row, slots[40].Side));
-        Assert.Equal((5, 1), (slots[46].Row, slots[46].Side));
-        Assert.Equal((2, -1), (slots[52].Row, slots[52].Side));
-        Assert.Equal((3, -1), (slots[58].Row, slots[58].Side));
+        Assert.Equal((2, -1), (slots[30].Row, slots[30].Side));
+        Assert.Equal((3, 1), (slots[36].Row, slots[36].Side));
+        Assert.Equal((3, -1), (slots[46].Row, slots[46].Side));
+        Assert.Equal((4, 1), (slots[52].Row, slots[52].Side));
+        Assert.Equal((5, 1), (slots[58].Row, slots[58].Side));
     }
 
     [Fact]

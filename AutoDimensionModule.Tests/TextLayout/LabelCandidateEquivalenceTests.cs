@@ -145,7 +145,7 @@ public sealed class LabelCandidateEquivalenceTests(ITestOutputHelper output)
             }
         }
 
-        foreach ((int side, int row, int maxStep) in new[] { (1, 1, 5), (-1, 1, 5), (1, 2, 5), (1, 3, 5), (1, 4, 3), (1, 5, 3), (-1, 2, 3), (-1, 3, 3) })
+        foreach ((int side, int row, int maxStep) in new[] { (1, 1, 5), (-1, 1, 5), (1, 2, 5), (-1, 2, 3), (1, 3, 5), (-1, 3, 3), (1, 4, 3), (1, 5, 3) })
         {
             for (int step = 1; step <= maxStep; step++)
             {

@@ -33,9 +33,9 @@ internal static class LabelCandidates
     private static readonly RowSpec[] ShortRaisedRows =
     [
         new(1, 1, 5), new(-1, 1, 5),
-        new(1, 2, 5), new(1, 3, 5),
+        new(1, 2, 5), new(-1, 2, LabelLayoutConfig.FarRowMaxAlongSteps),
+        new(1, 3, 5), new(-1, 3, LabelLayoutConfig.FarRowMaxAlongSteps),
         new(1, 4, LabelLayoutConfig.FarRowMaxAlongSteps), new(1, 5, LabelLayoutConfig.FarRowMaxAlongSteps),
-        new(-1, 2, LabelLayoutConfig.FarRowMaxAlongSteps), new(-1, 3, LabelLayoutConfig.FarRowMaxAlongSteps),
     ];
 
     internal static IReadOnlyList<LabelCandidate> BuildCandidates(LayoutLabel label, LabelRole role) =>
