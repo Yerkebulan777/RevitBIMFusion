@@ -514,7 +514,7 @@ public sealed class MergeInsideRoomTests
             _ = RoomLineCornerJoin.StitchCorners([Segment(1, along0: 0, along1: 900), Ray(2, angleDeg, offsetMm)]);
 
             string row = Assert.Single(DimLineJournal.Lines);
-            Assert.StartsWith("05 DIM CornerJoin ", row);
+            Assert.StartsWith("04 DIM Rooms ", row);
             if (outcome == "stay angle")
             {
                 // Angle-out pairs are tallied into one row instead of a row per pair.

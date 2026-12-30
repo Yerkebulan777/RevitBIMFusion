@@ -19,7 +19,7 @@ internal static class FaceDuplicateRule
     internal static bool IsSameHost(long firstHostId, long secondHostId, double distanceMm)
         => firstHostId != 0 && firstHostId == secondHostId && Math.Abs(distanceMm) <= DimensionThresholds.FaceHostMm + 1e-9;
 
-    // Stage 12 duplicate rule (independent of BoundaryWeight):
+    // DimStep.Dimensions duplicate rule (independent of BoundaryWeight):
     // same non-zero HostId within FaceHostMm along and 3000 mm across, or geometric within FaceGeometryMm along and 1500 mm across.
     internal static bool IsStage12Duplicate(long firstHostId, long secondHostId, double alongDistanceMm, double perpDistanceMm)
         => firstHostId != 0 && firstHostId == secondHostId

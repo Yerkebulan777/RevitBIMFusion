@@ -213,7 +213,7 @@ internal static class RoomMergePair
             return (preferred, false, string.Empty);
         }
 
-        // Stage 08 already tried the farther parent. Only wall clearance applies here.
+        // The room merge already tried the farther parent. Only wall clearance applies here.
         var onLine = pair.CreateSpanAtOffset(Math.Min(pair.Frame.PerpOffset, pair.ItemPerpOffset));
         if (onLine.PerpOffset != preferred.PerpOffset && FindNearbyWallBlock(pair, onLine, walls) is null)
         {
@@ -435,7 +435,7 @@ internal static class RoomMergePair
 
     // ReferenceAlongFt and ReferenceOwners are sorted together by the measurer.
     // An intervening reference (including a grid) breaks adjacency.
-    // Стадии 08 и 09 и малое помещение: пролёт между гранями линий со встречными нормалями по замеренным граням. На 11 и 12 предела пролёта нет.
+    // Склейка помещения, DimStep.SmallRoom и малое помещение: пролёт между гранями линий со встречными нормалями по замеренным граням. На CrossMerge и Dimensions предела пролёта нет.
     internal static string? GetMeasuredSegmentRejection(DimLine line, ILookup<long, PlanWallAxes.Axis> own)
     {
         if (line.OpposingParents.Length == 0 || line.ReferenceOwners.Count != line.ReferenceAlongFt.Count)
@@ -629,7 +629,7 @@ internal static class RoomMergePair
             return "outside own wall range";
         }
 
-        // The range only pre-filters wall distance: stage 08 passes no own walls and checks clearance only.
+        // The range only pre-filters wall distance: the room merge passes no own walls and checks clearance only.
         if (own is not null && GetOwnWallRejectionReason(pair.Frame, pair.Item, axis.PerpOffset, own, logSection) is string ownMiss)
         {
             return ownMiss;
@@ -896,7 +896,7 @@ internal static class RoomMergePair
             return basePair with { Common = facesShare };
         }
 
-        // Касание торцов — тот же вдоль-осевой признак пары, что и отбор кандидатов на этапе 12 (SharedFaceMerger.EndsMeet): +1 в Common, иначе −1 (нейтрально для максимума).
+        // Касание торцов — тот же вдоль-осевой признак пары, что и отбор кандидатов на DimStep.Dimensions (SharedFaceMerger.EndsMeet): +1 в Common, иначе −1 (нейтрально для максимума).
         bool endsTouch = VectorHelper.IsParallel(left.Direction, right.Direction) && pair.AreEndsMetMm(DimensionThresholds.CommonEndTouchMm);
         if (!includeDetails && endsTouch)
         {

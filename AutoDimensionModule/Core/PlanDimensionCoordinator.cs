@@ -278,14 +278,11 @@ public static class PlanDimensionCoordinator
     private static void BuildRunContexts(DimensionRunState state, PlanLineDimensioner.GeometryCache geometry)
     {
         state.GridNotes = geometry.GridNotes;
-        foreach (DimStepState step in state.Algorithm.GetStepsInGroup(StageGroup.Preparation))
+        if (state.Algorithm.PerimeterEnabled)
         {
-            if (step.Enabled && state.Algorithm.PerimeterEnabled)
-            {
-                DimensionRunProfile.MeasureDuration(DimensionSettingsCatalog.GetStage(step.Step).Title, () => geometry.LoadWalls(state.Doc, state.Hosts!));
-                DimLineJournal.LogStageMessage(DimLineStyles.Faces, $"cached {geometry.WallCount} walls ({geometry.SideFaceCount} side faces, {geometry.SolidFaceCount} solid faces)");
-                DimLineJournal.CaptureSnapshot(DimLineStyles.Faces, rooms: null, state.PerimeterLines);
-            }
+            DimensionRunProfile.MeasureDuration(DimensionSettingsCatalog.GetStage(DimStep.Faces).Title, () => geometry.LoadWalls(state.Doc, state.Hosts!));
+            DimLineJournal.LogStageMessage(DimLineStyles.Faces, $"cached {geometry.WallCount} walls ({geometry.SideFaceCount} side faces, {geometry.SolidFaceCount} solid faces)");
+            DimLineJournal.CaptureSnapshot(DimLineStyles.Faces, rooms: null, state.PerimeterLines);
         }
 
         var references = new DimensionReferenceCounter(state.View, geometry, state.Hosts!, state.Run, state.LockedOutlines);
@@ -325,7 +322,7 @@ public static class PlanDimensionCoordinator
             return;
         }
 
-        // Merged lines are new, so their references are prepared again; removal already ran in stage 09.
+        // Merged lines are new, so their references are prepared again; removal already ran in DimStep.SmallRoom.
         state.Lines = DimensionRunProfile.MeasureDuration(
             "Reference faces",
             () => DuplicateLineSelection.PrepareReferences(state.View, state.Lines, geometry, state.Hosts!, state.Run, state.FaceTable,

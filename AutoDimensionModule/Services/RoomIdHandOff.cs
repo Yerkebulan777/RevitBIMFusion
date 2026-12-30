@@ -7,7 +7,7 @@ using RevitUtils.Helpers;
 namespace AutoDimensionModule.Services;
 
 /// <summary>
-/// Stage 09: hands the parallel-wall Ids of each room line (wall by wall, to the line nearest to that wall) to a parallel line that fully covers it within
+/// DimStep.SmallRoom: hands the parallel-wall Ids of each room line (wall by wall, to the line nearest to that wall) to a parallel line that fully covers it within
 /// <see cref="DimensionThresholds.ParallelWallAxisMaxMm"/>: any other line for rooms up to the pair threshold,
 /// a line without rooms (perimeter) for bigger rooms. Without such a line the Ids stay. Lines are visited in room/line order: a line that
 /// received Ids does not donate, a line that donated does not receive.

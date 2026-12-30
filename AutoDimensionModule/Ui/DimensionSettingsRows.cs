@@ -130,7 +130,7 @@ public sealed class DimensionCategoryRow : StageRow, INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public override string Order => "15";
+    public override string Order => (DimensionSettingsCatalog.OrderedStages[^1].Number + 1).ToString("00");
 
     public override string Name => "Видимость размеров";
 

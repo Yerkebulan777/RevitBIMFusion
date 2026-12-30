@@ -570,7 +570,7 @@ internal static class DimensionReferenceSelection
         return decisions;
     }
 
-    // Грань поперечной стены, пересекающей линию, угловой не считается, даже если Id принят как corner на этапе 05.
+    // Грань поперечной стены, пересекающей линию, угловой не считается, даже если Id принят как corner на сшивке углов.
     private static bool IsCornerFace(DimLine line, Face face)
         => !(face.CrossesLine && face.Host == WitnessHost.Crossing) && line.Adopted.TryGetValue(face.RawId, out string? why) && why == "corner";
 }

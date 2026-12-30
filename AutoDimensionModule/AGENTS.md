@@ -21,6 +21,6 @@
 
 - **Решения — без Revit.** Чтение и запись API держите в сессиях и координаторе, правила — в чистых классах, чтобы их проверял `AutoDimensionModule.Tests`.
 - **Новый порог:** свойство `DimensionThresholds` + строка `DimensionSettingsCatalog.Items`. Производное от порога — вычисляемое свойство, не `static readonly`, иначе Settings не применится. Пороги статичны ([ADR 0001](../Docs/adr/0001-dimension-thresholds-stay-static.md)).
-- **Новый этап:** значение `DimStep`; строка `DimensionSettingsCatalog.Stages` (номер, слой, раздел, `Optional`); имя слоя в `DimLineStyleNames.cs`, прежнее — в `_former`; цвет в `DimLineStyles.GetColor`; запуск в `RoomBoundaryCollector.ApplyRoomStage` или `RoomBoundaryPipeline`; для отключаемого — `IsEnabled`/`SetOptionalStageEnabled`. Затем обновите [таблицу этапов](../Docs/AutoDimension.md#этапы).
+- **Новый этап:** значение `DimStep`; строка `DimensionSettingsCatalog.Stages` (номер, слой, раздел, `Optional`); имя слоя в `DimLineStyleNames.cs`, прежнее — в `RenumberedLayers`; цвет в `DimLineStyles.GetColor`; запуск в `RoomBoundaryCollector.BuildRoomLines` или `RoomBoundaryPipeline`; для отключаемого — `IsEnabled`/`SetOptionalStageEnabled`. Затем обновите [таблицу этапов](../Docs/AutoDimension.md#этапы).
 - **Строка настроек без этапа** (как 15): наследник `StageRow` и свой `DataTemplate` в `DimensionSettingsWindow.xaml`.
 - IFC-контур отделки — через `Nice3point.Revit.Api.RevitAPIIFC`.

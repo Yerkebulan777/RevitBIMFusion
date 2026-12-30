@@ -22,8 +22,8 @@ public sealed class DimensionGroupExecutionTests
         settings.PerimeterEnabled = perimeter;
         settings.RoomsEnabled = rooms;
         settings.DimensionsEnabled = dimensions;
-        settings.DebugEnabled[DimStep.Finish] = true;
-        settings.Shown[DimStep.Finish] = true;
+        settings.DebugEnabled[DimStep.Rooms] = true;
+        settings.Shown[DimStep.Rooms] = true;
         Assert.True(settings.TrySave(path));
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         Assert.Equal(perimeter, loaded.PerimeterEnabled);
@@ -31,15 +31,12 @@ public sealed class DimensionGroupExecutionTests
         Assert.Equal(dimensions, loaded.DimensionsEnabled);
         Assert.Equal(perimeter, loaded.IsGroupEnabled(DimStep.Contour));
         Assert.Equal(perimeter, loaded.IsGroupEnabled(DimStep.Faces));
-        Assert.All(DimensionSettingsCatalog.Stages.Where(stage => stage.Group == StageGroup.Preparation),
-            stage => Assert.Equal(perimeter, loaded.IsGroupEnabled(stage.Step)));
-        Assert.Equal(rooms, loaded.IsGroupEnabled(DimStep.Finish));
-        Assert.Equal(rooms, loaded.IsGroupEnabled(DimStep.CornerJoin));
+        Assert.Equal(rooms, loaded.IsGroupEnabled(DimStep.Rooms));
         Assert.Equal(dimensions, loaded.IsGroupEnabled(DimStep.Creation));
         Assert.True(loaded.IsGroupEnabled(DimStep.Planning));
         Assert.Equal(perimeter && rooms && dimensions, loaded.ReplaceExistingDimensions);
-        Assert.True(loaded.DebugEnabled[DimStep.Finish]);
-        Assert.True(loaded.Shown[DimStep.Finish]);
+        Assert.True(loaded.DebugEnabled[DimStep.Rooms]);
+        Assert.True(loaded.Shown[DimStep.Rooms]);
     }
 
     [Fact]

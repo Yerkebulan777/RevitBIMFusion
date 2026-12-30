@@ -4,7 +4,7 @@ namespace AutoDimensionModule.Services;
 
 /// <summary>
 /// The one minimum-score gate behind <see cref="DimensionThresholds.MergePairMinScore"/> and
-/// <see cref="DimensionThresholds.MergeLineMinScore"/> for plan merge 11 and the stage-12 merges
+/// <see cref="DimensionThresholds.MergeLineMinScore"/> for the CrossMerge and Dimensions merges
 /// (opposing shift normals require a rounded mean of at least <see cref="OpposingLineMinScore"/> = 1).
 /// Comparisons are strict: exactly at a threshold passes.
 /// </summary>

@@ -6,7 +6,7 @@ namespace AutoDimensionModule.Services;
 
 internal static class RoomBoundaryPipeline
 {
-    /// <summary>Builds and scores room lines, then uses the final room Ids for duplicate selection in stage 09.</summary>
+    /// <summary>Builds and scores room lines, then uses the final room Ids for duplicate selection in DimStep.SmallRoom.</summary>
     public static RunLines BuildAndSelectLines(
         ViewPlan view, PlanHostSnapshot hosts, DimensionAlgorithmSettings settings, List<DimLine> perimeterLines,
         PlanLineDimensioner.GeometryCache geometry, DimensionRunContext context)
@@ -23,8 +23,7 @@ internal static class RoomBoundaryPipeline
             collected = DimensionRunProfile.MeasureDuration(
                 "Room bounds",
                 () => RoomBoundaryCollector.CollectBoundaryLines(
-                    RoomBoundaryCollector.GetRoomsOnLevel(view), view, hosts,
-                    [.. settings.GetStepsInGroup(StageGroup.Room)], perimeterLines, scoring));
+                    RoomBoundaryCollector.GetRoomsOnLevel(view), view, hosts, perimeterLines, scoring));
         }
 
         if (collected.IsEmpty || !settings.IsEnabled(DimStep.SmallRoom))
@@ -53,16 +52,16 @@ internal static class RoomBoundaryPipeline
     {
         List<DimLine> lines = input.Rooms;
         List<DimLine> perimeter = input.Perimeter;
-        foreach (DimStepState step in settings.GetStepsInGroup(StageGroup.Plan))
+        foreach (DimStep step in DimensionSettingsCatalog.PlanSteps)
         {
-            if (!step.Enabled)
+            if (!settings.IsEnabled(step))
             {
                 continue;
             }
 
             (lines, perimeter) = DimensionRunProfile.MeasureDuration(
-                DimensionSettingsCatalog.GetStage(step.Step).Title,
-                () => step.Step switch
+                DimensionSettingsCatalog.GetStage(step).Title,
+                () => step switch
                 {
                     DimStep.Extend => new RunLines(RoomLineWallExtender.ExtendLinesToWallsAndGrids(
                         lines, RoomHoleTargetCollector.CollectGridAxes(context.View, hosts.CutElevation), context), perimeter),
@@ -71,7 +70,7 @@ internal static class RoomBoundaryPipeline
                 });
             lines = [.. lines.Select(context.ResolveBoundarySources)];
             perimeter = [.. perimeter.Select(context.ResolveBoundarySources)];
-            DimLineJournal.CaptureSnapshot(DimLineStyles.GetLayerName(step.Step), lines, perimeter);
+            DimLineJournal.CaptureSnapshot(DimLineStyles.GetLayerName(step), lines, perimeter);
         }
 
         List<DimLine> roomLines = DimensionRunProfile.MeasureDuration(
@@ -81,7 +80,7 @@ internal static class RoomBoundaryPipeline
         return new RunLines(Score(roomLines, context), Score(perimeter, context));
     }
 
-    // Attach re-filters the ids of perpendicular-only lines, but EnsureScored keeps their Score. ResolveBoundarySources has already filtered them, so the expected count is 0; a nonzero count means stage 12 reads stale scores.
+    // Attach re-filters the ids of perpendicular-only lines, but EnsureScored keeps their Score. ResolveBoundarySources has already filtered them, so the expected count is 0; a nonzero count means DimStep.Dimensions reads stale scores.
     private static void LogBoundIdsChangedByAttach(IReadOnlyList<DimLine> before, IReadOnlyList<DimLine> after)
     {
         int changed = 0;

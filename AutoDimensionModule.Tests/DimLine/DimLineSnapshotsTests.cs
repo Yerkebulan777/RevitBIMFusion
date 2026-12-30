@@ -28,6 +28,18 @@ public class DimLineSnapshotsTests
     }
 
     [Fact]
+    public void FirstSnapshotPrintsOffsetReason()
+    {
+        var snapshots = new DimLineSnapshots();
+        var traces = new TraceIds();
+        snapshots.Capture("rooms", [Line(traces.Allocate()) with { OffsetWhy = "(base250+gap50)" }]);
+
+        DimLineSnapshots.Batch batch = Assert.Single(snapshots.WritePendingSnapshots(traces).ToArray());
+
+        Assert.Equal(" + Brickwork 1000 mm (base250+gap50)", Assert.Single(batch.Lines).Change);
+    }
+
+    [Fact]
     public void SmallDriftAccumulatesAcrossDrawsAgainstLastSignificantChange()
     {
         var snapshots = new DimLineSnapshots();

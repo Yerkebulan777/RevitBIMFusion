@@ -17,7 +17,15 @@ internal static class RoomBoundaryFilter
                 DimensionThresholds.FinishCollinearMergeMm))];
 
     public static List<DimLine> DropShort(IReadOnlyList<DimLine> lines)
-        => [.. lines.Where(static line => line.MeetsMinimumLength)];
+    {
+        // Отсеянная линия не попадает ни в один снимок, поэтому журнал называет её здесь.
+        foreach (DimLine line in lines.Where(static line => !line.MeetsMinimumLength))
+        {
+            DimLineJournal.LogStageMessage(DimLineStyles.Rooms, $"dropped #{line.TraceId} {DimLineSnapshots.FormatLineFacts(line)}");
+        }
+
+        return [.. lines.Where(static line => line.MeetsMinimumLength)];
+    }
 
     public static List<DimLine> FilterSmallRoomLines(
         IReadOnlyList<DimLine> lines,

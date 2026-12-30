@@ -34,7 +34,7 @@ namespace AutoDimensionModule.Core
 
         internal static bool CornerJoinDebugEnabled { get; set; }
 
-        internal static bool IsDebugEnabled(DimStep step) => step == DimStep.CornerJoin && CornerJoinDebugEnabled;
+        internal static bool IsDebugEnabled(DimStep step) => step == DimStep.Rooms && CornerJoinDebugEnabled;
     }
 }
 

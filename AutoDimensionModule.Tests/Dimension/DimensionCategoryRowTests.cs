@@ -11,7 +11,7 @@ public sealed class DimensionCategoryRowTests
     {
         var row = new DimensionCategoryRow("РАЗМЕРЫ", true);
 
-        Assert.Equal("15", row.Order);
+        Assert.Equal("11", row.Order);
         Assert.Equal(DimensionSettingsCatalog.OrderedStages[^1].Number + 1, int.Parse(row.Order));
         Assert.Equal("РАЗМЕРЫ", row.Section);
         Assert.Equal("Видимость размеров", row.Name);

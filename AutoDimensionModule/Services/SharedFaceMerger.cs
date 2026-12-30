@@ -563,7 +563,7 @@ internal static class SharedFaceMerger
         return false;
     }
 
-    // Грани линии для подбора пар склейки этапа 12: текущие не-Grid грани плюс снятые дубли (RemovedReferenceKeys), по центрам в плане.
+    // Грани линии для подбора пар склейки DimStep.Dimensions: текущие не-Grid грани плюс снятые дубли (RemovedReferenceKeys), по центрам в плане.
     private static XYZ[] PairingFaceCenters(DimensionRunContext context, DimLine line)
     {
         List<PlanLineDimensioner.PickedFace> faces = context.FacesOf(line);

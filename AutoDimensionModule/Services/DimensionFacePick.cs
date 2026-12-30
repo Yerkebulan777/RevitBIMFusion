@@ -110,12 +110,12 @@ internal readonly record struct DimensionFacePick(
         return diff == 0 || Math.Abs(diff) < DimensionThresholds.DimLineScoreTieShare ? left.FaceLength >= right.FaceLength : diff > 0;
     }
 
-    // Ранг по правилу этапа 12 (FaceKeepRules.RankOf), но без ранга End: из двух граней в пределах FacePickMm у края цепочки
+    // Ранг по правилу DimStep.Dimensions (FaceKeepRules.RankOf), но без ранга End: из двух граней в пределах FacePickMm у края цепочки
     // крайняя иначе всегда проигрывала бы соседней и размер сжимался бы с края.
     internal static FaceKeepRules.FaceRank RankOf(WitnessHost host, bool isCorner, bool crossesInside)
         => FaceKeepRules.RankOf(isCorner, host, crossesInside, isEnd: false);
 
-    // Тот же счёт, что у граней на этапе 12. Расстояние оси неизвестно (double.MaxValue), FaceScore считает его худшим.
+    // Тот же счёт, что у граней на DimStep.Dimensions. Расстояние оси неизвестно (double.MaxValue), FaceScore считает его худшим.
     private static double PickScore(DimensionFacePick face)
         => FaceKeepRules.FaceScore(face.Rank, face.LineDistance, face.Weight);
 }

@@ -6,8 +6,6 @@ using System.Xml.Linq;
 
 namespace AutoDimensionModule.Core;
 
-internal readonly record struct DimStepState(DimStep Step, bool Enabled);
-
 internal sealed class DimensionAlgorithmSettings
 {
     internal static readonly string FilePath = Path.Combine(
@@ -31,12 +29,7 @@ internal sealed class DimensionAlgorithmSettings
 
     private static readonly Dictionary<string, double> _defaults = ReadThresholds();
 
-    private static readonly DimStep[] _executionOrder =
-        [.. DimensionSettingsCatalog.PreparationSteps, .. DimensionSettingsCatalog.RoomSteps, .. DimensionSettingsCatalog.PlanSteps];
-
     private readonly HashSet<DimStep> _disabledSteps = [];
-
-    public IReadOnlyList<DimStepState> Steps => Array.AsReadOnly(_executionOrder.Select(GetStepState).ToArray());
 
     public Dictionary<string, double> Values { get; }
 
@@ -117,7 +110,7 @@ internal sealed class DimensionAlgorithmSettings
         return $"Settings: disabled {FormatStageNumbers(stages.Where(step => !IsEnabled(step) || !IsGroupEnabled(step)))}; " +
             $"debug {FormatStageNumbers(stages.Where(step => DebugEnabled.TryGetValue(step, out bool on) && on))}; " +
             $"visible {FormatStageNumbers(stages.Where(step => Shown.TryGetValue(step, out bool on) && on))}." +
-            $" Stage 09 room pairs and Id hand-off {(RoomsEnabled ? "on" : "off")}, face duplicate selection {(LineSelectionEnabled ? "on" : "off")}.";
+            $" Stage {DimensionSettingsCatalog.GetStageNumber(DimStep.SmallRoom)} room pairs and Id hand-off {(RoomsEnabled ? "on" : "off")}, face duplicate selection {(LineSelectionEnabled ? "on" : "off")}.";
     }
 
     public string HorizontalTypeName { get; set; } = string.Empty;
@@ -151,11 +144,6 @@ internal sealed class DimensionAlgorithmSettings
 
     internal static object ConvertThresholdValue(Type type, double value)
         => type == typeof(int) ? (int)Math.Round(value) : (object)value;
-
-    public IEnumerable<DimStepState> GetStepsInGroup(StageGroup group) =>
-        _executionOrder.Where(step => DimensionSettingsCatalog.GetStage(step).Group == group).Select(GetStepState).ToArray();
-
-    private DimStepState GetStepState(DimStep step) => new(step, !_disabledSteps.Contains(step));
 
     public void ApplyThresholdValues()
     {
@@ -245,7 +233,7 @@ internal sealed class DimensionAlgorithmSettings
     {
         NormalizeVisibility();
         var steps = new XElement("Steps");
-        foreach (DimStep step in _executionOrder.Where(_disabledSteps.Contains))
+        foreach (DimStep step in DimensionSettingsCatalog.PlanSteps.Where(_disabledSteps.Contains))
         {
             steps.Add(new XElement("Step", new XAttribute("Name", step), new XAttribute("Enabled", false)));
         }
@@ -360,7 +348,7 @@ internal sealed class DimensionAlgorithmSettings
     private static void ReadDebug(XElement? debug, DimensionAlgorithmSettings settings)
     {
         ReadFlagMap(debug, "Step", settings.DebugEnabled);
-        // Прежняя отладка 14 «Общие грани и размеры» включала и журнал создания размеров.
+        // Прежняя отладка этапа «Общие грани и размеры» включала и журнал создания размеров.
         if (settings.DebugEnabled.TryGetValue(DimStep.Dimensions, out bool dimensions) && dimensions)
         {
             settings.DebugEnabled[DimStep.Creation] = true;
@@ -376,6 +364,11 @@ internal sealed class DimensionAlgorithmSettings
         if (name == "Text")
         {
             return nameof(DimStep.Creation);
+        }
+
+        if (name is "Finish" or "CornerJoin" or "Weight" or "Offset" or "RoomMerge")
+        {
+            return nameof(DimStep.Rooms);
         }
 
         if (name is "Winner" or LineSelectionElement)
@@ -395,8 +388,8 @@ internal sealed class DimensionAlgorithmSettings
             string name = RemapStepName((string?)element.Attribute("Name") ?? string.Empty);
             if (Enum.TryParse(name, out DimStep step) && map.ContainsKey(step))
             {
-                map[step] = IsXmlFlagEnabled(element)
-                    || ((step == DimStep.SmallRoom || step == DimStep.Creation) && map[step]);
+                // Несколько прежних имён могут вести к одному этапу: достаточно одного включённого.
+                map[step] |= IsXmlFlagEnabled(element);
             }
         }
     }
@@ -438,11 +431,10 @@ internal sealed class DimensionAlgorithmSettings
 
     private void ReadDisabledSteps(XElement element)
     {
-        foreach (DimStep step in _executionOrder)
+        foreach (DimStep step in DimensionSettingsCatalog.PlanSteps)
         {
             XElement? saved = element.Elements("Step").FirstOrDefault(item => (string?)item.Attribute("Name") == step.ToString());
-            if (saved is not null && !IsXmlFlagEnabled(saved, "Enabled")
-                && step != DimStep.Faces && !DimensionSettingsCatalog.IsRoomStep(step))
+            if (saved is not null && !IsXmlFlagEnabled(saved, "Enabled"))
             {
                 _disabledSteps.Add(step);
             }

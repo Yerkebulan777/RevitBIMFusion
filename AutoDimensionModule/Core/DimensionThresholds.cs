@@ -57,13 +57,13 @@ internal static class DimensionThresholds
     public const double FaceGeometryMm = 50.0;
     public const double FaceHostMm = 30.0;
 
-    // Stage 13 journals a line pair without a shared face when its ends are this close along and across; diagnostics only.
+    // DimStep.Dimensions journals a line pair without a shared face when its ends are this close along and across; diagnostics only.
     public const double NearMissEndsMm = 500.0;
 
     public const double CornerJoinMm = 30.0;
 
-    // Stage 12: comparable chains require at least ComparableMinOverlapMm along overlap (or full length of the shorter chain),
-    // duplicate short segments up to DuplicateShortSegmentMaxMm (also the minimum along-line gap between opposite-side faces when stage 09 adopts faces), immediate drop when only RetainedMaxShortSegmentMm segments remain,
+    // DimStep.Dimensions: comparable chains require at least ComparableMinOverlapMm along overlap (or full length of the shorter chain),
+    // duplicate short segments up to DuplicateShortSegmentMaxMm (also the minimum along-line gap between opposite-side faces when DimStep.SmallRoom adopts faces), immediate drop when only RetainedMaxShortSegmentMm segments remain,
     // and unique connector segments >= LedgerConnectorMinMm (no upper cap).
     public const double ComparableMinOverlapMm = 500.0;
     public const double DuplicateShortSegmentMaxMm = 500.0;
@@ -71,17 +71,17 @@ internal static class DimensionThresholds
     public const double LedgerConnectorMinMm = 1500.0;
     public const int MinAlongDepthProbeCount = 3;
 
-    // Stage 10 merge: between the midpoint and the better parent axis, the one with no parallel dimension line this close ahead wins over the score. Fixed policy, not settings (no catalog row).
+    // DimStep.CrossMerge: between the midpoint and the better parent axis, the one with no parallel dimension line this close ahead wins over the score. Fixed policy, not settings (no catalog row).
     public const int MergeFrontLineClearanceMm = 1500;
     public const int MergeFrontLineMinLengthMm = 500;
 
     // A merged axis is never closer than MergeFrontFloorMm to a dimension line ahead that faces the opposite way, is at least MergeFrontFloorMinLengthMm long
-    // and overlaps the axis along more than MergeFrontFloorOverlapShare of its length: such an axis moves back to the floor (stages 11 and 12). Fixed policy.
+    // and overlaps the axis along more than MergeFrontFloorOverlapShare of its length: such an axis moves back to the floor (DimStep.CrossMerge and DimStep.Dimensions). Fixed policy.
     public const double MergeFrontFloorMm = 300.0;
     public const double MergeFrontFloorMinLengthMm = 1500.0;
     public const double MergeFrontFloorOverlapShare = 0.5;
 
-    // Stage 07 extra shift: only short light-weight lines in a big room with a large gap; capped and snapped to 50 mm.
+    // Room offset extra shift: only short light-weight lines in a big room with a large gap; capped and snapped to 50 mm.
     // Length bounds are fixed policy, not settings: strictly inside (RoomOffsetExtraLineMinMm, max by weight).
     private const double RoomOffsetExtraLineMinMm = 500.0;
     private const double RoomOffsetExtraLineMaxMm = 3000.0;

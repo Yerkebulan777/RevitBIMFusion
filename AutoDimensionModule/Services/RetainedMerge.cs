@@ -3,7 +3,7 @@ using AutoDimensionModule.Models;
 
 namespace AutoDimensionModule.Services;
 
-// Retained merge: two lines whose faces are already selected become one. Shared by shared-face merge (12) and the final collinear merge.
+// Retained merge: two lines whose faces are already selected become one. Shared by shared-face merge (DimStep.Dimensions) and the final collinear merge.
 // Each stage keeps its pair order, axis choice, builder and extra gates; the module checks a built line and commits the swap.
 internal static class RetainedMerge
 {

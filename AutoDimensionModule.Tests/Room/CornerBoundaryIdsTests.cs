@@ -149,7 +149,7 @@ public sealed class CornerBoundaryIdsTests
             Assert.Equal(2, DimLineJournal.Lines.Count);
             Assert.All(DimLineJournal.Lines, static row =>
             {
-                Assert.StartsWith("05 DIM CornerJoin ", row);
+                Assert.StartsWith("04 DIM Rooms ", row);
                 Assert.Contains("corner-probe point=", row);
                 Assert.Contains("no hits", row);
             });

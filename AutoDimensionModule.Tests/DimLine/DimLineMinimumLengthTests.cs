@@ -1,3 +1,4 @@
+using AutoDimensionModule.Core;
 using AutoDimensionModule.Models;
 using AutoDimensionModule.Services;
 using RevitUtils.Helpers;
@@ -5,8 +6,24 @@ using Xunit;
 
 namespace AutoDimensionModule.Tests;
 
+[Collection("DimLineJournal")]
 public sealed class DimLineMinimumLengthTests
 {
+    [Fact]
+    public void DroppedLinesAreNamedInTheRoomsJournal()
+    {
+        var kept = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 0, 0, []) { Weight = BoundaryWeight.Brickwork, AlongMax = 100, TraceId = 1 };
+        DimLine shorter = kept with { AlongMax = UnitManager.MmToFoot(1), TraceId = 2 };
+        DimLine invisible = kept with { Weight = BoundaryWeight.Invisible, TraceId = 3 };
+        DimLineJournal.Lines.Clear();
+
+        _ = RoomBoundaryFilter.DropShort([kept, shorter, invisible]);
+
+        Assert.Collection(DimLineJournal.Lines,
+            static row => Assert.StartsWith("04 DIM Rooms dropped #2 Brickwork 1 mm", row),
+            static row => Assert.StartsWith("04 DIM Rooms dropped #3 Invisible", row));
+    }
+
     [Theory]
     [InlineData((int)BoundaryWeight.Insulation, true)]
     [InlineData((int)BoundaryWeight.Insulation, false)]

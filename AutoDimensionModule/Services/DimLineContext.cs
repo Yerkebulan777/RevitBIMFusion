@@ -83,7 +83,7 @@ internal sealed class DimLineContext(
     internal DimLine PrepareAndScoreLine(DimLine line)
         => PrepareAndScoreLine(line, includeTextRows: true);
 
-    // Stage 11 logs compact scores without rows. Rescore packs the surviving chains.
+    // DimStep.CrossMerge logs compact scores without rows. Rescore packs the surviving chains.
     internal DimLine PrepareAndScoreLine(DimLine line, bool includeTextRows)
         => CompleteMeasuredScore(Measurer.MeasureAndScoreLine(WithWallAxisGap(ResolveBoundarySources(line))), includeTextRows);
 
@@ -102,7 +102,7 @@ internal sealed class DimLineContext(
     private DimLine RecalculateScore(DimLine line)
         => CompleteMeasuredScore(Measurer.MeasureAndScoreLine(line));
 
-    /// <summary>Known-face score: measures <paramref name="faces"/> as given instead of collecting them. Stage 09 winners resolve boundary sources first. Stages 12-14 use the retained sources.</summary>
+    /// <summary>Known-face score: measures <paramref name="faces"/> as given instead of collecting them. DimStep.SmallRoom winners resolve boundary sources first. DimStep.Dimensions and later use the retained sources.</summary>
     internal DimLine ScoreWithKnownFaces(DimLine line, IReadOnlyList<DimLineMeasurement.Face> faces, bool resolveBoundarySources)
     {
         DimLine prepared = resolveBoundarySources ? ResolveBoundarySources(line) : line;

@@ -21,7 +21,6 @@ public static partial class DimLineStyles
         "16 DIM Creation",
         "17 DIM Analysis",
         "14 DIM References",
-        Creation,
         "16 DIM Analysis",
         "05 DIM Weight",
         "06 DIM Offset",
@@ -58,12 +57,10 @@ public static partial class DimLineStyles
         "11 DIM DupRef",
         "04 DIM Gap",
         "10 DIM Continue",
-        "06 DIM Extend",
         "08 DIM Weight",
         "08 DIM CrossMerge",
         "09 DIM Continue",
         "10 DIM Nested",
-        "07 DIM CrossMerge",
         "10 DIM Opposite",
         "09 DIM Nested",
         "11 DIM Opposite",
@@ -136,12 +133,6 @@ public static partial class DimLineStyles
             }
         }
 
-        if (style == Creation)
-        {
-            step = DimStep.Creation;
-            return true;
-        }
-
         step = default;
         return false;
     }
@@ -156,11 +147,7 @@ public static partial class DimLineStyles
         {
             Contour => new Color(90, 90, 90),
             Perim => new Color(0, 0, 220),
-            Finish => new Color(0, 170, 170),
-            CornerJoin => new Color(150, 120, 0),
-            Weight => new Color(180, 40, 40),
-            RoomMerge => new Color(0, 110, 0),
-            Offset => new Color(230, 120, 0),
+            Rooms => new Color(0, 170, 170),
             Faces => new Color(80, 70, 170),
             Extend => new Color(140, 40, 190),
             Planning => new Color(100, 70, 200),

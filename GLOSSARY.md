@@ -32,19 +32,19 @@ Stages and documents: [AutoDimension](Docs/AutoDimension.md).
 - **`DimLineScore`** / **`DimPairScore`** — the sum of coefficients of one line / of a source pair. [Score](Docs/AutoDimension-Model.md#счёт-dimlinescore)
 - **`DimLineContext`** — per-run measurement of lines: walls, weight, gaps and score.
 - **Known-face score** — a line scored against its stored faces instead of faces it collects itself.
-- **Wall sets.** **Wall axes** — targets for extended lines. **Gap walls** — visible thick and curtain walls. **Gap obstacles** — gap walls plus column edges, for the score. **Shift obstacles** — gap walls plus existing dimensions; line shifts stop at them. **Clearance walls** — what the stage 13 movement clearance is checked against.
-- **Tie rule** — results within `DimLineScoreTieShare` of the best are equal; the shift toward the plan or room centre decides first on stage 09. [Merge](Docs/AutoDimension-Merging.md#жадная-склейка-11)
+- **Wall sets.** **Wall axes** — targets for extended lines. **Gap walls** — visible thick and curtain walls. **Gap obstacles** — gap walls plus column edges, for the score. **Shift obstacles** — gap walls plus existing dimensions; line shifts stop at them. **Clearance walls** — what the stage 09 movement clearance is checked against.
+- **Tie rule** — results within `DimLineScoreTieShare` of the best are equal; the shift toward the plan or room centre decides first on stage 05. [Merge](Docs/AutoDimension-Merging.md#жадная-склейка)
 - **U, C, X, D, R, M** — quality metrics of a whole view. [Placement](Docs/AutoDimension-Planning.md#оценка-всего-вида)
 
 ### Merging and placement
 
 - **Merge** — joining two parallel lines: `nest`, `merge` or `join`. [Merging](Docs/AutoDimension-Merging.md)
-- **Plan merge (11)** — joins lines of all rooms and the perimeter before faces are selected.
-- **Shared-face merge (12)** — joins chains that share a face or touch at the ends.
-- **Final collinear merge (13)** — the last merge, inside line placement.
-- **Retained merge** — any merge after faces are selected (12 and 13), scored by known faces.
+- **Plan merge (07)** — joins lines of all rooms and the perimeter before faces are selected.
+- **Shared-face merge (08)** — joins chains that share a face or touch at the ends.
+- **Final collinear merge (09)** — the last merge, inside line placement.
+- **Retained merge** — any merge after faces are selected (08 and 09), scored by known faces.
 - **Stay reason** — why a pair stayed apart: `StayReason`, built where the refusal is decided, never parsed from the text.
-- **Line placement (13)** — the search for line shifts after stage 12. Do not say "axis plan".
+- **Line placement (09)** — the search for line shifts after stage 08. Do not say "axis plan".
 - **Verdict** — the decision after creation, `PlanVerification.Judge`: roll back or keep.
 - **Text layout** — choosing label places and writing them to Revit. [Text layout](Docs/AutoDimension-TextLayout.md)
 

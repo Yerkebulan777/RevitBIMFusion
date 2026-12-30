@@ -55,7 +55,7 @@ internal static class RoomLineCornerJoin
         double minAngleRad = DimensionThresholds.RoomCornerStitchMinDeg * Math.PI / 180;
         double cosAtMaxDeg = Math.Cos(maxAngleRad) - 1e-9;
         double cosAtMinDeg = Math.Cos(minAngleRad) + 1e-9;
-        bool logPairs = DimLineJournal.IsDebugEnabled(DimStep.CornerJoin);
+        bool logPairs = DimLineJournal.IsDebugEnabled(DimStep.Rooms);
         var stitched = new HashSet<(int Line, bool AtMax)>();
         List<(int A, int B, double AngleDeg)>? angleStays = logPairs ? [] : null;
         for (int i = 0; i < lines.Count; i++)
@@ -157,7 +157,7 @@ internal static class RoomLineCornerJoin
                         }
                     }
 
-                    DimLineJournal.LogStageMessage(DimLineStyles.CornerJoin, message);
+                    DimLineJournal.LogStageMessage(DimLineStyles.Rooms, message);
                 }
             }
         }
@@ -166,7 +166,7 @@ internal static class RoomLineCornerJoin
         {
             string items = string.Join(", ", angleStays.Select(static stay
                 => FormattableString.Invariant($"#{stay.A}x#{stay.B} {stay.AngleDeg:0.##}deg")));
-            DimLineJournal.LogStageMessage(DimLineStyles.CornerJoin, "stay angle: " + items);
+            DimLineJournal.LogStageMessage(DimLineStyles.Rooms, "stay angle: " + items);
         }
 
         return lines;
@@ -182,7 +182,7 @@ internal static class RoomLineCornerJoin
         var neighbors = new DimensionLineIds.NeighborEndIndex(segments);
         HashSet<ElementId>[] adopted = [.. lines.Select(static _ => new HashSet<ElementId>())];
         var probed = new Dictionary<(int Line, long X, long Y), IReadOnlyList<ElementId>>();
-        bool log = DimLineJournal.IsDebugEnabled(DimStep.CornerJoin);
+        bool log = DimLineJournal.IsDebugEnabled(DimStep.Rooms);
         for (int own = 0; own < lines.Count; own++)
         {
             if (lines[own].Weight == BoundaryWeight.Invisible)
@@ -246,7 +246,7 @@ internal static class RoomLineCornerJoin
                 string hits = string.Join(",", candidates.Where(static id => id != ElementId.InvalidElementId).Select(ElementIdHelper.GetRaw).OrderBy(static id => id));
                 if (hits.Length == 0)
                 {
-                    DimLineJournal.LogStageMessage(DimLineStyles.CornerJoin,
+                    DimLineJournal.LogStageMessage(DimLineStyles.Rooms,
                         FormattableString.Invariant($"#{lines[line].TraceId} corner-probe point={FormatPoint(point)} no hits"));
                 }
             }

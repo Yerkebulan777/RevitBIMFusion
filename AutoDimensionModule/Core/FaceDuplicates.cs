@@ -3,7 +3,7 @@ using AutoDimensionModule.Services;
 
 namespace AutoDimensionModule.Core;
 
-// Дубль грани и дубль сегмента (GLOSSARY): правила склейки и отбора 12 и счётчика D; геометрический отбор 10 — DuplicateLineFilter.
+// Дубль грани и дубль сегмента (GLOSSARY): правила склейки и отбора DimStep.Dimensions и счётчика D; геометрический отбор SmallRoom — DuplicateLineFilter.
 internal static class FaceDuplicates
 {
     internal readonly record struct Duplicate(bool Horizontal, int Left, int Right, string LeftSegment, string RightSegment);

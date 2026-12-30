@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-// Правила этапа 12: сравнимость цепочек, дубли граней и сегментов, комбинированный счёт,
+// Правила DimStep.Dimensions: сравнимость цепочек, дубли граней и сегментов, комбинированный счёт,
 // уникальные пролёты и укорочение до коротких сегментов.
 internal static class FaceKeepRules
 {
@@ -13,7 +13,7 @@ internal static class FaceKeepRules
 
     // Внутренняя пересекаемая грань стены, чья противоположная грань сохранена на краю цепочки
     // (или, при allowInteriorNonAuxiliary, как соседняя не-Auxiliary грань), пропуская промежуточные Grid.
-    // Используется в PlanGridRemoval (пост-фильтр Auxiliary и этап 13).
+    // Используется в PlanGridRemoval (пост-фильтр Auxiliary и DimStep.Planning).
     internal static bool IsInnerFaceOfEdgeWall(
         IReadOnlyList<WitnessFact> witnesses,
         int[] order,
@@ -94,7 +94,7 @@ internal static class FaceKeepRules
             && overlapMm + 1e-9 >= Math.Min(DimensionThresholds.ComparableMinOverlapMm, minLengthMm);
     }
 
-    // Взаимный 1-к-1 поиск дубля грани на этапе 12 (без проверки веса):
+    // Взаимный 1-к-1 поиск дубля грани на DimStep.Dimensions (без проверки веса):
     // одинаковый HostId до ±30 мм вдоль и 3000 мм поперёк, либо геометрически до ±50 мм вдоль и 1500 мм поперёк.
     internal static int FindDuplicateWitnessIndex(ChainFact first, int witnessIndex, ChainFact second)
     {
@@ -478,7 +478,7 @@ internal static class FaceKeepRules
         return RankOf(witness.IsCorner, witness.Host, measuredWall, DimensionAnalysis.IsEnd(chain, witness));
     }
 
-    // Единственное правило ранга: им пользуются этап 12 (FacePriority) и схлопывание близких граней (DimensionFacePick).
+    // Единственное правило ранга: им пользуются DimStep.Dimensions (FacePriority) и схлопывание близких граней (DimensionFacePick).
     internal static FaceRank RankOf(bool isCorner, WitnessHost host, bool isMeasuredCross, bool isEnd)
     {
         if (isCorner)

@@ -33,7 +33,7 @@ public sealed class DimensionStepRowTests
     public void UiNumbersFollowExecutionOrderAndKeepStepKeys()
     {
         DimStep[] steps = [DimStep.SmallRoom, DimStep.Dimensions, DimStep.Planning, DimStep.Creation];
-        Assert.Equal(new[] { "09", "12", "13", "14" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
+        Assert.Equal(new[] { "05", "08", "09", "10" }, steps.Select(static step => new StepRow(step, string.Empty).Order));
         Assert.Equal(12, (int)DimStep.Dimensions);
     }
 

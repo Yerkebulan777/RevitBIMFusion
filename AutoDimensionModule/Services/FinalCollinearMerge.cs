@@ -4,7 +4,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Services;
 
-// Final collinear merge: the last merge of line placement (13). Joins surviving collinear lines on the axis of the winner.
+// Final collinear merge: the last merge of line placement (DimStep.Planning). Joins surviving collinear lines on the axis of the winner.
 internal static class FinalCollinearMerge
 {
     internal static DimLine? BuildLine(DimLine left, DimLine right, RoomLineCornerJoin.AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls)

@@ -6,7 +6,7 @@ using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Core;
 
-/// <summary>Stage 09 (<see cref="DimStep.SmallRoom"/>): reference faces per line and whole-line duplicate removal.</summary>
+/// <summary>Stage <see cref="DimStep.SmallRoom"/>: reference faces per line and whole-line duplicate removal.</summary>
 internal static class DuplicateLineSelection
 {
     private sealed record CollectedReferences(
@@ -100,7 +100,7 @@ internal static class DuplicateLineSelection
         return (lines, [.. refreshed.Skip(survivingIndices.Count)]);
     }
 
-    /// <summary>Fills <paramref name="faces"/> for lines created after stage 09 (merged lines); removes and logs nothing.</summary>
+    /// <summary>Fills <paramref name="faces"/> for lines created after DimStep.SmallRoom (merged lines); removes and logs nothing.</summary>
     internal static RunLines PrepareReferences(
         View view,
         RunLines input,
@@ -263,7 +263,7 @@ internal static class DuplicateLineSelection
         return text.Length > 0 ? text : "-";
     }
 
-    // One row per removed duplicate line, so it can be followed through stage 09 with its reason and winners.
+    // One row per removed duplicate line, so it can be followed through DimStep.SmallRoom with its reason and winners.
     private static void LogDecision(DimLine[] lines, int index, DimensionReferenceSelection.LineDecision decision)
     {
         if (!DimLineJournal.IsStageLogEnabled(DimLineStyles.SmallRoom) || decision.Removal is not { } removal)

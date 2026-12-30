@@ -70,7 +70,7 @@ public sealed class RetainedMergeCharacterizationTests
         Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);
         Assert.True(context.Scoring.TraceIds.TryGetParents(joined.TraceId, out int[] parents));
         Assert.Equal([first.TraceId, second.TraceId], parents);
-        Assert.Equal(["12 DIM References #1+#2->#3 pair 4.93, line 4.31"], DimLineJournal.Lines);
+        Assert.Equal(["08 DIM References #1+#2->#3 pair 4.93, line 4.31"], DimLineJournal.Lines);
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class RetainedMergeCharacterizationTests
         Assert.Equal(["A", "B", "C"], joined.ReferenceKeys);
         Assert.True(context.Scoring.TraceIds.TryGetParents(joined.TraceId, out int[] parents));
         Assert.Equal([first.TraceId, second.TraceId], parents);
-        Assert.Equal(["13 DIM Placement #1+#2->#3 final collinear", "13 DIM Placement Final collinear: accepted 1; skipped "], DimLineJournal.Lines);
+        Assert.Equal(["09 DIM Placement #1+#2->#3 final collinear", "09 DIM Placement Final collinear: accepted 1; skipped "], DimLineJournal.Lines);
     }
 
     [Fact]
@@ -102,6 +102,6 @@ public sealed class RetainedMergeCharacterizationTests
         RunLines result = FinalCollinearMerge.Run(context, RunLines.FromLines([first, second]), []);
 
         Assert.Equal(2, result.Rooms.Count);
-        Assert.Equal(["13 DIM Placement Final collinear: accepted 0; skipped faces closer than FacePickMm 1"], DimLineJournal.Lines);
+        Assert.Equal(["09 DIM Placement Final collinear: accepted 0; skipped faces closer than FacePickMm 1"], DimLineJournal.Lines);
     }
 }

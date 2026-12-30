@@ -99,7 +99,7 @@ internal static class RoomLineMerger
             LogFinalStays(lines, counts);
         }
 
-        // Stage 12 resolves duplicates in input order. Keep the order by score at insertion
+        // DimStep.Dimensions resolves duplicates in input order. Keep the order by score at insertion
         // independent of the live parent ranking, then measure the final set afresh.
         lines.Sort((left, right) => LineScoreComparer.Compare(counts.Original(left), counts.Original(right)));
         return
@@ -1197,7 +1197,7 @@ internal static class RoomLineMerger
         Func<DimLine, DimLine, DimLine[], DimLine?> tryJoin, out IReadOnlyList<(DimLine Other, DimLine Joined)> steps)
         => TryCompleteAxis(first, neighbours, tryJoin, static line => line, out steps);
 
-    // Keep the plan (including stage 12 face selections) private until the entire span is clear.
+    // Keep the plan (including DimStep.Dimensions face selections) private until the entire span is clear.
     internal static bool TryCompleteAxis<T>(DimLine first, DimLine[] neighbours,
         Func<DimLine, DimLine, DimLine[], T?> tryJoin, Func<T, DimLine> lineOf,
         out IReadOnlyList<(DimLine Other, T Joined)> steps) where T : class
