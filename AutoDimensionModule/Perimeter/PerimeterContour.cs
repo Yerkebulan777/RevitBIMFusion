@@ -108,7 +108,7 @@ internal static class PerimeterContour
         }
 
         HashSet<long> sourceIds = [.. sources.Select(static source => source.SourceId)];
-        Log("merged into sources " + Ids(walls.Select(static wall => wall.SourceId).Where(id => !sourceIds.Contains(id))));
+        Log("merged into sources " + FormatIds(walls.Select(static wall => wall.SourceId).Where(id => !sourceIds.Contains(id))));
         if (sources.Count > 0)
         {
             Log("sources " + string.Join("; ", sources.Select(static source => source.SourceId
@@ -129,13 +129,13 @@ internal static class PerimeterContour
 
         if (contour.Dropped.Count > 0)
         {
-            Log("dropped " + Ids(contour.Dropped.Select(static info => info.SourceId)));
+            Log("dropped " + FormatIds(contour.Dropped.Select(static info => info.SourceId)));
         }
-
-        static string Ids(IEnumerable<long> ids) => string.Join(",", ids.Distinct().OrderBy(static id => id));
 
         static void Log(string line) => DimLineJournal.LogStageMessage(DimLineStyles.Contour, line);
     }
+
+    internal static string FormatIds(IEnumerable<long> ids) => string.Join(",", ids.Distinct().OrderBy(static id => id));
 
     // Last resort: the uncovered slab outline stands in for missing walls and becomes gap connectors.
     private static WallContourBuildResult? TryStitchSlabGaps(
@@ -244,7 +244,7 @@ internal static class PerimeterContour
                 continue;
             }
 
-            RoomLineCornerJoin.AxisSpan span = SpanOf(edge, outward);
+            AxisSpan span = SpanOf(edge, outward);
             (DimLine dimLine, long[] probeSkip) = ToDimLine(line!, span, edge, layerIds, behind, view, probe, traceIds);
             lines.Add(dimLine);
             if (behind.Count > 0)
@@ -278,10 +278,10 @@ internal static class PerimeterContour
         var cornerIds = new HashSet<ElementId>[lines.Count];
         for (int index = 0; index < lines.Count; index++)
         {
-            RoomLineCornerJoin.AxisSpan span = lines[index].Span;
+            AxisSpan span = lines[index].Span;
             segments[index] = new(
-                RoomLineCornerJoin.GetPointAt(span, span.AlongMin, elevation),
-                RoomLineCornerJoin.GetPointAt(span, span.AlongMax, elevation));
+                span.GetPointAt(span.AlongMin, elevation),
+                span.GetPointAt(span.AlongMax, elevation));
             cornerIds[index] = [];
         }
 
@@ -344,7 +344,7 @@ internal static class PerimeterContour
 
     private static (DimLine Line, long[] ProbeSkip) ToDimLine(
         Line line,
-        RoomLineCornerJoin.AxisSpan span,
+        AxisSpan span,
         WallContourEdge edge,
         IReadOnlyList<long> layerIds,
         IReadOnlyList<long> behind,
@@ -410,21 +410,21 @@ internal static class PerimeterContour
         }
     }
 
-    private static RoomLineCornerJoin.AxisSpan SpanOf(WallContourEdge edge, XYZ outward)
+    private static AxisSpan SpanOf(WallContourEdge edge, XYZ outward)
     {
         XYZ start = edge.Start;
         XYZ end = edge.End;
         XYZ delta = end - start;
         if (delta.IsZeroLength())
         {
-            return new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, 0, 0);
+            return new AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, 0, 0);
         }
 
         // Склеенное ребро допускает небольшой наклон (ParallelAngle), а Revit требует направление размера, совпадающее с нормалями граней.
         XYZ direction = edge.Kind == WallContourEdgeKind.Wall && !edge.WallDirection.IsZeroLength()
             ? PlanarMath.Flatten(edge.WallDirection).Normalize() * Math.Sign(edge.WallDirection.DotProduct(delta))
             : delta.Normalize();
-        return RoomLineCornerJoin.CreateAxisSpan(start, end, direction, VectorHelper.ShiftToward(direction, outward));
+        return AxisSpan.Create(start, end, direction, VectorHelper.ShiftToward(direction, outward));
     }
 
     private static bool TryCreateLine(

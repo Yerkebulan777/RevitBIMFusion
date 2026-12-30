@@ -1,6 +1,5 @@
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Merging;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Settings;
 using AutoDimensionModule.Walls;
 using RevitUtils.Helpers;
@@ -142,7 +141,7 @@ public class PlanWallAxesTests
     [Fact]
     public void PerpShiftPastParallelWallAxisIsForbidden()
     {
-        RoomLineCornerJoin.AxisSpan line = Line();
+        AxisSpan line = Line();
         PlanWallAxes.Axis wall = HorizontalWall(0);
         double limit = UnitManager.MmToFoot(DimensionThresholds.ParallelWallAxisMaxMm);
         double? found = PlanWallAxes.FindNearestParallelAxisOffset(line, [wall]);
@@ -163,7 +162,7 @@ public class PlanWallAxesTests
     [Fact]
     public void NegativeDirectionStillUsesWallAxis()
     {
-        var line = new RoomLineCornerJoin.AxisSpan(new XYZ(-1, 0, 0), new XYZ(0, -1, 0), 0, 10, 0);
+        var line = new AxisSpan(new XYZ(-1, 0, 0), new XYZ(0, -1, 0), 0, 10, 0);
         PlanWallAxes.Axis wall = new(new XYZ(-20, 0, 0), new XYZ(1, 0, 0), 40, 0.1);
         double limit = UnitManager.MmToFoot(DimensionThresholds.ParallelWallAxisMaxMm);
         double? found = PlanWallAxes.FindNearestParallelAxisOffset(line, [wall]);
@@ -223,8 +222,8 @@ public class PlanWallAxesTests
         var wall = new PlanWallAxes.Axis(wallStart, direction, UnitManager.MmToFoot(2000), 0, 7);
         double alongMin = UnitManager.MmToFoot(0);
         double alongMax = UnitManager.MmToFoot(3000);
-        var axis = new RoomLineCornerJoin.AxisSpan(direction, normal, alongMin, alongMax, UnitManager.MmToFoot(axisPerpMm));
-        var parent = new RoomLineCornerJoin.AxisSpan(direction, normal, alongMin, alongMax, 0);
+        var axis = new AxisSpan(direction, normal, alongMin, alongMax, UnitManager.MmToFoot(axisPerpMm));
+        var parent = new AxisSpan(direction, normal, alongMin, alongMax, 0);
 
         PlanWallAxes.ParallelWallBlock? block = PlanWallAxes.FindBlockingParallelWall(
             axis, parent, parent, [wall], 500, 250, normalSign);
@@ -556,8 +555,8 @@ public class PlanWallAxesTests
     public void WallBetweenSupportsPerpendicularAndDiagonalWalls()
     {
         // Два коллинеарных (или со сдвигом) отрезка x=[0..2000], y=0 и x=[3000..5000], y=500.
-        RoomLineCornerJoin.AxisSpan left = Span(0, 2000, 0);
-        RoomLineCornerJoin.AxisSpan right = Span(3000, 5000, 500);
+        AxisSpan left = Span(0, 2000, 0);
+        AxisSpan right = Span(3000, 5000, 500);
         PlanWallAxes.Axis perpendicular = new(new XYZ(UnitManager.MmToFoot(2500), UnitManager.MmToFoot(-100), 0), XYZ.BasisY, UnitManager.MmToFoot(700), 0, 10);
         PlanWallAxes.Axis diagonal = new(new XYZ(UnitManager.MmToFoot(2200), UnitManager.MmToFoot(-200), 0), new XYZ(0.6, 0.8, 0), UnitManager.MmToFoot(1200), 0, 11);
 
@@ -594,8 +593,8 @@ public class PlanWallAxesTests
     [Fact]
     public void WallBetweenDoesNotDependOnArgumentOrder()
     {
-        RoomLineCornerJoin.AxisSpan first = Span(0, 2000, 0);
-        RoomLineCornerJoin.AxisSpan second = Span(1000, 4000, 1200);
+        AxisSpan first = Span(0, 2000, 0);
+        AxisSpan second = Span(1000, 4000, 1200);
         PlanWallAxes.Axis[] walls = [Wall(500, 2500, 600)];
 
         Assert.Equal(0, PlanWallAxes.CalculateWallSeparationScore(first, second, walls), 9);
@@ -745,7 +744,7 @@ public class PlanWallAxesTests
         Assert.False(PlanWallAxes.IsFarAuxiliaryHost([mainFar], XYZ.BasisY, 0, DimensionThresholds.OwnWallMaxMm));
     }
 
-    private static RoomLineCornerJoin.AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>
+    private static AxisSpan Span(double alongMinMm, double alongMaxMm, double perpMm) =>
         Line(UnitManager.MmToFoot(alongMinMm), UnitManager.MmToFoot(alongMaxMm), UnitManager.MmToFoot(perpMm));
 
     private static PlanWallAxes.Axis Wall(double alongMm, double lengthMm, double perpMm) =>

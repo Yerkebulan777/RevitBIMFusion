@@ -44,7 +44,7 @@ internal static class RoomLineReach
 
     internal readonly record struct Reach(double Distance, ReachTarget Target, long HostId = 0);
 
-    private readonly record struct EndRay(RoomLineCornerJoin.AxisSpan Line, double Along, XYZ Direction);
+    private readonly record struct EndRay(AxisSpan Line, double Along, XYZ Direction);
 
     internal static (DimLine Line, IReadOnlyList<RoomRef> Entered) WithEnteredRooms(DimLine line, DimLine moved, IReadOnlyList<RoomOutline> outlines)
     {
@@ -56,7 +56,7 @@ internal static class RoomLineReach
         }
 
         List<RoomRef> entered = [];
-        List<RoomLineCornerJoin.AxisSpan> roomless = [];
+        List<AxisSpan> roomless = [];
         if (minExtended)
         {
             ClassifyTail(moved.AlongMin, line.AlongMin);
@@ -73,7 +73,7 @@ internal static class RoomLineReach
 
         void ClassifyTail(double min, double max)
         {
-            XYZ point = RoomLineCornerJoin.GetPointAt(moved.Span, (min + max) / 2);
+            XYZ point = moved.Span.GetPointAt((min + max) / 2);
             bool inRoom = false;
             foreach (RoomOutline outline in outlines)
             {
@@ -180,10 +180,10 @@ internal static class RoomLineReach
         XYZ? GetExtensionProbe(Reach reach, double along, int sign)
             => reach.Target is ReachTarget.None or ReachTarget.CrossingGrid or ReachTarget.WallEnd
                 ? null
-                : RoomLineCornerJoin.GetPointAt(line.Span, along + (sign * reach.Distance));
+                : line.Span.GetPointAt(along + (sign * reach.Distance));
     }
 
-    internal static (Reach Min, Reach Max) FindEndTargets(RoomLineCornerJoin.AxisSpan line, BoundaryWeight weight, ReachTargets targets, Limits limits)
+    internal static (Reach Min, Reach Max) FindEndTargets(AxisSpan line, BoundaryWeight weight, ReachTargets targets, Limits limits)
     {
         var minRay = new EndRay(line, line.AlongMin, line.Direction.Negate());
         var maxRay = new EndRay(line, line.AlongMax, line.Direction);
@@ -211,7 +211,7 @@ internal static class RoomLineReach
     // that sticks out past it by <= PastWall; the farthest such end wins.
     private static Reach FindWallEndReach(EndRay ray, IReadOnlyList<PlanWallAxes.Axis> walls, HashSet<long> ownHosts, Limits limits)
     {
-        XYZ origin = RoomLineCornerJoin.GetPointAt(ray.Line, ray.Along);
+        XYZ origin = ray.Line.GetPointAt(ray.Along);
         Reach best = default;
         foreach (PlanWallAxes.Axis wall in walls)
         {
@@ -258,7 +258,7 @@ internal static class RoomLineReach
             return reach;
         }
 
-        XYZ origin = RoomLineCornerJoin.GetPointAt(ray.Line, ray.Along);
+        XYZ origin = ray.Line.GetPointAt(ray.Along);
         bool alongX = Math.Abs(ray.Direction.X) > Math.Abs(ray.Direction.Y);
         XYZ axis = alongX ? XYZ.BasisY : XYZ.BasisX;
         if (!SegmentMergePredicate.ArePerpendicular(ray.Direction, axis))
@@ -359,12 +359,12 @@ internal static class RoomLineReach
     }
 
     internal static void AppendCrossingWallHosts(
-        RoomLineCornerJoin.AxisSpan line,
+        AxisSpan line,
         IReadOnlyList<PlanWallAxes.Axis> walls,
         double minWallHalfWidth,
         List<long> hosts)
     {
-        XYZ origin = RoomLineCornerJoin.GetPointAt(line, line.AlongMin);
+        XYZ origin = line.GetPointAt(line.AlongMin);
         double length = line.Length;
 
         foreach (PlanWallAxes.Axis wall in walls)

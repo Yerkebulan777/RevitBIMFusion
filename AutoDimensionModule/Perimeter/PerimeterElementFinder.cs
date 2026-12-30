@@ -81,7 +81,7 @@ internal static class PerimeterElementFinder
                 && !segmentIds.Contains(ElementIdHelper.GetRaw(footprint.Element.Id)))
             .Select(static footprint => footprint.Element.Id)));
 
-        static string Ids(IEnumerable<ElementId> ids) => string.Join(",", ids.Select(ElementIdHelper.GetRaw).Distinct().OrderBy(static id => id));
+        static string Ids(IEnumerable<ElementId> ids) => PerimeterContour.FormatIds(ids.Select(ElementIdHelper.GetRaw));
 
         static void Log(string line) => DimLineJournal.LogStageMessage(DimLineStyles.Contour, line);
     }

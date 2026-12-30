@@ -32,7 +32,7 @@ internal static partial class RoomOffsetLineBuilder
 
         XYZ direction = VectorHelper.CanonicalGridDirection(end - start);
         XYZ shiftNormal = VectorHelper.ShiftToward(direction, hint);
-        RoomLineCornerJoin.AxisSpan span = RoomLineCornerJoin.CreateAxisSpan(start, end, direction, shiftNormal);
+        AxisSpan span = AxisSpan.Create(start, end, direction, shiftNormal);
 
         return new DimLine(
             span.Direction,

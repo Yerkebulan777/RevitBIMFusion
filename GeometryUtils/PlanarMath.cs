@@ -10,6 +10,10 @@ public static class PlanarMath
 
     public static XYZ Flatten(XYZ point) => new(point.X, point.Y, 0);
 
+    // Общая длина двух отрезков на оси; отрицательное значение — зазор между ними.
+    public static double Overlap(double firstMin, double firstMax, double secondMin, double secondMax) =>
+        Math.Min(firstMax, secondMax) - Math.Max(firstMin, secondMin);
+
     public static double LengthXy(XYZ vector) => Math.Sqrt((vector.X * vector.X) + (vector.Y * vector.Y));
 
     public static double DistanceXy(XYZ left, XYZ right)
@@ -225,7 +229,7 @@ public static class PlanarMath
         double shortB = (shortEnd - longStart).DotProduct(longDirection);
         double shortMin = Math.Min(shortA, shortB);
         double shortMax = Math.Max(shortA, shortB);
-        double overlap = Math.Min(longLength, shortMax) - Math.Max(0, shortMin);
+        double overlap = Overlap(0, longLength, shortMin, shortMax);
         return overlap > tolerance;
     }
 }

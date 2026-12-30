@@ -1,4 +1,3 @@
-using System.Globalization;
 using Autodesk.Revit.DB;
 using RevitUtils.Helpers;
 
@@ -54,8 +53,6 @@ internal static class DimensionCopyFaceMatcher
 
         return new Outcome(DimensionCopyStatus.Ready, picks, string.Empty);
     }
-
-    internal static string FormatMm(double feet) => UnitManager.FootToMm(feet, 2).ToString("0.##", CultureInfo.InvariantCulture);
 
     private static DimensionCopyStatus TryPickGrid(
         DimensionCopyTargetIndex index,
@@ -121,14 +118,14 @@ internal static class DimensionCopyFaceMatcher
             if (nearest > tolerances.FaceFt)
             {
                 detail = "wall " + witness.HostId + ": plane shifted, nearest parallel face "
-                    + FormatMm(nearest) + " mm off (tolerance " + FormatMm(tolerances.FaceFt) + " mm)" + cut;
+                    + DimensionCopyGeometry.FormatMm(nearest) + " mm off (tolerance " + DimensionCopyGeometry.FormatMm(tolerances.FaceFt) + " mm)" + cut;
             }
             else
             {
                 double gap = -plans.Where(plan => DimensionCopyGeometry.PlaneDelta(witness, plan) <= tolerances.FaceFt)
                     .Max(plan => DimensionCopyGeometry.Overlap(witness, plan));
                 detail = "wall " + witness.HostId + ": plane matches but no overlap across the line, gap "
-                    + FormatMm(gap) + " mm" + cut;
+                    + DimensionCopyGeometry.FormatMm(gap) + " mm" + cut;
             }
             return DimensionCopyStatus.FaceNotFound;
         }

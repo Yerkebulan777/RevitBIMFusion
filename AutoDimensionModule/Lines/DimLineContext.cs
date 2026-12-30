@@ -53,10 +53,10 @@ internal sealed class DimLineContext(
         .Concat(ColumnCenters.SelectMany(PlanWallAxes.ColumnPointAxes))
         .ToLookup(static wall => wall.HostId);
 
-    internal int MeasureGapMm(RoomLineCornerJoin.AxisSpan span) => MeasureCachedGapMm(span, GapKind.FullDepth);
+    internal int MeasureGapMm(AxisSpan span) => MeasureCachedGapMm(span, GapKind.FullDepth);
 
     // Score-only obstacles (cross walls, columns) never reach WallAxisGapMm: it orders creation and the front gap.
-    private int MeasureCachedGapMm(RoomLineCornerJoin.AxisSpan span, GapKind kind)
+    private int MeasureCachedGapMm(AxisSpan span, GapKind kind)
     {
         var key = (new SpanKey(span.Direction.X, span.Direction.Y, span.ShiftNormal.X, span.ShiftNormal.Y, span.AlongMin, span.AlongMax, span.PerpOffset), kind);
         if (!_axisGapCache.TryGetValue(key, out int gapMm))
@@ -154,7 +154,7 @@ internal sealed class DimLineContext(
         };
     }
 
-    private double MeasureProportion(RoomLineCornerJoin.AxisSpan span)
+    private double MeasureProportion(AxisSpan span)
     {
         int forwardMm = MeasureGapMm(span);
         int backwardMm = MeasureGapMm(span.Reversed);

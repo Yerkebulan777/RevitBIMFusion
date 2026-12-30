@@ -2,6 +2,7 @@ using System.Globalization;
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Planning;
 using AutoDimensionModule.Settings;
+using GeometryUtils;
 using RevitUtils.Helpers;
 
 namespace AutoDimensionModule.Selection;
@@ -89,7 +90,7 @@ internal static class FaceKeepRules
 
         double secondMin = sign > 0 ? second.AlongMinMm : -second.AlongMaxMm;
         double secondMax = sign > 0 ? second.AlongMaxMm : -second.AlongMinMm;
-        double overlapMm = Math.Min(first.AlongMaxMm, secondMax) - Math.Max(first.AlongMinMm, secondMin);
+        double overlapMm = PlanarMath.Overlap(first.AlongMinMm, first.AlongMaxMm, secondMin, secondMax);
         double minLengthMm = Math.Min(first.LengthMm, second.LengthMm);
         return minLengthMm > 0
             && overlapMm > 0

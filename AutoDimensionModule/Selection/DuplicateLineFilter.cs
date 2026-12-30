@@ -440,7 +440,7 @@ internal static class DuplicateLineFilter
         }
 
         var projected = second.Line.ProjectInto(first.Line);
-        double overlap = Math.Min(first.Line.AlongMax, projected.AlongMax) - Math.Max(first.Line.AlongMin, projected.AlongMin);
+        double overlap = PlanarMath.Overlap(first.Line.AlongMin, first.Line.AlongMax, projected.AlongMin, projected.AlongMax);
         double perpMm = UnitManager.FootToMm(Math.Abs(first.Line.PerpOffset - projected.PerpOffset));
         return perpMm <= DimensionThresholds.SmallRoomCollinearPerpMm + MmEpsilon
             && UnitManager.FootToMm(overlap) > DimensionThresholds.CornerJoinMm

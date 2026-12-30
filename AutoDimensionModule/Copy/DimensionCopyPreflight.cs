@@ -243,7 +243,7 @@ internal static class DimensionCopyPreflight
                 chain,
                 provenanceKey,
                 duplicateStatus,
-                (duplicateStatus == DimensionCopyStatus.NearbyExisting ? "within " + DimensionCopyFaceMatcher.FormatMm(tolerances.NearbyFt) + " mm: " : string.Empty)
+                (duplicateStatus == DimensionCopyStatus.NearbyExisting ? "within " + DimensionCopyGeometry.FormatMm(tolerances.NearbyFt) + " mm: " : string.Empty)
                     + "existing dimension " + duplicateId);
         }
 

@@ -50,11 +50,7 @@ internal static class RoomBoundaryCollector
 
     internal static void PrepareRoomGeometry(ViewPlan view, PlanHostSnapshot hosts, DimLineContext context)
     {
-        using SpatialElementBoundaryOptions options = new()
-        {
-            SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
-            StoreFreeBoundaryFaces = true,
-        };
+        using SpatialElementBoundaryOptions options = CreateBoundaryOptions();
         var state = new CollectState(view, new RoomBoundaryElementProbe.Probe(hosts, DimensionThresholds.RoomSquareMm),
             hosts.CutElevation, context);
         foreach (Room room in GetRoomsOnLevel(view))
@@ -71,11 +67,7 @@ internal static class RoomBoundaryCollector
         List<DimLine> perimeter,
         DimLineContext context)
     {
-        using SpatialElementBoundaryOptions boundaryOptions = new()
-        {
-            SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
-            StoreFreeBoundaryFaces = true,
-        };
+        using SpatialElementBoundaryOptions boundaryOptions = CreateBoundaryOptions();
         var state = new CollectState(
             view,
             new RoomBoundaryElementProbe.Probe(hosts, DimensionThresholds.RoomSquareMm),
@@ -143,6 +135,12 @@ internal static class RoomBoundaryCollector
     }
 
     private readonly record struct RoomShape(Room Room, RoomRef Ref, List<(List<IList<XYZ>> Curves, List<XYZ> Polygon, double AbsArea)> Loops, int OuterIndex);
+
+    private static SpatialElementBoundaryOptions CreateBoundaryOptions() => new()
+    {
+        SpatialElementBoundaryLocation = SpatialElementBoundaryLocation.Finish,
+        StoreFreeBoundaryFaces = true,
+    };
 
     private static RoomShape PrepareRoomBoundary(CollectState state, Room room, SpatialElementBoundaryOptions boundaryOptions)
     {

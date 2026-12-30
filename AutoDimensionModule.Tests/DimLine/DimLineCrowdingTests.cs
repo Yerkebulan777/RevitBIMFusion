@@ -1,6 +1,5 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Lines;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.TextLayout;
 using AutoDimensionModule.Walls;
 using RevitUtils.Helpers;
@@ -550,7 +549,7 @@ public sealed class DimLineCrowdingTests
     [Fact]
     public void GapMeasuresToTheOutlineFaceAndIgnoresTheOutlineUnderTheLine()
     {
-        var span = new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, Mm(4000), 0);
+        var span = new AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, Mm(4000), 0);
         LabelQuad Quad(double yMm, double halfHeightMm) => new(new LabelPoint(Mm(2000), Mm(yMm)), new LabelPoint(1, 0), Mm(3000), Mm(halfHeightMm));
         var set = new OutlineObstacleSet([], _ => [(OtherHost, Quad(1500, 100)), (OwnHost, Quad(0, 100))]);
 
@@ -597,7 +596,7 @@ public sealed class DimLineCrowdingTests
     [Fact]
     public void GapClosesOverAForeignColumnOnTheAxisAndIgnoresASliverOverlap()
     {
-        var span = new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, Mm(4000), 0);
+        var span = new AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, Mm(4000), 0);
         LabelQuad Box(double xMm, double halfWidthMm) => new(new LabelPoint(Mm(xMm), 0), new LabelPoint(1, 0), Mm(halfWidthMm), Mm(halfWidthMm));
 
         // A 1000 mm column across the axis leaves no gap under it; the mean over the line is cut, not left at the cap.

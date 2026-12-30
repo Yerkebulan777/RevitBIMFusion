@@ -1,5 +1,4 @@
 using AutoDimensionModule.Lines;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Walls;
 using GeometryUtils;
 using RevitUtils.Helpers;
@@ -111,7 +110,7 @@ internal sealed class MergeAxisSearch(MergeFrame pair, DimLineContext context, I
         }
     }
 
-    private int GapMm(RoomLineCornerJoin.AxisSpan axis)
+    private int GapMm(AxisSpan axis)
     {
         obstacles.Clear();
         foreach (DimLine other in lines)

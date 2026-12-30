@@ -164,7 +164,7 @@ internal sealed class PlanHostSnapshot : IDisposable
     }
 
 
-    internal IReadOnlyList<long> CollectOutlineIds(RoomLineCornerJoin.AxisSpan line, double pad)
+    internal IReadOnlyList<long> CollectOutlineIds(AxisSpan line, double pad)
     {
         if (pad <= 1e-9)
         {
@@ -172,8 +172,8 @@ internal sealed class PlanHostSnapshot : IDisposable
         }
 
         Outline area = PlanOutline.CreateAroundLine(
-            RoomLineCornerJoin.GetPointAt(line, line.AlongMin, CutElevation),
-            RoomLineCornerJoin.GetPointAt(line, line.AlongMax, CutElevation),
+            line.GetPointAt(line.AlongMin, CutElevation),
+            line.GetPointAt(line.AlongMax, CutElevation),
             pad,
             pad,
             CutElevation);

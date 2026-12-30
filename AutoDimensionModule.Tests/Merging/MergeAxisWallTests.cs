@@ -3,7 +3,6 @@ using AutoDimensionModule.Journal;
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Merging;
 using AutoDimensionModule.Planning;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Selection;
 using AutoDimensionModule.Walls;
 using RevitUtils.Helpers;
@@ -345,7 +344,7 @@ public sealed class MergeAxisWallTests
 
         var axis = RoomMergePair.ChoosePlanMergeAxis(pair, pair.CreateSpanAtOffset(Mm(offsetMm)), context.GapObstacles, []);
         Assert.Equal(expectedNormalY, axis.ShiftNormal.Y);
-        Assert.Equal(offsetMm, UnitManager.FootToWholeMm(RoomLineCornerJoin.GetPointAt(axis, axis.AlongMin).Y));
+        Assert.Equal(offsetMm, UnitManager.FootToWholeMm(axis.GetPointAt(axis.AlongMin).Y));
     }
 
     [Theory]
@@ -456,7 +455,7 @@ public sealed class MergeAxisWallTests
             new(new XYZ(Mm(400), Mm(100), 0), XYZ.BasisY, Mm(1000), Mm(50), 1),
             new(new XYZ(Mm(600), Mm(-1100), 0), XYZ.BasisY, Mm(1000), Mm(50), 2),
         }.ToLookup(static wall => wall.HostId);
-        RoomLineCornerJoin.AxisSpan axis = pair.CreateSpanAtOffset(Mm(50));
+        AxisSpan axis = pair.CreateSpanAtOffset(Mm(50));
         RoomMergePair.WallRange range = RoomMergePair.FindWallRange(pair, own)!.Value;
 
         Assert.True(range.Contains(axis.PerpOffset));
@@ -668,9 +667,9 @@ public sealed class MergeAxisWallTests
     public void ShiftBackFromFrontLineKeepsReversedDirectionAndReportsFramePerp()
     {
         MergeFrame pair = MergeFrame.Create(Line(1, 0), Line(2, 100));
-        RoomLineCornerJoin.AxisSpan reversed = pair.CreateSpanAtOffset(Mm(50)).Reversed;
+        AxisSpan reversed = pair.CreateSpanAtOffset(Mm(50)).Reversed;
 
-        (RoomLineCornerJoin.AxisSpan axis, double perpInFrame) = RoomMergePair.ShiftBackFromFrontLine(pair, reversed, Mm(200));
+        (AxisSpan axis, double perpInFrame) = RoomMergePair.ShiftBackFromFrontLine(pair, reversed, Mm(200));
 
         Assert.True(axis.ShiftNormal.Y < 0);
         Assert.Equal(150, UnitManager.FootToWholeMm(perpInFrame));

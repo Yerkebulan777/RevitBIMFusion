@@ -9,45 +9,6 @@ namespace AutoDimensionModule.Rooms;
 
 internal static class RoomLineCornerJoin
 {
-    internal readonly record struct AxisSpan(
-        XYZ Direction,
-        XYZ ShiftNormal,
-        double AlongMin,
-        double AlongMax,
-        double PerpOffset)
-    {
-        internal double Length => AlongMax - AlongMin;
-
-        internal AxisSpan Reversed => this with { ShiftNormal = ShiftNormal.Negate(), PerpOffset = -PerpOffset };
-    }
-
-    internal static AxisSpan CreateAxisSpan(XYZ start, XYZ end, XYZ direction, XYZ shiftNormal)
-    {
-        double alongStart = start.DotProduct(direction);
-        double alongEnd = end.DotProduct(direction);
-        return new AxisSpan(
-            direction,
-            shiftNormal,
-            Math.Min(alongStart, alongEnd),
-            Math.Max(alongStart, alongEnd),
-            start.DotProduct(shiftNormal));
-    }
-
-    internal static XYZ GetPointAt(AxisSpan span, double along, double cutZ = 0)
-    {
-        XYZ alongVector = span.Direction * along;
-        XYZ offsetVector = span.ShiftNormal * span.PerpOffset;
-        XYZ elevation = XYZ.BasisZ * cutZ;
-        return alongVector + offsetVector + elevation;
-    }
-
-    internal static XyBox CreatePaddedBounds(AxisSpan span, double pad)
-    {
-        XYZ start = GetPointAt(span, span.AlongMin);
-        XYZ end = GetPointAt(span, span.AlongMax);
-        return XyBox.FromCorners(start.X, start.Y, end.X, end.Y, pad);
-    }
-
     public static List<DimLine> StitchCorners(IReadOnlyList<DimLine> input)
     {
         var lines = new List<DimLine>(input);
@@ -179,7 +140,7 @@ internal static class RoomLineCornerJoin
         Func<XYZ, IList<XYZ>, IReadOnlyList<ElementId>> probe)
     {
         DimensionLineIds.BoundSegment[] segments = [.. lines.Select(line => new DimensionLineIds.BoundSegment(
-            GetPointAt(line.Span, line.AlongMin, cutZ), GetPointAt(line.Span, line.AlongMax, cutZ)))];
+            line.Span.GetPointAt(line.AlongMin, cutZ), line.Span.GetPointAt(line.AlongMax, cutZ)))];
         var neighbors = new DimensionLineIds.NeighborEndIndex(segments);
         HashSet<ElementId>[] adopted = [.. lines.Select(static _ => new HashSet<ElementId>())];
         var probed = new Dictionary<(int Line, long X, long Y), IReadOnlyList<ElementId>>();
@@ -261,7 +222,7 @@ internal static class RoomLineCornerJoin
     private static XYZ GetEndpoint(DimLine line, bool atMax)
     {
         double along = atMax ? line.AlongMax : line.AlongMin;
-        return GetPointAt(line.Span, along);
+        return line.Span.GetPointAt(along);
     }
 
     private static DimLine? MoveEnd(DimLine line, bool atMax, XYZ corner)

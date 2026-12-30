@@ -271,7 +271,7 @@ public class RoomLineReachTests
     [Fact]
     public void PerpOffsetLineMeasuresFromItsOwnRow()
     {
-        RoomLineCornerJoin.AxisSpan line = Line(perpOffset: 2);
+        AxisSpan line = Line(perpOffset: 2);
 
         RoomLineReach.Reach reach = RoomLineReach.FindEndTargets(
             line, BoundaryWeight.RoomHole, new RoomLineReach.ReachTargets([VerticalAxis(12)], []), Limits(double.PositiveInfinity, double.PositiveInfinity)).Max;

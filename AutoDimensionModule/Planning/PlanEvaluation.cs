@@ -1,4 +1,3 @@
-using System.Globalization;
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Selection;
 using AutoDimensionModule.Settings;
@@ -114,8 +113,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private DimLine?[] _clearancePositions = [];
     private DimLine[]?[] _clearanceNeighbours = [];
 
-    internal string Times => $"faces {FormatNumber(_ledger.Elapsed.TotalMilliseconds)}, labels {FormatNumber(_build.Elapsed.TotalMilliseconds)}, " +
-        $"crossings {FormatNumber(_crossings.Elapsed.TotalMilliseconds)}, layout {FormatNumber(_layout.Elapsed.TotalMilliseconds)}, conflicts {FormatNumber(_conflicts.Elapsed.TotalMilliseconds)}";
+    internal string Times => $"faces {PlanFormat.Number(_ledger.Elapsed.TotalMilliseconds)}, labels {PlanFormat.Number(_build.Elapsed.TotalMilliseconds)}, " +
+        $"crossings {PlanFormat.Number(_crossings.Elapsed.TotalMilliseconds)}, layout {PlanFormat.Number(_layout.Elapsed.TotalMilliseconds)}, conflicts {PlanFormat.Number(_conflicts.Elapsed.TotalMilliseconds)}";
 
     internal int[] Current { get; } = new int[chains.Count];
 
@@ -617,8 +616,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             double signedRows = item.CalculateShiftMm(axes[chain]) / item.RowPitchMm;
             double maxRows = item.AxesMm.Max(perp => Math.Abs(perp - item.AxesMm[0])) / item.RowPitchMm;
             bool hasNegative = item.AxesMm.Any(perp => item.Sign * (perp - item.AxesMm[0]) < -1e-9);
-            string range = hasNegative ? $"±{FormatNumber(maxRows)}" : $"+{FormatNumber(maxRows)}";
-            return $"#{item.Fact.TraceId} (axis {FormatShift(signedRows)} of {range})";
+            string range = hasNegative ? $"±{PlanFormat.Number(maxRows)}" : $"+{PlanFormat.Number(maxRows)}";
+            return $"#{item.Fact.TraceId} (axis {PlanFormat.Shift(signedRows)} of {range})";
         }
     }
 
@@ -665,8 +664,4 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
         return labels;
     }
-
-    private static string FormatNumber(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
-
-    private static string FormatShift(double value) => value.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture);
 }

@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Planning;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Settings;
 using AutoDimensionModule.TextLayout;
 
@@ -48,8 +47,8 @@ namespace AutoDimensionModule.Selection
 
         internal static DimLineMeasurement.Face[] MergedEndFaces(DimLine line) => line.OwnBoundaryElementIds.Count == 1 ? [] :
         [
-            new([RoomLineCornerJoin.GetPointAt(line.Span, line.AlongMin)], 901, WitnessHost.Crossing),
-            new([RoomLineCornerJoin.GetPointAt(line.Span, line.AlongMax)], 902, WitnessHost.Crossing),
+            new([line.Span.GetPointAt(line.AlongMin)], 901, WitnessHost.Crossing),
+            new([line.Span.GetPointAt(line.AlongMax)], 902, WitnessHost.Crossing),
         ];
 
         internal int CollisionCount { get; init; }

@@ -1,6 +1,6 @@
 using Autodesk.Revit.DB;
+using AutoDimensionModule.Lines;
 using AutoDimensionModule.Planning;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Walls;
 
 namespace AutoDimensionModule.Tests;
@@ -8,7 +8,7 @@ namespace AutoDimensionModule.Tests;
 // План-геометрия, байт-в-байт одинаковая в нескольких тестовых классах: ось линии и цепочка фактов.
 internal static class PlanSpan
 {
-    internal static RoomLineCornerJoin.AxisSpan Line(double alongMin = 0, double alongMax = 10, double perpOffset = 0) =>
+    internal static AxisSpan Line(double alongMin = 0, double alongMax = 10, double perpOffset = 0) =>
         new(new XYZ(1, 0, 0), new XYZ(0, 1, 0), alongMin, alongMax, perpOffset);
 
     internal static PlanWallAxes.Axis VerticalAxis(

@@ -53,6 +53,7 @@
         <Compile Include="..\AutoDimensionModule\Planning\PlanVerification.cs" Link="AutoDimensionModule\Planning\PlanVerification.cs" />
         <Compile Include="..\AutoDimensionModule\Pipeline\RunCompletion.cs" Link="AutoDimensionModule\Pipeline\RunCompletion.cs" />
         <Compile Include="..\AutoDimensionModule\Selection\SupportUsage.cs" Link="AutoDimensionModule\Selection\SupportUsage.cs" />
+        <Compile Include="..\AutoDimensionModule\Lines\AxisSpan.cs" Link="AutoDimensionModule\Lines\AxisSpan.cs" />
         <Compile Include="..\AutoDimensionModule\Lines\BoundaryWeight.cs" Link="AutoDimensionModule\Lines\BoundaryWeight.cs" />
         <Compile Include="..\AutoDimensionModule\Copy\DimensionCopyModels.cs" Link="AutoDimensionModule\Copy\DimensionCopyModels.cs" />
         <Compile Include="..\AutoDimensionModule\Lines\DimensionModels.cs" Link="AutoDimensionModule\Lines\DimensionModels.cs" />
@@ -86,6 +87,7 @@
         <Compile Include="..\AutoDimensionModule\Perimeter\PerimeterContourStitch.cs" Link="AutoDimensionModule\Perimeter\PerimeterContourStitch.cs" />
         <Compile Include="..\AutoDimensionModule\Perimeter\PerimeterEdgeOuterFace.cs" Link="AutoDimensionModule\Perimeter\PerimeterEdgeOuterFace.cs" />
         <Compile Include="..\AutoDimensionModule\Perimeter\PerimeterFacadePack.cs" Link="AutoDimensionModule\Perimeter\PerimeterFacadePack.cs" />
+        <Compile Include="..\AutoDimensionModule\Planning\PlanFormat.cs" Link="AutoDimensionModule\Planning\PlanFormat.cs" />
         <Compile Include="..\AutoDimensionModule\Planning\PlanEvaluation.cs" Link="AutoDimensionModule\Planning\PlanEvaluation.cs" />
         <Compile Include="..\AutoDimensionModule\Planning\PlanGridRemoval.cs" Link="AutoDimensionModule\Planning\PlanGridRemoval.cs" />
         <Compile Include="..\AutoDimensionModule\Perimeter\PlanOutline.cs" Link="AutoDimensionModule\Perimeter\PlanOutline.cs" />

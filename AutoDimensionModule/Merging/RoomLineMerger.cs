@@ -3,7 +3,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Journal;
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Planning;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Selection;
 using AutoDimensionModule.Settings;
 using AutoDimensionModule.Walls;
@@ -162,7 +161,7 @@ internal static class RoomLineMerger
 
         for (int i = 0; i < lines.Count; i++)
         {
-            state.Index.Add(i, RoomLineCornerJoin.CreatePaddedBounds(lines[i].Span, MergeEnvelopeFt));
+            state.Index.Add(i, lines[i].Span.CreatePaddedBounds(MergeEnvelopeFt));
         }
 
         return state;
@@ -436,13 +435,13 @@ internal static class RoomLineMerger
     private static JoinOption? TryEvaluateWallShiftFallback(MergePassState state, MergeCandidate candidate, DimLine bestParent, bool collectStays, out StayReason? shiftWhy)
     {
         MergeFrame pair = candidate.Cached.Pair;
-        RoomLineCornerJoin.AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
+        AxisSpan middle = pair.CreateSpanAtOffset(pair.MidPerpOffset);
         JoinOption? best = null;
         StayReason? combinedWhy = null;
         foreach (int side in (ReadOnlySpan<int>)[1, -1])
         {
-            (RoomLineCornerJoin.AxisSpan? shifted, string? miss) = RoomMergePair.TryShiftPlanAxis(pair, middle, state.Context.GapWalls, state.Context.Own, side);
-            if (shifted is RoomLineCornerJoin.AxisSpan axis)
+            (AxisSpan? shifted, string? miss) = RoomMergePair.TryShiftPlanAxis(pair, middle, state.Context.GapWalls, state.Context.Own, side);
+            if (shifted is AxisSpan axis)
             {
                 AxisAttempt attempt = EvaluateAxis(state, candidate, bestParent,
                     new(axis.PerpOffset, candidate.Cached.Kind + " shift", collectStays));
@@ -557,7 +556,7 @@ internal static class RoomLineMerger
         }
     }
 
-    internal static bool HasOccupant(RoomLineCornerJoin.AxisSpan axis, List<DimLine> lines)
+    internal static bool HasOccupant(AxisSpan axis, List<DimLine> lines)
     {
         foreach (DimLine line in lines)
         {
@@ -570,7 +569,7 @@ internal static class RoomLineMerger
         return false;
     }
 
-    internal static bool OverlapsAxis(RoomLineCornerJoin.AxisSpan axis, DimLine other)
+    internal static bool OverlapsAxis(AxisSpan axis, DimLine other)
     {
         if (!VectorHelper.IsParallel(axis.Direction, other.Direction))
         {
@@ -591,19 +590,19 @@ internal static class RoomLineMerger
         double scale = other.Direction.DotProduct(axis.Direction);
         double start = offset + scale * other.AlongMin;
         double end = offset + scale * other.AlongMax;
-        return Math.Min(axis.AlongMax, Math.Max(start, end)) - Math.Max(axis.AlongMin, Math.Min(start, end)) > tolerance;
+        return PlanarMath.Overlap(axis.AlongMin, axis.AlongMax, Math.Min(start, end), Math.Max(start, end)) > tolerance;
     }
 
     private static AxisAttempt EvaluateSingleAxis(MergePassState state, MergeCandidate candidate, DimLine bestParent, AxisSpec spec)
     {
         CachedPair cached = candidate.Cached;
         MergeFrame pair = cached.Pair;
-        RoomLineCornerJoin.AxisSpan frameAxis = pair.CreateSpanAtOffset(spec.PerpInFrame);
+        AxisSpan frameAxis = pair.CreateSpanAtOffset(spec.PerpInFrame);
         DimLine left = state.Lines[candidate.Head];
         DimLine right = state.Lines[candidate.Partner];
         // The scoring rectangle can start on an own wall or on an axis moved back by the front floor.
         double pad = DimLineCrowding.ObstaclePadFt(frameAxis.Length) + UnitManager.MmToFoot(DimensionThresholds.OwnWallMaxMm + DimensionThresholds.MergeFrontFloorMm);
-        CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(frameAxis, pad), candidate.Head, candidate.Partner);
+        CollectNeighbours(state, frameAxis.CreatePaddedBounds(pad), candidate.Head, candidate.Partner);
         var (chosenAxis, offset, axisMiss) = EvaluatePlanMergeAxis(pair, spec.PerpInFrame, state.Context, state.Neighbours,
             spec.Range, spec.Reverse, ownRange: cached.OwnRange);
         spec = spec with { PerpInFrame = offset };
@@ -623,7 +622,7 @@ internal static class RoomLineMerger
         IReadOnlyList<DimLine> crowdingNeighbours = state.Neighbours;
         if (crowdingPad + Math.Abs(offset - frameAxis.PerpOffset) > pad)
         {
-            CollectNeighbours(state, RoomLineCornerJoin.CreatePaddedBounds(prepared.Line.Span, crowdingPad),
+            CollectNeighbours(state, prepared.Line.Span.CreatePaddedBounds(crowdingPad),
                 candidate.Head, candidate.Partner, state.CrowdingNeighbours);
             crowdingNeighbours = state.CrowdingNeighbours;
         }
@@ -650,7 +649,7 @@ internal static class RoomLineMerger
     }
 
     private static DimLineCrowding.PreparedLine? GetOrScoreMergedLine(MergePassState state, MergeCandidate candidate,
-        RoomLineCornerJoin.AxisSpan axis, AxisSpec spec, out StayReason? reject)
+        AxisSpan axis, AxisSpec spec, out StayReason? reject)
     {
         reject = null;
         CachedPair cached = candidate.Cached;
@@ -727,7 +726,7 @@ internal static class RoomLineMerger
             return text;
         }
 
-        string Gap(RoomLineCornerJoin.AxisSpan span)
+        string Gap(AxisSpan span)
         {
             int mm = context.MeasureGapMm(span);
             return mm == int.MaxValue ? "open" : mm.ToString(CultureInfo.InvariantCulture);
@@ -743,9 +742,9 @@ internal static class RoomLineMerger
     // Distance from the axis to the nearest parallel dimension line ahead (and its TraceId), capped at limit (= clear). Only lines of at least MergeFrontLineMinLengthMm,
     // in front along the shift normal and overlapping the axis count. Lines facing the same way (they could merge with this one), lines on the axis itself,
     // walls, columns, shorter lines and lines behind do not.
-    private static FrontLine FrontClearance(MergePassState state, MergeCandidate candidate, RoomLineCornerJoin.AxisSpan? axis, double limit)
+    private static FrontLine FrontClearance(MergePassState state, MergeCandidate candidate, AxisSpan? axis, double limit)
     {
-        if (axis is not RoomLineCornerJoin.AxisSpan span)
+        if (axis is not AxisSpan span)
         {
             return new(limit, 0);
         }
@@ -753,7 +752,7 @@ internal static class RoomLineMerger
         double minLength = UnitManager.MmToFoot(DimensionThresholds.MergeFrontLineMinLengthMm);
         double nearest = limit;
         int nearestTrace = 0;
-        state.Index.Visit(RoomLineCornerJoin.CreatePaddedBounds(span, limit), k =>
+        state.Index.Visit(span.CreatePaddedBounds(limit), k =>
         {
             DimLine other = state.Lines[k];
             if (k == candidate.Head || k == candidate.Partner || other.Length < minLength || !VectorHelper.IsParallel(span.Direction, other.Direction)
@@ -799,7 +798,7 @@ internal static class RoomLineMerger
         for (int head = 0; head < lines.Count; head++)
         {
             DimLine left = lines[head];
-            CollectNearbyCandidates(state.Index, RoomLineCornerJoin.CreatePaddedBounds(left.Span, MergeEnvelopeFt), partner => partner > head, near, sort: false);
+            CollectNearbyCandidates(state.Index, left.Span.CreatePaddedBounds(MergeEnvelopeFt), partner => partner > head, near, sort: false);
             foreach (int partner in near)
             {
                 DimLine right = lines[partner];
@@ -916,7 +915,7 @@ internal static class RoomLineMerger
     // Distance (feet) from an axis to the nearest dimension line ahead, capped at the clearance limit, and that line's TraceId (0 = none).
     private readonly record struct FrontLine(double Distance, int TraceId);
 
-    private readonly record struct AxisAttempt(JoinOption? Option, RoomLineCornerJoin.AxisSpan? Axis, StayReason? Why);
+    private readonly record struct AxisAttempt(JoinOption? Option, AxisSpan? Axis, StayReason? Why);
 
     private readonly record struct AxisSpec(double PerpInFrame, string Kind, bool CollectStays, WallRange? Range = null, bool Reverse = false);
 
@@ -1267,7 +1266,7 @@ internal static class RoomLineMerger
             {
                 if (alive[i])
                 {
-                    index.Add(i, RoomLineCornerJoin.CreatePaddedBounds(lines[i].Span, padFt));
+                    index.Add(i, lines[i].Span.CreatePaddedBounds(padFt));
                 }
             }
 
@@ -1302,7 +1301,7 @@ internal static class RoomLineMerger
 
         DimLine? FindMergePartner(PlanXyIndex index, int idx, int last, out int other)
         {
-            CollectNearbyCandidates(index, RoomLineCornerJoin.CreatePaddedBounds(lines[idx].Span, padFt), candidate => candidate > idx && alive[candidate], near);
+            CollectNearbyCandidates(index, lines[idx].Span.CreatePaddedBounds(padFt), candidate => candidate > idx && alive[candidate], near);
             foreach (int candidate in near)
             {
                 if (candidate > last && alive[candidate]
@@ -1397,8 +1396,8 @@ internal static class RoomLineMerger
                 pair = new MergeFrame(pair.Item, pair.Frame, min, max, perp);
             }
 
-            RoomLineCornerJoin.AxisSpan winnerAxis = pair.CreateSpanAtOffset(pair.Frame.PerpOffset);
-            RoomLineCornerJoin.AxisSpan oriented = pair.Frame.HasOpposingShift(pair.Item)
+            AxisSpan winnerAxis = pair.CreateSpanAtOffset(pair.Frame.PerpOffset);
+            AxisSpan oriented = pair.Frame.HasOpposingShift(pair.Item)
                 ? ChooseSmallRoomNormal(pair, winnerAxis, context.GapObstacles, collectNeighbours()) : winnerAxis;
             int normalSign = winnerAxis.ShiftNormal.DotProduct(oriented.ShiftNormal) < 0 ? -1 : 1;
             if (RoomMergePair.GetAxisRejectionReason(pair, winnerAxis, walls, context.Own, normalSign, logSection: DimLineStyles.SmallRoom) is not null)
@@ -1411,15 +1410,15 @@ internal static class RoomLineMerger
             return GetMeasuredSegmentRejection(scored, context.Own) is null ? scored : null;
         }
 
-        RoomLineCornerJoin.AxisSpan preferred = pair.CreateSpanAtOffset(pair.AxisPerp);
-        (RoomLineCornerJoin.AxisSpan? walled, bool shifted, _) = RoomMergePair.ChooseWallConstrainedAxis(
+        AxisSpan preferred = pair.CreateSpanAtOffset(pair.AxisPerp);
+        (AxisSpan? walled, bool shifted, _) = RoomMergePair.ChooseWallConstrainedAxis(
             pair, preferred, walls);
-        if (walled is not RoomLineCornerJoin.AxisSpan chosen)
+        if (walled is not AxisSpan chosen)
         {
             return null;
         }
 
-        RoomLineCornerJoin.AxisSpan axis = shifted
+        AxisSpan axis = shifted
             ? ChoosePlanMergeAxis(pair, chosen, context.GapObstacles, collectNeighbours(), preferred.PerpOffset) : chosen;
         if (axis.ShiftNormal.DotProduct(chosen.ShiftNormal) < 0
             && RoomMergePair.GetAxisRejectionReason(pair, chosen, walls, own: null, normalSign: -1) is not null)

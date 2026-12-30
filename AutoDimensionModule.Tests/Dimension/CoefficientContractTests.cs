@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Merging;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Selection;
 using AutoDimensionModule.Walls;
 using Xunit;
@@ -185,7 +184,7 @@ public sealed class CoefficientContractTests
         foreach (XYZ direction in new[] { XYZ.BasisX, XYZ.BasisY, new XYZ(0.6, 0.8, 0) })
         {
             XYZ normal = new(-direction.Y, direction.X, 0);
-            var first = new RoomLineCornerJoin.AxisSpan(direction, normal, 0, 3000 / 304.8, 0);
+            var first = new AxisSpan(direction, normal, 0, 3000 / 304.8, 0);
             var second = first with { PerpOffset = 1200 / 304.8 };
             PlanWallAxes.Axis[] walls = [new(direction * (startMm / 304.8) + normal * (offsetMm / 304.8), direction, lengthMm / 304.8, 0)];
 
@@ -200,7 +199,7 @@ public sealed class CoefficientContractTests
     [InlineData(2600, 0)]
     public void WallBetweenUnionsOverlapsAndDoesNotCountDuplicateWalls(int secondLengthMm, double expected)
     {
-        var first = new RoomLineCornerJoin.AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, 3000 / 304.8, 0);
+        var first = new AxisSpan(XYZ.BasisX, XYZ.BasisY, 0, 3000 / 304.8, 0);
         var second = first with { PerpOffset = 1200 / 304.8 };
         var left = new PlanWallAxes.Axis(new XYZ(0, 600 / 304.8, 0), XYZ.BasisX, 600 / 304.8, 0);
         var right = left with { Start = new XYZ(400 / 304.8, 600 / 304.8, 0), Length = secondLengthMm / 304.8 };

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Journal;
 using AutoDimensionModule.Lines;
@@ -87,12 +86,12 @@ internal static class DimensionPlan
             }
 
             movedCount++;
-            DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{originalLine.TraceId} plan: axis {FormatNumber(net)} mm");
+            DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{originalLine.TraceId} plan: axis {PlanFormat.Number(net)} mm");
         }
 
         string message = $"Placement: chains {chains.Count}, R0 {required.Count}, component whole view (independence unproved), axes moved {movedCount}; " +
             $"candidate states {result.Simulations} of {budget}, screens {result.Screens}, proven pruned {result.Pruned}; " +
-            $"full layouts {searchSimulator.LayoutEvaluations + gridLayouts + finalLayouts}, reused {searchSimulator.LayoutCacheHits}, search {FormatNumber(layoutTime.Elapsed.TotalMilliseconds)} ms; " +
+            $"full layouts {searchSimulator.LayoutEvaluations + gridLayouts + finalLayouts}, reused {searchSimulator.LayoutCacheHits}, search {PlanFormat.Number(layoutTime.Elapsed.TotalMilliseconds)} ms; " +
             $"whole view {DescribePlanKey(baseline.Key)} -> {DescribePlanKey(final.Verification.Key)}, labels {final.Verification.Labels}, stop {result.Stop}; key time, ms: {searchSimulator.Times}";
         LogManager.ResolveLogger().Write(DateTime.Now, LogLevel.Information, nameof(DimensionPlan), message, null);
         return final;
@@ -297,7 +296,7 @@ internal static class DimensionPlan
                 DimLine moved = neighbor.Prepared.PositionAtShift!(selected.ShiftMm);
                 fineMoved[moved.TraceId] = selected.ShiftMm * Math.Sign(moved.ShiftNormal.DotProduct(neighbor.Line.ShiftNormal));
                 lines = ReplaceLines(lines, new Dictionary<int, DimLine> { [moved.TraceId] = moved });
-                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{neighbor.Line.TraceId} plan neighbor fit shift: {FormatShift(selected.ShiftMm)} mm");
+                DimLineJournal.LogStageMessage(DimLineStyles.Planning, $"#{neighbor.Line.TraceId} plan neighbor fit shift: {PlanFormat.Shift(selected.ShiftMm)} mm");
                 if (blockedBefore > 0 && b + 1 < orderedBlockers.Length)
                 {
                     currentChains = PrepareChains(context, lines);
@@ -408,7 +407,7 @@ internal static class DimensionPlan
         {
             foreach (var group in rejected.GroupBy(static miss => miss.Reason))
             {
-                string shifts = string.Join(", ", group.Select(static miss => FormatShift(miss.Shift)));
+                string shifts = string.Join(", ", group.Select(static miss => PlanFormat.Shift(miss.Shift)));
                 DimLineJournal.LogStageMessageOnce(DimLineStyles.Planning, $"#{chain.Line.TraceId} plan axis {shifts} mm: {group.Key}");
             }
         }
@@ -418,7 +417,7 @@ internal static class DimensionPlan
         bool Allowed(double shiftMm)
         {
             string? why = Math.Abs(priorShiftMm + shiftMm) > PlanAxisPositions.MaxShiftMm + 1e-6
-                ? $"shift - total above {FormatNumber(PlanAxisPositions.MaxShiftMm)} mm"
+                ? $"shift - total above {PlanFormat.Number(PlanAxisPositions.MaxShiftMm)} mm"
                 : GetAxisRejectionReason(preparation, chain, shiftMm);
             if (why is null)
             {
@@ -453,7 +452,7 @@ internal static class DimensionPlan
                 double exitMm = Math.Abs(p - edge);
                 if (exitMm > DimensionThresholds.CrossesToleranceMm)
                 {
-                    return $"crosses - face {witness.HostId}@{FormatNumber(witness.AlongMm)}, exit {FormatNumber(exitMm)} mm";
+                    return $"crosses - face {witness.HostId}@{PlanFormat.Number(witness.AlongMm)}, exit {PlanFormat.Number(exitMm)} mm";
                 }
             }
         }
@@ -464,7 +463,7 @@ internal static class DimensionPlan
         {
             if (minSpaceMm.HasValue)
             {
-                DimLineJournal.LogStageMessageOnce(DimLineStyles.Planning, $"#{original.TraceId} plan neighbor {FormatShift(shiftMm)} mm: {miss}");
+                DimLineJournal.LogStageMessageOnce(DimLineStyles.Planning, $"#{original.TraceId} plan neighbor {PlanFormat.Shift(shiftMm)} mm: {miss}");
             }
             return miss;
         }
@@ -482,7 +481,7 @@ internal static class DimensionPlan
         {
             if (!PlanWallAxes.HasPlacementClearance(probe, filteredObstacles, filteredLines, requiredSpace))
             {
-                return $"space - clearance below {FormatNumber(requiredSpace)} mm";
+                return $"space - clearance below {PlanFormat.Number(requiredSpace)} mm";
             }
         }
         else if (PlanWallAxes.MeasureShiftDepthMm(probe, filteredObstacles, filteredLines) is int startDepthMm
@@ -495,7 +494,7 @@ internal static class DimensionPlan
         int depthMm = PlanWallAxes.MeasureShiftDepthMm(target, filteredObstacles, filteredLines);
         if (depthMm != int.MaxValue && depthMm < frontMinMm)
         {
-            return $"obstacle - gap {FormatNumber(depthMm)} mm, need {FormatNumber(frontMinMm)} mm";
+            return $"obstacle - gap {PlanFormat.Number(depthMm)} mm, need {PlanFormat.Number(frontMinMm)} mm";
         }
 
         if (original.IsPerimeter && !PlanWallAxes.AreAllWallAxesWithinLimit(original.WallAxes ?? [], original.PerpOffset + UnitManager.MmToFoot(shiftMm)))
@@ -517,10 +516,5 @@ internal static class DimensionPlan
         (new LabelPoint(fact.Dx, fact.Dy) * UnitManager.MmToFoot(alongMm)) + (new LabelPoint(-fact.Dy, fact.Dx) * UnitManager.MmToFoot(perpMm));
 
 
-    private static string DescribePlanKey(PlanKey key) => $"U{key.U} C{key.C} X{key.X} H{key.H} D{key.D} R{key.R} M{FormatNumber(key.M)}" + (key.HasDepthViolation ? " depth-invalid" : "");
-
-    private static string FormatNumber(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
-
-    private static string FormatShift(double value) => value.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture);
-
+    private static string DescribePlanKey(PlanKey key) => $"U{key.U} C{key.C} X{key.X} H{key.H} D{key.D} R{key.R} M{PlanFormat.Number(key.M)}" + (key.HasDepthViolation ? " depth-invalid" : "");
 }

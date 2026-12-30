@@ -323,7 +323,7 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(Mm(1000), 0, 0), new XYZ(1, 0, 0), Mm(1000), 0, 1);
 
-        RoomLineCornerJoin.AxisSpan? shifted = RoomMergePair.TryShiftAwayFromWall(
+        AxisSpan? shifted = RoomMergePair.TryShiftAwayFromWall(
             MergeFrame.Create(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn()).Axis;
 
         Assert.True(shifted.HasValue);
@@ -338,7 +338,7 @@ public sealed class MergeInsideRoomTests
         DimLine second = Segment(2, along0: 1000, along1: 2000, yMm: 160, normalY: 1);
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(2000), 0, 1);
 
-        RoomLineCornerJoin.AxisSpan? shifted = RoomMergePair.TryShiftAwayFromWall(
+        AxisSpan? shifted = RoomMergePair.TryShiftAwayFromWall(
             MergeFrame.Create(first, second), new PlanWallAxes.ParallelWallBlock(wall, Mm(160), 300), [wall], NoOwn(), shiftSide: 1).Axis;
 
         Assert.True(shifted.HasValue);
@@ -354,7 +354,7 @@ public sealed class MergeInsideRoomTests
         PlanWallAxes.Axis pier = new(new XYZ(Mm(2000), Mm(200), 0), new XYZ(1, 0, 0), Mm(1000), 0, 1);
         PlanWallAxes.Axis room = new(new XYZ(Mm(-1000), Mm(3000), 0), new XYZ(1, 0, 0), Mm(8000), 0, 2);
 
-        RoomLineCornerJoin.AxisSpan? shifted = RoomMergePair.TryShiftAwayFromWall(
+        AxisSpan? shifted = RoomMergePair.TryShiftAwayFromWall(
             MergeFrame.Create(frame, item), new PlanWallAxes.ParallelWallBlock(pier, Mm(200), 300), [pier, room], NoOwn()).Axis;
 
         Assert.True(shifted.HasValue);

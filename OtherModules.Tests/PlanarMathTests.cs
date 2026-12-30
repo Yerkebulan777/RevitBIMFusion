@@ -5,6 +5,14 @@ namespace OtherModules.Tests;
 
 public class PlanarMathTests
 {
+    [Theory]
+    [InlineData(0, 10, 5, 20, 5)]
+    [InlineData(0, 10, 10, 20, 0)]
+    [InlineData(0, 10, 15, 20, -5)]
+    [InlineData(0, 10, 2, 3, 1)]
+    public void OverlapIsSignedCommonLength(double aMin, double aMax, double bMin, double bMax, double expected)
+        => Assert.Equal(expected, PlanarMath.Overlap(aMin, aMax, bMin, bMax));
+
     [Fact]
     public void PointInsideSquareIsInsidePolygon()
     {

@@ -289,7 +289,7 @@ public sealed class SampledWallDepthTests
         Assert.Equal(expected, Depth(Line(3000).Span, [Wall(0, 3000, 4000), oblique], crossWalls));
     }
 
-    private static int Depth(RoomLineCornerJoin.AxisSpan span, PlanWallAxes.Axis[] walls, bool crossWalls)
+    private static int Depth(AxisSpan span, PlanWallAxes.Axis[] walls, bool crossWalls)
         => crossWalls ? PlanWallAxes.MeasureScoreGapMm(span, new AxisObstacleList(walls)) : PlanWallAxes.MeasureMeanAxisGapMm(span, walls);
 
     [Fact]

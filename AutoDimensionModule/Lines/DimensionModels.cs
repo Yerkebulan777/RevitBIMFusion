@@ -118,7 +118,7 @@ internal sealed record DimLine(
 
     internal bool IsPerimeter => Rooms.Count == 0;
 
-    internal IReadOnlyList<RoomLineCornerJoin.AxisSpan> RoomlessSpans { get; init; } = [];
+    internal IReadOnlyList<AxisSpan> RoomlessSpans { get; init; } = [];
 
     internal IReadOnlyList<RoomRef> EnteredRooms { get; init; } = [];
 
@@ -198,7 +198,7 @@ internal sealed record DimLine(
             : this with { Weight = selected.Weight, HostId = selected.HostId, WeightWhy = selected.Why, ElementWeights = votes };
     }
 
-    internal RoomLineCornerJoin.AxisSpan Span => new(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
+    internal AxisSpan Span => new(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
 
     internal (double AlongMin, double AlongMax, double PerpOffset) ProjectInto(DimLine frame)
         => SegmentMergePredicate.ProjectInto(
@@ -350,7 +350,7 @@ internal sealed record DimLine(
     internal static long[] UnionDimensionElementIds(IReadOnlyList<DimLine> lines)
         => [.. lines.SelectMany(static line => line.DimensionElementIds).Distinct().OrderBy(static id => id)];
 
-    internal IEnumerable<RoomLineCornerJoin.AxisSpan> RetainedRoomlessSpans()
+    internal IEnumerable<AxisSpan> RetainedRoomlessSpans()
     {
         if (IsPerimeter)
         {
@@ -358,7 +358,7 @@ internal sealed record DimLine(
             yield break;
         }
 
-        foreach (RoomLineCornerJoin.AxisSpan span in RoomlessSpans)
+        foreach (AxisSpan span in RoomlessSpans)
         {
             (double min, double max, _) = SegmentMergePredicate.ProjectInto(
                 Direction, ShiftNormal, span.Direction, span.ShiftNormal, span.AlongMin, span.AlongMax, span.PerpOffset);

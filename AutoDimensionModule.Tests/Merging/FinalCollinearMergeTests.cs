@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Merging;
 using AutoDimensionModule.Planning;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Settings;
 using AutoDimensionModule.Walls;
 using Xunit;
@@ -46,7 +45,7 @@ public sealed class FinalCollinearMergeTests
         MergeFrame frame = MergeFrame.Create(left, right);
         PlanWallAxes.Axis parallel = new(new XYZ(0, TestUnits.Mm(20), 0), XYZ.BasisX, 10, 0, 100);
         PlanWallAxes.Axis partition = new(new XYZ(1, -10, 0), XYZ.BasisY, 20, 0, 101);
-        RoomLineCornerJoin.AxisSpan axis = frame.CreateSpanAtOffset(frame.Frame.PerpOffset);
+        AxisSpan axis = frame.CreateSpanAtOffset(frame.Frame.PerpOffset);
         Assert.NotNull(FinalCollinearMerge.BuildLine(left, right, axis, [partition]));
         Assert.Null(FinalCollinearMerge.BuildLine(left, right, axis, [parallel]));
     }

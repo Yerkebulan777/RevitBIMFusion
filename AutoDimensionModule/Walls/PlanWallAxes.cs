@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Merging;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Settings;
 using AutoDimensionModule.TextLayout;
 using GeometryUtils;
@@ -143,9 +142,9 @@ internal static class PlanWallAxes
     internal readonly record struct ParallelWallBlock(Axis Wall, double Gap, int BoundMm);
 
     internal static ParallelWallBlock? FindBlockingParallelWall(
-        RoomLineCornerJoin.AxisSpan axis,
-        RoomLineCornerJoin.AxisSpan frame,
-        RoomLineCornerJoin.AxisSpan item,
+        AxisSpan axis,
+        AxisSpan frame,
+        AxisSpan item,
         IReadOnlyList<Axis> walls,
         double limitMm,
         double? behindLimitMm = null,
@@ -198,12 +197,12 @@ internal static class PlanWallAxes
         internal string Describe() => "ids " + string.Join(",", Ids) + ", count " + Count;
     }
 
-    internal static double CalculateWallSeparationScore(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
+    internal static double CalculateWallSeparationScore(AxisSpan first, AxisSpan second, IReadOnlyList<Axis> walls)
         => MeasureWallsBetween(first, second, walls).Score;
 
     // Количество видимых стен (параллельных, перпендикулярных или диагональных), полностью разделяющих две линии:
     // 0 стен -> +1, 1 стена -> 0, 2 и более -> -1. Коллинеарные участки на одной оси объединяются в одну стену.
-    internal static WallCoverage MeasureWallsBetween(RoomLineCornerJoin.AxisSpan first, RoomLineCornerJoin.AxisSpan second, IReadOnlyList<Axis> walls)
+    internal static WallCoverage MeasureWallsBetween(AxisSpan first, AxisSpan second, IReadOnlyList<Axis> walls)
     {
         if (walls.Count == 0)
         {
@@ -426,22 +425,22 @@ internal static class PlanWallAxes
         }
     }
 
-    private static bool OverlapsAlong(RoomLineCornerJoin.AxisSpan line, double wallMin, double wallMax)
-        => UnitManager.FootToWholeMm(Math.Min(wallMax, line.AlongMax) - Math.Max(wallMin, line.AlongMin)) > 0;
+    private static bool OverlapsAlong(AxisSpan line, double wallMin, double wallMax)
+        => UnitManager.FootToWholeMm(PlanarMath.Overlap(wallMin, wallMax, line.AlongMin, line.AlongMax)) > 0;
 
-    internal static bool FacesLine(RoomLineCornerJoin.AxisSpan line, Axis wall)
+    internal static bool FacesLine(AxisSpan line, Axis wall)
     {
         (double wallMin, double wallMax) = ProjectWallAlongLine(line, wall);
         return OverlapsAlong(line, wallMin, wallMax);
     }
 
-    internal static bool FacesPair(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, Axis wall)
+    internal static bool FacesPair(AxisSpan frame, AxisSpan item, Axis wall)
         => FacesLine(frame, wall) || FacesLine(item, wall);
 
-    private static bool OverlapsAnyLine(RoomLineCornerJoin.AxisSpan frame, RoomLineCornerJoin.AxisSpan item, double wallMin, double wallMax)
+    private static bool OverlapsAnyLine(AxisSpan frame, AxisSpan item, double wallMin, double wallMax)
         => OverlapsAlong(frame, wallMin, wallMax) || OverlapsAlong(item, wallMin, wallMax);
 
-    private static bool HasAxisMoved(RoomLineCornerJoin.AxisSpan axis, RoomLineCornerJoin.AxisSpan line)
+    private static bool HasAxisMoved(AxisSpan axis, AxisSpan line)
         => UnitManager.FootToWholeMm(Math.Abs(axis.PerpOffset - line.PerpOffset)) > 0;
 
     // The near-parents rule is defined here once, for the axis check (CalculatePairWallLimitMm) and for the candidate axis (RoomMergePair.FindWallFloorOffset):
@@ -452,9 +451,9 @@ internal static class PlanWallAxes
         => Math.Min(limitBound, Math.Max(farthestNearMm, (int)DimensionThresholds.MergeWallFloorMm));
 
     private static int CalculatePairWallLimitMm(
-        RoomLineCornerJoin.AxisSpan axis,
-        RoomLineCornerJoin.AxisSpan frame,
-        RoomLineCornerJoin.AxisSpan item,
+        AxisSpan axis,
+        AxisSpan frame,
+        AxisSpan item,
         bool frameMoved,
         bool itemMoved,
         double wallMin,
@@ -469,7 +468,7 @@ internal static class PlanWallAxes
         bool movedParentCrossesWall = false;
         for (int i = 0; i < 2; i++)
         {
-            RoomLineCornerJoin.AxisSpan line = i == 0 ? frame : item;
+            AxisSpan line = i == 0 ? frame : item;
             bool moved = i == 0 ? frameMoved : itemMoved;
             if (!OverlapsAlong(line, wallMin, wallMax))
             {
@@ -511,14 +510,14 @@ internal static class PlanWallAxes
         return closestPriorMm is int prior ? Math.Min(prior, limitBound) : 0;
     }
 
-    private static (double Min, double Max) ProjectWallAlongLine(RoomLineCornerJoin.AxisSpan line, Axis wall)
+    private static (double Min, double Max) ProjectWallAlongLine(AxisSpan line, Axis wall)
     {
         double along0 = wall.Start.DotProduct(line.Direction);
         double along1 = along0 + (wall.Length * wall.Direction.DotProduct(line.Direction));
         return (Math.Min(along0, along1), Math.Max(along0, along1));
     }
 
-    internal static double? FindNearestParallelAxisOffset(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    internal static double? FindNearestParallelAxisOffset(AxisSpan line, IReadOnlyList<Axis> walls)
     {
         double? bestGap = null;
         double? bestPerp = null;
@@ -551,17 +550,17 @@ internal static class PlanWallAxes
 
     private const int MeanGapCapMm = 10_000;
 
-    internal static int MeasureMeanAxisGapMm(RoomLineCornerJoin.AxisSpan line, IReadOnlyList<Axis> walls)
+    internal static int MeasureMeanAxisGapMm(AxisSpan line, IReadOnlyList<Axis> walls)
         => MeasureWallDepthMm(line, new AxisObstacleList(walls), crossWalls: false);
 
     // Score Gap and Proportion: non-parallel walls at any angle also count, by their axis and near end face.
-    internal static int MeasureScoreGapMm(RoomLineCornerJoin.AxisSpan line, IGapObstacles obstacles, IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
+    internal static int MeasureScoreGapMm(AxisSpan line, IGapObstacles obstacles, IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
         => MeasureWallDepthMm(line, obstacles, crossWalls: true, extraObstacles, weightedGap);
 
     internal static Axis ToAxis(DimLine line)
-        => new(RoomLineCornerJoin.GetPointAt(line.Span, line.AlongMin), line.Direction, line.Length, 0);
+        => new(line.Span.GetPointAt(line.AlongMin), line.Direction, line.Length, 0);
 
-    internal static bool HasObstacleAhead(RoomLineCornerJoin.AxisSpan line, Axis obstacle)
+    internal static bool HasObstacleAhead(AxisSpan line, Axis obstacle)
         => TryAppendDepthSegments(line, obstacle, crossWalls: true, boundary: null);
 
     internal static bool HasPlacementClearance(DimLine line, IReadOnlyList<Axis> walls, IReadOnlyList<DimLine> dimensionLines, double minClearanceMm = 1000)
@@ -616,14 +615,14 @@ internal static class PlanWallAxes
             .Where(other => !ReferenceEquals(line, other) && (line.TraceId <= 0 || line.TraceId != other.TraceId))
             .Select(ToAxis);
 
-    private static bool TryProjectAxis(RoomLineCornerJoin.AxisSpan line, Axis wall, out (double U1, double U2, double V1, double V2) projection)
+    private static bool TryProjectAxis(AxisSpan line, Axis wall, out (double U1, double U2, double V1, double V2) projection)
     {
         projection = default;
         return VectorHelper.IsParallel(line.Direction, wall.Direction)
             && TryProjectSegment(line, wall.Start, wall.Start + wall.Direction * wall.Length, out projection);
     }
 
-    private static bool TryProjectSegment(RoomLineCornerJoin.AxisSpan line, XYZ a, XYZ b, out (double U1, double U2, double V1, double V2) projection)
+    private static bool TryProjectSegment(AxisSpan line, XYZ a, XYZ b, out (double U1, double U2, double V1, double V2) projection)
     {
         double u1 = a.DotProduct(line.Direction);
         double u2 = b.DotProduct(line.Direction);
@@ -633,16 +632,16 @@ internal static class PlanWallAxes
         return Math.Abs(u1 - u2) > ParallelEpsilon;
     }
 
-    private static int MeasureWallDepthMm(RoomLineCornerJoin.AxisSpan line, IGapObstacles obstacles, bool crossWalls, IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
+    private static int MeasureWallDepthMm(AxisSpan line, IGapObstacles obstacles, bool crossWalls, IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
     {
         double depth = MeasureWallDepthFt(line, obstacles, crossWalls, extraObstacles, weightedGap);
         return double.IsPositiveInfinity(depth) ? int.MaxValue : (int)UnitManager.FootToWholeMm(depth);
     }
 
-    internal static double MeasureTextGapMm(RoomLineCornerJoin.AxisSpan line, IGapObstacles obstacles)
+    internal static double MeasureTextGapMm(AxisSpan line, IGapObstacles obstacles)
         => Math.Min(MeanGapCapMm, UnitManager.FootToMm(MeasureWallDepthFt(line, obstacles, crossWalls: true)));
 
-    private static double MeasureWallDepthFt(RoomLineCornerJoin.AxisSpan line, IGapObstacles obstacles, bool crossWalls,
+    private static double MeasureWallDepthFt(AxisSpan line, IGapObstacles obstacles, bool crossWalls,
         IEnumerable<Axis>? extraObstacles = null, bool weightedGap = false)
     {
         if (line.Length <= 0)
@@ -717,7 +716,7 @@ internal static class PlanWallAxes
     // The gap to a visible wall or column is the depth to its outline: the four edges in front of the line.
     // An elongated outline (a wall) the line axis passes through is the host the line sits on or a wall it crosses: it bounds nothing here.
     // A compact one (a column) on the axis closes the gap to zero over its width. An outline overlapping the line by less than 10 mm is ignored.
-    private static void AppendOutlineDepthSegments(RoomLineCornerJoin.AxisSpan line, LabelQuad frame, List<MeanDepthProfile.Span> boundary)
+    private static void AppendOutlineDepthSegments(AxisSpan line, LabelQuad frame, List<MeanDepthProfile.Span> boundary)
     {
         LabelPoint[] corners = frame.Corners();
         var points = new XYZ[4];
@@ -771,7 +770,7 @@ internal static class PlanWallAxes
     }
 
     // При boundary != null добавляет отрезки глубины; при boundary == null только проверяет наличие препятствия впереди.
-    private static bool TryAppendDepthSegments(RoomLineCornerJoin.AxisSpan line, Axis wall, bool crossWalls, List<MeanDepthProfile.Span>? boundary)
+    private static bool TryAppendDepthSegments(AxisSpan line, Axis wall, bool crossWalls, List<MeanDepthProfile.Span>? boundary)
     {
         bool parallel = VectorHelper.IsParallel(line.Direction, wall.Direction);
         if (!parallel && !crossWalls)
@@ -811,7 +810,7 @@ internal static class PlanWallAxes
 
     // Keeps only the part in front of the line (v > ParallelEpsilon), so a wall that reaches the line rises from zero depth there.
 
-    private static bool TryClipDepthSegment(RoomLineCornerJoin.AxisSpan line, XYZ a, XYZ b, out MeanDepthProfile.Span span)
+    private static bool TryClipDepthSegment(AxisSpan line, XYZ a, XYZ b, out MeanDepthProfile.Span span)
     {
         span = default;
         if (!TryProjectSegment(line, a, b, out var projection))
@@ -847,13 +846,13 @@ internal static class PlanWallAxes
     }
 
     internal static AxisHit? FindNearestAxisAlongRay(
-        RoomLineCornerJoin.AxisSpan line,
+        AxisSpan line,
         double along,
         XYZ rayDirection,
         IReadOnlyList<Axis> targets,
         double? minHalfWidth = null)
     {
-        XYZ rayOrigin = RoomLineCornerJoin.GetPointAt(line, along);
+        XYZ rayOrigin = line.GetPointAt(along);
         AxisHit? nearest = null;
 
         foreach (Axis target in targets)

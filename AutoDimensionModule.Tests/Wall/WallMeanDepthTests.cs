@@ -1,5 +1,5 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Rooms;
+using AutoDimensionModule.Lines;
 using AutoDimensionModule.Walls;
 using Xunit;
 
@@ -17,7 +17,7 @@ public sealed class WallMeanDepthTests
     [InlineData(0, 10, 457)]
     public void NearWallContributesOnlyAtHitProbes(double start, double length, int expectedAxis)
     {
-        RoomLineCornerJoin.AxisSpan line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0);
+        AxisSpan line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0);
         PlanWallAxes.Axis near = new(new XYZ(start, 1.5, 0), XYZ.BasisX, length, 0.5);
         PlanWallAxes.Axis far = new(new XYZ(0, 6.5, 0), XYZ.BasisX, 10, 0.5);
 
@@ -34,7 +34,7 @@ public sealed class WallMeanDepthTests
         double angle = degrees * Math.PI / 180;
         XYZ along = new(Math.Cos(angle), Math.Sin(angle), 0);
         XYZ normal = new(-Math.Sin(angle), Math.Cos(angle), 0);
-        RoomLineCornerJoin.AxisSpan line = new(along, normal, 20, 30, 8);
+        AxisSpan line = new(along, normal, 20, 30, 8);
         PlanWallAxes.Axis Wall(double start, double length, double depth) => new(along * start + normal * (8 + depth), along, length, 0);
         PlanWallAxes.Axis[] walls = [Wall(20, 10, 6), Wall(22, 4, 2), Wall(24, 4, 1), Wall(20, 10, -1)];
 
@@ -44,7 +44,7 @@ public sealed class WallMeanDepthTests
     [Fact]
     public void AlmostParallelCrossingWallsUseNearestDepthAcrossTheirWholeLength()
     {
-        RoomLineCornerJoin.AxisSpan line = new(XYZ.BasisX, XYZ.BasisY, 0, 10000, 0);
+        AxisSpan line = new(XYZ.BasisX, XYZ.BasisY, 0, 10000, 0);
         double length = Math.Sqrt(10000 * 10000 + 0.08 * 0.08);
         PlanWallAxes.Axis rising = new(new XYZ(0, 0.02, 0), new XYZ(10000 / length, 0.08 / length, 0), length, 0.03);
         PlanWallAxes.Axis falling = new(new XYZ(0, 0.1, 0), new XYZ(10000 / length, -0.08 / length, 0), length, 0.03);
@@ -55,7 +55,7 @@ public sealed class WallMeanDepthTests
     [Fact]
     public void WallOutsideLineDoesNotContribute()
     {
-        RoomLineCornerJoin.AxisSpan line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0);
+        AxisSpan line = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0);
         PlanWallAxes.Axis wall = new(new XYZ(10, 1, 0), XYZ.BasisX, 2, 0);
 
         Assert.Equal(int.MaxValue, PlanWallAxes.MeasureMeanAxisGapMm(line, [wall]));

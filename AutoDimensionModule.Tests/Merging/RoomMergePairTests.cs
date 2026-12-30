@@ -1,7 +1,6 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Merging;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Walls;
 using RevitUtils.Helpers;
 using static AutoDimensionModule.Tests.TestUnits;
@@ -41,7 +40,7 @@ public sealed class RoomMergePairTests
         PlanWallAxes.Axis wall = new(new XYZ(0, 0, 0), new XYZ(1, 0, 0), Mm(1500), 0, 1);
         MergeFrame pair = MergeFrame.Create(first, second);
 
-        (RoomLineCornerJoin.AxisSpan? axis, bool shifted, string why) = RoomMergePair.ChooseWallConstrainedAxis(
+        (AxisSpan? axis, bool shifted, string why) = RoomMergePair.ChooseWallConstrainedAxis(
             pair, pair.CreateSpanAtOffset(pair.AxisPerp), [wall]);
 
         Assert.NotNull(axis);

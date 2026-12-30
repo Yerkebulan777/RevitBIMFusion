@@ -91,21 +91,19 @@ internal static class PlanTextForecast
                 else
                 {
                     _worst.Add((Math.Max(defaultMm, Math.Max(originMm, widthMm)),
-                        $"#{traceId}[{i}] origin={FormatNumber(originMm)} text={FormatNumber(defaultMm)} width={FormatNumber(widthMm)} chars={predicted.CharCount}->{actual.CharCount}"));
+                        $"#{traceId}[{i}] origin={PlanFormat.Number(originMm)} text={PlanFormat.Number(defaultMm)} width={PlanFormat.Number(widthMm)} chars={predicted.CharCount}->{actual.CharCount}"));
                 }
             }
         }
 
         internal string DescribeResults()
         {
-            string share = Compared == 0 ? "none" : FormatNumber(100.0 * Matched / Compared) + " %";
+            string share = Compared == 0 ? "none" : PlanFormat.Number(100.0 * Matched / Compared) + " %";
             string worst = string.Join("; ", _worst.OrderByDescending(static item => item.DefaultMm).Take(WorstCount).Select(static item => item.Text));
             return $"Label forecast (step 0): chains {Chains}, label count differs {CountMismatches}, labels {Compared}, within tolerance {Matched} ({share}), " +
-                $"char mismatches {CharMismatches}; max, mm: origin {FormatNumber(_maxOriginMm)}, text {FormatNumber(_maxDefaultMm)}, width {FormatNumber(_maxWidthMm)}; " +
-                $"text offset fact-forecast, mm: along {FormatNumber(BiasAlongMm)}, across {FormatNumber(BiasNormalMm)}" +
+                $"char mismatches {CharMismatches}; max, mm: origin {PlanFormat.Number(_maxOriginMm)}, text {PlanFormat.Number(_maxDefaultMm)}, width {PlanFormat.Number(_maxWidthMm)}; " +
+                $"text offset fact-forecast, mm: along {PlanFormat.Number(BiasAlongMm)}, across {PlanFormat.Number(BiasNormalMm)}" +
                 (worst.Length == 0 ? string.Empty : "; worst: " + worst);
         }
-
-        private static string FormatNumber(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
     }
 }

@@ -195,7 +195,7 @@ internal static class DimensionAnalysis
         => Math.Abs((chain.Dx * other.Dy) - (chain.Dy * other.Dx)) < ParallelSin;
 
     private static double CalculateAlongOverlapMm(ChainFact chain, ChainFact other)
-        => Math.Min(chain.AlongMaxMm, other.AlongMaxMm) - Math.Max(chain.AlongMinMm, other.AlongMinMm);
+        => PlanarMath.Overlap(chain.AlongMinMm, chain.AlongMaxMm, other.AlongMinMm, other.AlongMaxMm);
 
     private static ((double X, double Y) Start, (double X, double Y) End) GetDimensionSegment(ChainFact chain)
         => (GetPointAt(chain, chain.AlongMinMm, chain.PerpMm), GetPointAt(chain, chain.AlongMaxMm, chain.PerpMm));

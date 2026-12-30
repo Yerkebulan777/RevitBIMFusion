@@ -1,5 +1,4 @@
 using Autodesk.Revit.DB;
-using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Settings;
 using AutoDimensionModule.TextLayout;
 using AutoDimensionModule.Walls;
@@ -109,7 +108,7 @@ internal static class DimLineCrowding
             double depth = prepared.WallDepthFt + Math.Abs(prepared.OwnAxisFt - line.PerpOffset);
             double pad = Math.Max(depth, Math.Max(gapDepth, score.OutlineHeightFt)) + PlanWallAxes.ParallelEpsilon;
             neighbours.Clear();
-            index.Visit(RoomLineCornerJoin.CreatePaddedBounds(line.Span, pad), visit);
+            index.Visit(line.Span.CreatePaddedBounds(pad), visit);
             result.Add(RecalculateCrowdingAndCrossings(prepared, neighbours));
         }
 
@@ -603,7 +602,7 @@ internal static class DimLineCrowding
 
     private static LabelPoint PointAt(DimLine line, double along)
     {
-        var point = RoomLineCornerJoin.GetPointAt(line.Span, along);
+        var point = line.Span.GetPointAt(along);
         return new(point.X, point.Y);
     }
 }

@@ -120,7 +120,7 @@ internal static class DimensionCopyGeometry
 
     /// <summary>Перекрытие грани с гранью источника поперёк линии; отрицательное — зазор между ними.</summary>
     internal static double Overlap(CopyWitness witness, CopyFacePlan face)
-        => Math.Min(face.OffsetMax, witness.Offset + witness.HalfSpan) - Math.Max(face.OffsetMin, witness.Offset - witness.HalfSpan);
+        => PlanarMath.Overlap(face.OffsetMin, face.OffsetMax, witness.Offset - witness.HalfSpan, witness.Offset + witness.HalfSpan);
 
     /// <summary>Середина интервала привязок; у размера без сегментов — середина между крайними привязками.</summary>
     internal static double IntervalMid(IReadOnlyList<double> sortedAlongs, int interval, bool whole) =>
@@ -234,7 +234,7 @@ internal static class DimensionCopyGeometry
             return false;
         }
 
-        double overlap = Math.Min(last, planned.AlongMax) - Math.Max(first, planned.AlongMin);
+        double overlap = PlanarMath.Overlap(first, last, planned.AlongMin, planned.AlongMax);
         return overlap > planned.Length / 2;
     }
 
@@ -458,8 +458,9 @@ internal static class DimensionCopyGeometry
         return (DimensionCopyStatus.SegmentMismatch, measurements);
     }
 
-    private static string Mm(IEnumerable<double> feet) =>
-        string.Join(" / ", feet.Select(static value => UnitManager.FootToMm(value, 2).ToString("0.##", CultureInfo.InvariantCulture)));
+    internal static string FormatMm(double feet) => UnitManager.FootToMm(feet, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string Mm(IEnumerable<double> feet) => string.Join(" / ", feet.Select(FormatMm));
 
     /// <summary>Количество witness, порядок, знаковые координаты и положительные интервалы.</summary>
     internal static DimensionCopyStatus ValidateChain(

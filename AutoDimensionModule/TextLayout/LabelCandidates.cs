@@ -111,13 +111,8 @@ internal static class LabelCandidates
             var spill = new List<Slot>();
             foreach (int sign in EnumerateMatchingSigns(pool.Role.LineDirections, pool.PrimarySign, pool.SecondarySign))
             {
-                for (int s = 1; s <= LabelLayoutConfig.NeighborFitAlongSteps; s++)
-                {
-                    if (!emittedSteps.Contains((sign, s)))
-                    {
-                        spill.Add(new Slot(0, s, sign, 1, IsNeighborLine: true));
-                    }
-                }
+                spill.AddRange(BuildSingleSideSlots(new(1, LabelLayoutConfig.NeighborFitAlongSteps), sign, isNeighborLine: true)
+                    .Where(slot => !emittedSteps.Contains((sign, slot.Step))));
             }
 
             foreach (LabelCandidate candidate in MaterializeBand(pool, spill))
@@ -183,10 +178,7 @@ internal static class LabelCandidates
             var lineSlots = new List<Slot>();
             foreach (int sign in EnumerateMatchingSigns(pool.Role.LineDirections, pool.PrimarySign, pool.SecondarySign))
             {
-                for (int s = 1; s <= LabelLayoutConfig.NeighborFitAlongSteps; s++)
-                {
-                    lineSlots.Add(new Slot(0, s, sign, 1, IsNeighborLine: true));
-                }
+                lineSlots.AddRange(BuildSingleSideSlots(new(1, LabelLayoutConfig.NeighborFitAlongSteps), sign, isNeighborLine: true));
             }
 
             foreach (LabelCandidate candidate in MaterializeBand(pool, lineSlots))
