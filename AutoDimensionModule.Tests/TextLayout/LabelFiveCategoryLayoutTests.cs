@@ -164,7 +164,7 @@ public sealed class LabelFiveCategoryLayoutTests
             .GroupBy(c => (c.Side, c.Row))
             .Select(g => (g.Key.Side, g.Key.Row, g.Max(c => c.Step)))];
         Assert.Equal(
-            new[] { (1, 1, 5), (-1, 1, 5), (1, 2, 5), (-1, 2, 3), (1, 3, 5), (-1, 3, 3), (1, 4, 3), (1, 5, 3) },
+            new[] { (1, 1, 5), (-1, 1, 5), (1, 2, 5), (-1, 2, 5), (1, 3, 5), (-1, 3, 5), (1, 4, 3), (1, 5, 3) },
             bands);
     }
 

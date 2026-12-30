@@ -956,10 +956,11 @@ internal static partial class LabelBatchLayout
 
     private readonly record struct DeferredLowerRowAnchor(int ProbeRow, int ProbeSide, LowerRowAnchor Match);
 
-    private sealed class ColumnProbeState(Batch batch, int labelIndex)
+    private sealed class ColumnProbeState(Batch batch, int labelIndex, int climbRow)
     {
         private readonly Batch _batch = batch;
         private readonly int _labelIndex = labelIndex;
+        private readonly int _climbRow = climbRow;
         private readonly Dictionary<(int Index, int Side), int> _maxTriedRow = [];
         private readonly List<DeferredLowerRowAnchor> _deferred = [];
         private int _prevRow;
@@ -1026,7 +1027,7 @@ internal static partial class LabelBatchLayout
                 bool closerThanProbe = Math.Abs(shift) <= Math.Abs(probe.AlongShift) + LabelLayoutConfig.GeometryTolerance;
                 bool overlapsAdjacentStep1 = probe.Step == 1 && overlapsProbe && anchor.Row == probe.Row - 1;
                 bool isPriority = closerThanProbe || overlapsAdjacentStep1;
-                int maxRow = overlapsAdjacentStep1 ? LabelLayoutConfig.MaxRows : probe.Row;
+                int maxRow = overlapsAdjacentStep1 ? Math.Max(probe.Row, _climbRow) : probe.Row;
                 if (_maxTriedRow.TryGetValue((j, probe.Side), out int triedRow) && triedRow >= maxRow)
                 {
                     continue;
@@ -1096,7 +1097,8 @@ internal static partial class LabelBatchLayout
         bool isFit = batch.Roles[i].IsFit;
         bool raisedStarted = false;
         bool swapTried = false;
-        var probeState = new ColumnProbeState(batch, i);
+        // First placement: rows 4-5 wait for their own probe, so a closer slot on the other side gets its turn.
+        var probeState = new ColumnProbeState(batch, i, LabelLayoutConfig.TwoSidedRows);
         IEnumerable<LabelCandidate> own = batch.Candidates[i] ?? LabelCandidates.EnumerateCandidates(label, batch.Roles[i], batch.Created[i]);
 
         foreach (LabelCandidate candidate in own)
@@ -1383,7 +1385,7 @@ internal static partial class LabelBatchLayout
     {
         LayoutLabel label = batch.Labels[i];
         IEnumerable<LabelCandidate> own = batch.Candidates[i] ?? LabelCandidates.EnumerateCandidates(label, batch.Roles[i], cache ? batch.Created[i] : null);
-        var probeState = new ColumnProbeState(batch, i);
+        var probeState = new ColumnProbeState(batch, i, LabelLayoutConfig.MaxRows);
         foreach (LabelCandidate candidate in own)
         {
             if (probeState.ShouldFlush(candidate))

@@ -70,6 +70,7 @@ internal static class LabelLayoutConfig
 
     internal const int MaxAlongSteps = 5;
     internal const int MaxRows = 5;
+    internal const int TwoSidedRows = 3;
 
     internal static double CalculateDefaultAlongPitch(double proxyHeight) => proxyHeight * AlongPitchHeightFactor;
 

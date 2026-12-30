@@ -1,3 +1,4 @@
+using AutoDimensionModule.Lines;
 using AutoDimensionModule.TextLayout;
 using Xunit;
 
@@ -36,14 +37,28 @@ public sealed class LabelSlotSidePreferenceTests
     }
 
     [Fact]
-    public void RaisedRowsAlternateSidesUpToRowThreeThenGoFurtherOnOwnSide()
+    public void ColumnDoesNotClimbPastFreeOppositeRow()
     {
-        var role = new LabelRole(LabelKind.RowShort, AlongDirection.None, AlongDirection.Positive);
-        IReadOnlyList<LabelCandidate> slots = LabelCandidates.BuildCandidates(RowShortLabel(), role);
+        double[] lengths = [200, 200, 200, 200, 200, 200, 1500];
+        double x = 0;
+        LayoutLabel[] chain = [.. lengths.Select((length, i) =>
+        {
+            var center = new LabelPoint(x + (length / 2), 0);
+            x += length;
+            return new LayoutLabel(i, 0, i, length, center, center, new LabelPoint(1, 0), new LabelPoint(0, 1), 439, 250, ChainKey: "c", CharCount: 3);
+        })];
+        IReadOnlyList<LabelQuad> walls =
+        [
+            LabelQuad.FromBox(new XyBox(78, 180, 623, 1419)),
+            LabelQuad.FromBox(new XyBox(1566, 180, 4219, 1363)),
+            LabelQuad.FromBox(new XyBox(-884, 180, 736, 967)),
+        ];
 
-        var order = slots.Where(c => c.Row > 0).Select(c => (c.Side, c.Row)).Distinct();
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(chain, [.. chain.Select(_ => walls)]);
 
-        Assert.Equal([(1, 1), (-1, 1), (1, 2), (-1, 2), (1, 3), (-1, 3), (1, 4), (1, 5)], order);
+        // A column could climb to own row 4 while row 3 on the other side is still free.
+        Assert.Equal(0, result.UnresolvedCount);
+        Assert.Equal((3, -1), (result.Placements[2]!.Row, result.Placements[2]!.Side));
     }
 
     [Fact]
