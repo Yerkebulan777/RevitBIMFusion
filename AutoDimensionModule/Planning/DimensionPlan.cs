@@ -130,10 +130,8 @@ internal static class DimensionPlan
             lines = new RunLines(
                 [.. lines.Rooms.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)],
                 [.. lines.Perimeter.Select(line => retained.TryGetValue(line.TraceId, out DimLine? source) ? source : line)]);
-            int[] all = [.. Enumerable.Range(0, chains.Count)];
             chains = PrepareChains(context, lines);
-            var simulator = new PlanEvaluation([.. chains.Select(static chain => chain.Prepared)], TextLayoutPreparation<ElementId>.Forecast) { CaptureLayout = true };
-            evaluation = simulator.EvaluatePlan(all, new int[chains.Count], layout: true);
+            (PlanEvaluation simulator, evaluation) = RebuildSimulator(chains, captureLayout: true);
             layouts += simulator.LayoutEvaluations;
         }
         return (lines, chains, removal.Required, evaluation, layouts);
@@ -221,10 +219,22 @@ internal static class DimensionPlan
         List<Chain> chains = PrepareChains(context, lines);
         int[] order = DimensionAnalysis.PlacementOrder([.. chains.Select(static chain => chain.Prepared.Fact)]);
         chains = [.. order.Select(index => chains[index])];
-        var simulator = new PlanEvaluation(chains.Select(static chain => chain.Prepared).ToArray(), TextLayoutPreparation<ElementId>.Forecast, depthBaseline, context.Scoring.TraceIds) { CaptureLayout = true };
-        int[] all = [.. Enumerable.Range(0, chains.Count)];
-        PlanEvaluation.Result evaluation = simulator.EvaluatePlan(all, new int[chains.Count], layout: true);
+        (PlanEvaluation simulator, PlanEvaluation.Result evaluation) = RebuildSimulator(chains, captureLayout: true, depthBaseline, context.Scoring.TraceIds);
         return (evaluation, [.. chains.Select(static chain => chain.Prepared.Fact)], simulator.LayoutEvaluations);
+    }
+
+    // «Пересобери симулятор по цепочкам и оцени нулевой выбор» — один ритуал для всех прогонов, где линии пересобраны:
+    // поиск, прогнозы и проверки стартуют с нулевой расстановки, layout нужен прогнозу текста и проверкам.
+    private static (PlanEvaluation Simulator, PlanEvaluation.Result Evaluation) RebuildSimulator(
+        IReadOnlyList<Chain> chains, bool captureLayout,
+        IReadOnlyList<PlanEvaluation.Chain>? depthBaseline = null, TraceIds? traceIds = null)
+    {
+        var simulator = new PlanEvaluation([.. chains.Select(static chain => chain.Prepared)], TextLayoutPreparation<ElementId>.Forecast, depthBaseline, traceIds)
+        {
+            CaptureLayout = captureLayout,
+        };
+        int[] all = [.. Enumerable.Range(0, chains.Count)];
+        return (simulator, simulator.EvaluatePlan(all, new int[chains.Count], layout: true));
     }
 
     private static double CalculateTotalShift(List<Chain> original, List<DimLine> final, TraceIds traceIds)
@@ -300,8 +310,8 @@ internal static class DimensionPlan
                 if (blockedBefore > 0 && b + 1 < orderedBlockers.Length)
                 {
                     currentChains = PrepareChains(context, lines);
-                    var currentEval = new PlanEvaluation([.. currentChains.Select(static c => c.Prepared)], TextLayoutPreparation<ElementId>.Forecast);
-                    currentKey = currentEval.EvaluatePlan(all, new int[currentChains.Count], layout: true).Key;
+                    (PlanEvaluation currentEval, PlanEvaluation.Result currentResult) = RebuildSimulator(currentChains, captureLayout: false);
+                    currentKey = currentResult.Key;
                     layouts += currentEval.LayoutEvaluations;
                 }
             }
@@ -310,9 +320,8 @@ internal static class DimensionPlan
         List<Chain> candidateChains = fineMoved.Count > 0
             ? PrepareChains(context, lines, fineMoved)
             : WithCandidateAxes(preparation, currentChains);
-        var evaluation = new PlanEvaluation([.. candidateChains.Select(static chain => chain.Prepared)], TextLayoutPreparation<ElementId>.Forecast) { CaptureLayout = true };
-        PlanKey key = evaluation.EvaluatePlan(all, new int[candidateChains.Count], layout: true).Key;
-        return (lines, fineMoved, candidateChains, evaluation, key, layouts + evaluation.LayoutEvaluations);
+        (PlanEvaluation evaluation, PlanEvaluation.Result zero) = RebuildSimulator(candidateChains, captureLayout: true);
+        return (lines, fineMoved, candidateChains, evaluation, zero.Key, layouts + evaluation.LayoutEvaluations);
     }
 
     private static (double ShiftMm, int Blocked)? FindBestNeighborShift(

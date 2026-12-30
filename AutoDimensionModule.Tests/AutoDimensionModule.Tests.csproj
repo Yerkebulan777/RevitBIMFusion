@@ -119,6 +119,7 @@
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelLayoutConfig.cs" Link="AutoDimensionModule\TextLayout\LabelLayoutConfig.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelLayoutModels.cs" Link="AutoDimensionModule\TextLayout\LabelLayoutModels.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelLayoutReuse.cs" Link="AutoDimensionModule\TextLayout\LabelLayoutReuse.cs" />
+        <Compile Include="..\AutoDimensionModule\TextLayout\LabelLayoutWorkspace.cs" Link="AutoDimensionModule\TextLayout\LabelLayoutWorkspace.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\LabelWallSection.cs" Link="AutoDimensionModule\TextLayout\LabelWallSection.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\RoomPointIndex.cs" Link="AutoDimensionModule\TextLayout\RoomPointIndex.cs" />
         <Compile Include="..\AutoDimensionModule\TextLayout\TextLayoutPreparation.cs" Link="AutoDimensionModule\TextLayout\TextLayoutPreparation.cs" />

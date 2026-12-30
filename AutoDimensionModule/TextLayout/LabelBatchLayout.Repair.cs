@@ -228,11 +228,10 @@ internal static partial class LabelBatchLayout
         Func<LabelCandidate, LabelCandidate, bool> commit)
     {
         placed.Remove(owner);
-        foreach (LabelCandidate near in LabelCandidates.EnumerateHerringboneCandidates(batch.Labels[i], old, old.Row, nearShift))
+        foreach ((LabelCandidate near, _) in LabelCandidates.EnumerateStackLadder(batch.Labels[i], old, old.Row, old.Row, nearShift))
         {
             LabelCandidate columnCandidate = LabelCandidates.CreateColumnCandidate(batch.Labels[owner], near, old.Row + 1, farShift?.Invoke(near));
-            if (Math.Abs(near.AlongShift) <= LabelLayoutConfig.GeometryTolerance
-                || Math.Abs(columnCandidate.AlongShift) <= LabelLayoutConfig.GeometryTolerance
+            if (Math.Abs(columnCandidate.AlongShift) <= LabelLayoutConfig.GeometryTolerance
                 || !IsCandidateFree(batch, i, near, placed))
             {
                 continue;

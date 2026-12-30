@@ -453,6 +453,41 @@ public sealed class LabelStackColumnTests
     }
 
     [Fact]
+    public void StackLadderIsColumnPhaseThenHerringboneRows()
+    {
+        var label = new LayoutLabel(
+            0, 0, 0, 0.7,
+            Origin: new LabelPoint(5, 0),
+            DefaultPosition: new LabelPoint(0, 0),
+            Along: new LabelPoint(1, 0),
+            Normal: new LabelPoint(0, 1),
+            Width: 3,
+            Height: 1,
+            ChainKey: "c",
+            CharCount: 3);
+        LabelCandidate anchor = LabelCandidates.RebaseCandidate(
+            label, LabelCandidates.CreateDefaultCandidate(label), label.DefaultPosition + new LabelPoint(1.2, 0));
+
+        (LabelCandidate Candidate, bool IsColumn)[] ladder = [.. LabelCandidates.EnumerateStackLadder(label, anchor, 1, 2)];
+        Assert.Equal(6, ladder.Length);
+        Assert.Equal([true, true, false, false, false, false], ladder.Select(static item => item.IsColumn));
+        Assert.Equal([1, 2, 1, 1, 2, 2], ladder.Select(static item => item.Candidate.Row));
+        double pitch = label.AlongPitch;
+        Assert.Equal([1.2, 1.2, 1.2 + pitch, 1.2 - pitch, 1.2 + pitch, 1.2 - pitch], [.. ladder.Select(static item => item.Candidate.AlongShift)]);
+
+        // Один ряд — та же тройка, что у ступени ёлочки: столбик на сдвиге, потом ±pitch.
+        LabelCandidate[] row = [.. LabelCandidates.EnumerateStackLadder(label, anchor, 1, 1).Select(static item => item.Candidate)];
+        LabelCandidate[] step = [.. LabelCandidates.EnumerateHerringboneCandidates(label, anchor, 1)];
+        Assert.Equal(step.Select(static candidate => candidate.CandidateKey), row.Select(static candidate => candidate.CandidateKey));
+
+        // Нулевой сдвиг якоря: фазы столбиков нет, остаются только шаги ёлочки.
+        LabelCandidate zero = LabelCandidates.CreateDefaultCandidate(label);
+        (LabelCandidate Candidate, bool IsColumn)[] plain = [.. LabelCandidates.EnumerateStackLadder(label, zero, 1, 2)];
+        Assert.Equal(4, plain.Length);
+        Assert.DoesNotContain(plain, static item => item.IsColumn);
+    }
+
+    [Fact]
     public void ThreeDigitPairTowardFitStacksApartFromEdgeFifties()
     {
         double[] lengths = [10, 0.984, 0.820, 0.164, 0.164];

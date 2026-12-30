@@ -98,8 +98,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private readonly Dictionary<string, Result> _views = [];
     private readonly Dictionary<string, PlanKey> _geometry = [];
     private readonly Queue<string> _viewOrder = [];
-    private readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> _indexes = [];
-    private readonly LabelBatchLayout.CandidateCache _candidateCache = new();
+    private readonly LabelLayoutWorkspace _workspace = new();
     // При фиксированных гранях X/D пары зависят только от двух выбранных осей.
     private readonly Dictionary<(int A, int AxisA, int B, int AxisB), (int X, int Faces, FaceDuplicates.Duplicate[] Segments)> _pairs = [];
     private readonly System.Diagnostics.Stopwatch _ledger = new(), _build = new(), _crossings = new(), _layout = new(), _conflicts = new();
@@ -124,7 +123,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
     internal int TruncatedLayouts { get; private set; }
 
-    internal int CandidateCacheMisses => _candidateCache.Misses;
+    internal int CandidateCacheMisses => _workspace.Misses;
 
     internal bool CaptureLayout { get; init; }
 
@@ -235,7 +234,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         int unresolved = 0;
         if (layout && labels.Count > 0)
         {
-            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, obstacles, _indexes, abortUnresolved: abortUnresolved, cache: _candidateCache, chainLines: chainLines);
+            LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(_workspace, labels, obstacles, abortUnresolved: abortUnresolved, chainLines: chainLines);
             if (result.Truncated)
             {
                 TruncatedLayouts++;

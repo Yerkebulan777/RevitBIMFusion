@@ -11,10 +11,9 @@ internal static partial class LabelBatchLayout
         LayoutLabel label = batch.Labels[i];
         for (int row = Math.Max(1, anchor.Row + 1); row <= LabelLayoutConfig.MaxRows; row++)
         {
-            foreach (LabelCandidate candidate in LabelCandidates.EnumerateHerringboneCandidates(label, anchor, row))
+            foreach ((LabelCandidate candidate, _) in LabelCandidates.EnumerateStackLadder(label, anchor, row, row))
             {
-                if (Math.Abs(candidate.AlongShift) > LabelLayoutConfig.GeometryTolerance
-                    && TryAcceptCandidate(batch, i, candidate, placed))
+                if (TryAcceptCandidate(batch, i, candidate, placed))
                 {
                     placed.Add(i, candidate.Envelope);
                     return true;
@@ -399,7 +398,7 @@ internal static partial class LabelBatchLayout
         return false;
     }
 
-    // Column candidates first, then herringbone ones; the tags keep the placement loop's per-phase early exits.
+    // Порядок (сначала столбики, потом ёлочка) задан лестницей в каталоге; теги держат ранние выходы цикла размещения.
     private static IEnumerable<(LabelCandidate Candidate, bool IsColumn)> EnumerateAnchorStackCandidates(LayoutLabel label, ColumnProbeState state, ColumnAttempt item)
     {
         if (state.PrepareTarget(item) is not { } target)
@@ -407,24 +406,9 @@ internal static partial class LabelBatchLayout
             yield break;
         }
 
-        double shift = item.Shift;
-        if (Math.Abs(shift) > LabelLayoutConfig.GeometryTolerance)
+        foreach ((LabelCandidate candidate, bool isColumn) in LabelCandidates.EnumerateStackLadder(label, target.TargetAnchor, target.StartRow, item.MaxRow, item.Shift))
         {
-            for (int row = target.StartRow; row <= item.MaxRow; row++)
-            {
-                yield return (LabelCandidates.CreateColumnCandidate(label, target.TargetAnchor, row, shift), true);
-            }
-        }
-
-        for (int row = target.StartRow; row <= item.MaxRow; row++)
-        {
-            foreach (LabelCandidate hb in LabelCandidates.EnumerateHerringboneCandidates(label, target.TargetAnchor, row, shift).Skip(1))
-            {
-                if (Math.Abs(hb.AlongShift) > LabelLayoutConfig.GeometryTolerance)
-                {
-                    yield return (hb, false);
-                }
-            }
+            yield return (candidate, isColumn);
         }
     }
 

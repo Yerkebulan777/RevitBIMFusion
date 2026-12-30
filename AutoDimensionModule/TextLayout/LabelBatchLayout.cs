@@ -72,7 +72,7 @@ internal static partial class LabelBatchLayout
         }
     }
 
-    private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, LabelRole[] roles, Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> indexes, CandidateCache? cache, IReadOnlyList<ChainDimensionLine>? chainLines = null)
+    private sealed class Batch(IReadOnlyList<LayoutLabel> labels, IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles, LabelRole[] roles, LabelLayoutWorkspace? workspace, IReadOnlyList<ChainDimensionLine>? chainLines = null)
     {
         internal readonly IReadOnlyList<LayoutLabel> Labels = labels;
         internal readonly IReadOnlyList<IReadOnlyList<LabelQuad>> Obstacles = obstacles;
@@ -82,9 +82,9 @@ internal static partial class LabelBatchLayout
         internal readonly LabelCandidate[] Defaults = new LabelCandidate[labels.Count];
         internal readonly LabelCandidate? [] Placements = new LabelCandidate? [labels.Count];
         internal readonly LabelRole[] Roles = roles;
-        internal readonly CandidateCache? Cache = cache;
+        internal readonly CandidateCache? Cache = workspace?.Candidates;
         internal readonly LabelTrace[] Traces = [.. labels.Select(static _ => new LabelTrace())];
-        internal readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> Indexes = indexes;
+        internal readonly Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex> Indexes = workspace?.Indexes ?? [];
         internal readonly Dictionary<LabelSlotKey, LabelCandidate>[] Created = new Dictionary<LabelSlotKey, LabelCandidate>[labels.Count];
         internal readonly LabelCandidate[]?[] Candidates = new LabelCandidate[labels.Count][];
         internal readonly int[] CandidateCounts = new int[labels.Count];
@@ -124,11 +124,33 @@ internal static partial class LabelBatchLayout
     internal static LabelLayoutResult ArrangeLabels(
         IReadOnlyList<LayoutLabel> labels,
         IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles,
-        Dictionary<IReadOnlyList<LabelQuad>, PlanXyIndex>? indexes = null,
-        bool reuseFreeCounts = true,
+        IReadOnlyList<ChainDimensionLine>? chainLines = null,
+        int abortUnresolved = int.MaxValue)
+        => ArrangeCore(null, labels, obstacles, reuseFreeCounts: true, abortUnresolved, chainLines);
+
+    // Контрольный вход тестов: тот же решатель без переиспользования свободных рядов (сверка кеша с контролем).
+    internal static LabelLayoutResult ArrangeLabels(
+        IReadOnlyList<LayoutLabel> labels,
+        IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles,
+        bool reuseFreeCounts)
+        => ArrangeCore(null, labels, obstacles, reuseFreeCounts, int.MaxValue, null);
+
+    /// <summary>Основной вход: workspace держит кеши между симуляциями (PlanEvaluation), решатель сам решает, что в нём хранить.</summary>
+    internal static LabelLayoutResult ArrangeLabels(
+        LabelLayoutWorkspace workspace,
+        IReadOnlyList<LayoutLabel> labels,
+        IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles,
         int abortUnresolved = int.MaxValue,
-        CandidateCache? cache = null,
         IReadOnlyList<ChainDimensionLine>? chainLines = null)
+        => ArrangeCore(workspace, labels, obstacles, reuseFreeCounts: true, abortUnresolved, chainLines);
+
+    private static LabelLayoutResult ArrangeCore(
+        LabelLayoutWorkspace? workspace,
+        IReadOnlyList<LayoutLabel> labels,
+        IReadOnlyList<IReadOnlyList<LabelQuad>> obstacles,
+        bool reuseFreeCounts,
+        int abortUnresolved,
+        IReadOnlyList<ChainDimensionLine>? chainLines)
     {
         if (labels.Count == 0)
         {
@@ -136,7 +158,7 @@ internal static partial class LabelBatchLayout
         }
 
         LabelRole[] roles = LabelClassifier.ClassifyLabels(labels);
-        var batch = new Batch(labels, obstacles, roles, indexes ?? [], cache, chainLines);
+        var batch = new Batch(labels, obstacles, roles, workspace, chainLines);
         PrepareBatch(batch);
         bool truncated = ArrangeBatch(batch, reuseFreeCounts, abortUnresolved);
         return truncated

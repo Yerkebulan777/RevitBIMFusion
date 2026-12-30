@@ -85,6 +85,8 @@ internal sealed record DimLine(
     internal IReadOnlyList<string> CrossingFaceReferences { get; init; } = [];
     internal IReadOnlyList<string> CornerFaceReferences { get; init; } = [];
 
+    // Инвариант «оценённая линия ⇒ источники границ разрешены»: методы ниже, меняющие идентификаторы границ, голоса или вес,
+    // сбрасывают Score — оценка по чужим источникам невыполнима, EnsureScored пересчитает её на следующей границе.
     internal DimLineScore? Score { get; init; }
 
     internal IReadOnlyList<double> ReferenceAlongFt { get; init; } = [];
@@ -195,7 +197,7 @@ internal sealed record DimLine(
         return elected is not { } selected || (selected.Weight == Weight && selected.HostId == HostId
                 && selected.Why == WeightWhy && votes.Count == ElementWeights.Count)
             ? this
-            : this with { Weight = selected.Weight, HostId = selected.HostId, WeightWhy = selected.Why, ElementWeights = votes };
+            : this with { Weight = selected.Weight, HostId = selected.HostId, WeightWhy = selected.Why, ElementWeights = votes, Score = null };
     }
 
     internal AxisSpan Span => new(Direction, ShiftNormal, AlongMin, AlongMax, PerpOffset);
@@ -242,7 +244,7 @@ internal sealed record DimLine(
             return this;
         }
 
-        return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, ElementWeights = votes };
+        return this with { OwnBoundaryElementIds = ownKept, Adopted = adopted, ElementWeights = votes, Score = null };
     }
 
     internal DimLine WithCrossingWalls(IEnumerable<long> crossings, IReadOnlyDictionary<long, XYZ> wallDirections)
@@ -293,7 +295,7 @@ internal sealed record DimLine(
             }
         }
 
-        return adopted is null ? this : this with { Adopted = adopted };
+        return adopted is null ? this : this with { Adopted = adopted, Score = null };
     }
 
     // The ids come with the donor's votes; on a conflict the receiver's own vote stays.

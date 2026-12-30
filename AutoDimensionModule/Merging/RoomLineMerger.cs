@@ -1312,12 +1312,14 @@ internal static class RoomLineMerger
                     if (smallRoom)
                     {
                         DimLine[] neighbours = [.. lines.Where((_, k) => k != idx && k != candidate && alive[k])];
-                        if (!TryCompleteAxis(result, neighbours, (joined, next, rest) =>
-                            TryMergeInside(joined, next, context, alongGapMm, perpMm, true, () => rest), out steps)
-                            || occupiedOutsideRoom?.Invoke(steps.Count == 0 ? result : steps[^1].Joined) == true)
+                        if (RoomMergePair.TryCompleteAbsorption(result, neighbours, (joined, next, rest) =>
+                            TryMergeInside(joined, next, context, alongGapMm, perpMm, true, () => rest), occupiedOutsideRoom)
+                            is not (_, var completions))
                         {
                             continue;
                         }
+
+                        steps = completions;
                     }
 
                     result = result with { TraceId = context.TraceIds.Allocate(lines[idx].TraceId, lines[candidate].TraceId) };

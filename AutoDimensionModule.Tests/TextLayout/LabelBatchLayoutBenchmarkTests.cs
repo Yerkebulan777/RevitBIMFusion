@@ -12,10 +12,10 @@ public sealed class LabelBatchLayoutBenchmarkTests(ITestOutputHelper output)
     public void RepeatedLayoutsReuseCandidatePoolsWithoutChangingPlacements()
     {
         (LayoutLabel[] labels, IReadOnlyList<LabelQuad>[] obstacles) = BuildDensePlan(chains: 40, perChain: 14);
-        var cache = new LabelBatchLayout.CandidateCache();
-        _ = LabelBatchLayout.ArrangeLabels(labels, obstacles, cache: cache);
+        var workspace = new LabelLayoutWorkspace();
+        _ = LabelBatchLayout.ArrangeLabels(workspace, labels, obstacles);
         var watch = Stopwatch.StartNew();
-        LabelLayoutResult cached = LabelBatchLayout.ArrangeLabels(labels, obstacles, cache: cache);
+        LabelLayoutResult cached = LabelBatchLayout.ArrangeLabels(workspace, labels, obstacles);
         double cachedMs = watch.Elapsed.TotalMilliseconds;
         watch.Restart();
         LabelLayoutResult fresh = LabelBatchLayout.ArrangeLabels(labels, obstacles);

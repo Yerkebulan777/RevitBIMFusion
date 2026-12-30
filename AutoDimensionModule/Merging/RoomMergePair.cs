@@ -206,6 +206,74 @@ internal static class RoomMergePair
         return DimLine.CompareShiftDirection(line, sibling);
     }
 
+    // The small-room pair: parallel lines within SmallRoomCollinearPerpMm whose ends mutually cover each other within CollinearGapMm.
+    internal static bool IsSmallPair(DimLine line, DimLine sibling)
+    {
+        MergeFrame pair = MergeFrame.Create(line, sibling);
+        return pair.AreParallelWithinGap(DimensionThresholds.SmallRoomCollinearPerpMm)
+            && pair.HaveMatchingEnds(DimensionThresholds.CollinearGapMm);
+    }
+
+    // The winner keeps its own axis (stretched to cover a shorter loser); everything taken moves over as adopted ids.
+    internal static DimLine AbsorbLineData(DimLine won, DimLine lost)
+    {
+        if (won.Length < lost.Length)
+        {
+            won = won.ExtendToCover(lost);
+        }
+
+        DimLine taken = won with
+        {
+            OpposingParents = won.MergeOpposingParents(lost),
+            Rooms = DimLine.UnionRooms(won, lost),
+            EnteredRooms = DimLine.UnionEnteredRooms(won, lost),
+            RoomlessSpans = [.. won.RetainedRoomlessSpans(), .. lost.RetainedRoomlessSpans()],
+            DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
+        };
+        taken = taken.WithAdopted(
+            lost.BoundaryElementIds,
+            DimLineLogText.FormatOppositeRoomReason(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
+        return taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
+    }
+
+    // One small-room absorption (the pair rule): own walls are re-checked at the winner axis, the line is rebuilt and scored fresh,
+    // the measured segment is re-checked. Miss is the journal reason; Joined is null whenever Miss is set.
+    internal static (DimLine? Joined, string? Miss) TryAbsorbPair(DimLine won, DimLine lost, DimLineContext context)
+    {
+        string? miss = GetOwnWallRejectionReason(won, lost, won.PerpOffset, context.Own, DimLineStyles.SmallRoom);
+        DimLine? joined = null;
+        if (miss is null)
+        {
+            joined = context.PrepareAndScoreLine(AbsorbLineData(won, lost));
+            miss = GetMeasuredSegmentRejection(joined, context.Own);
+        }
+
+        return (joined, miss);
+    }
+
+    // The axis-completion gate: the same pair rule, but a neighbour must also lose the priority comparison (a tie leaves the axis alone).
+    internal static DimLine? TryAbsorbNeighbour(DimLine won, DimLine lost, DimLineContext context)
+        => IsSmallPair(won, lost) && CompareSmallRoomPriority(won, lost) < 0
+            ? TryAbsorbPair(won, lost, context).Joined
+            : null;
+
+    // The whole absorption experience (DimStep.SmallRoom): neighbours are absorbed by tryJoin (TryCompleteAxis keeps the plan private
+    // until the entire span is clear), an occupied final axis cancels the absorption. Joined is the final line (steps[^1].Joined when any step ran).
+    internal static (DimLine Joined, IReadOnlyList<(DimLine Other, DimLine Joined)> Steps)? TryCompleteAbsorption(
+        DimLine first,
+        DimLine[] neighbours,
+        Func<DimLine, DimLine, DimLine[], DimLine?> tryJoin,
+        Func<DimLine, bool>? occupied)
+    {
+        if (!RoomLineMerger.TryCompleteAxis(first, neighbours, tryJoin, out var steps)
+            || occupied?.Invoke(steps.Count == 0 ? first : steps[^1].Joined) == true)
+        {
+            return null;
+        }
+
+        return (steps.Count == 0 ? first : steps[^1].Joined, steps);
+    }
+
     internal static (AxisSpan? Axis, bool Shifted, string Why) ChooseWallConstrainedAxis(
         MergeFrame pair,
         AxisSpan preferred,

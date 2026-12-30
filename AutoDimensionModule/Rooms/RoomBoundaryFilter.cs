@@ -133,7 +133,7 @@ internal static class RoomBoundaryFilter
         OppositePass.ResolveOpposingPairs(
             candidates.Length,
             _ => indices,
-            (i, j) => i != j && IsSmallPair(candidates[i], candidates[j]),
+            (i, j) => i != j && RoomMergePair.IsSmallPair(candidates[i], candidates[j]),
             (i, j) => DimLine.CompareShiftDirection(candidates[i], candidates[j]),
             (winner, _) => candidates[winner] = accepted!,
             drop,
@@ -145,27 +145,22 @@ internal static class RoomBoundaryFilter
         {
             DimLine won = candidates[winner];
             DimLine lost = candidates[loser];
-            string? miss = RoomMergePair.GetOwnWallRejectionReason(won, lost, won.PerpOffset, context.Own, DimLineStyles.SmallRoom);
-            if (miss is null)
-            {
-                accepted = context.PrepareAndScoreLine(AbsorbLineData(won, lost));
-                miss = RoomMergePair.GetMeasuredSegmentRejection(accepted, context.Own);
-            }
-
+            string? miss;
+            (accepted, miss) = RoomMergePair.TryAbsorbPair(won, lost, context);
             if (miss is null)
             {
                 DimLine[] neighbours = [.. candidates.Where((_, k) => !drop[k] && k != winner && k != loser)];
-                if (!RoomLineMerger.TryCompleteAxis(accepted!, neighbours, TryAbsorb, out var steps)
-                    || occupiedOutsideRoom?.Invoke(steps.Count == 0 ? accepted! : steps[^1].Joined) == true)
+                if (RoomMergePair.TryCompleteAbsorption(accepted!, neighbours, TryAbsorb, occupiedOutsideRoom)
+                    is not (DimLine joined, var completions))
                 {
                     miss = "occupied axis";
                 }
                 else
                 {
-                    foreach (var step in steps)
+                    accepted = joined;
+                    foreach (var step in completions)
                     {
                         drop[Array.FindIndex(candidates, line => ReferenceEquals(line, step.Other))] = true;
-                        accepted = step.Joined;
                     }
                 }
             }
@@ -187,43 +182,6 @@ internal static class RoomBoundaryFilter
         }
 
         DimLine? TryAbsorb(DimLine won, DimLine lost, DimLine[] remaining)
-        {
-            if (!IsSmallPair(won, lost) || RoomMergePair.CompareSmallRoomPriority(won, lost) >= 0
-                || RoomMergePair.GetOwnWallRejectionReason(won, lost, won.PerpOffset, context.Own, DimLineStyles.SmallRoom) is not null)
-            {
-                return null;
-            }
-
-            DimLine result = context.PrepareAndScoreLine(AbsorbLineData(won, lost));
-            return RoomMergePair.GetMeasuredSegmentRejection(result, context.Own) is null ? result : null;
-        }
-    }
-
-    private static bool IsSmallPair(DimLine line, DimLine sibling)
-    {
-        MergeFrame pair = MergeFrame.Create(line, sibling);
-        return pair.AreParallelWithinGap(DimensionThresholds.SmallRoomCollinearPerpMm)
-            && pair.HaveMatchingEnds(DimensionThresholds.CollinearGapMm);
-    }
-
-    private static DimLine AbsorbLineData(DimLine won, DimLine lost)
-    {
-        if (won.Length < lost.Length)
-        {
-            won = won.ExtendToCover(lost);
-        }
-
-        DimLine taken = won with
-        {
-            OpposingParents = won.MergeOpposingParents(lost),
-            Rooms = DimLine.UnionRooms(won, lost),
-            EnteredRooms = DimLine.UnionEnteredRooms(won, lost),
-            RoomlessSpans = [.. won.RetainedRoomlessSpans(), .. lost.RetainedRoomlessSpans()],
-            DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
-        };
-        taken = taken.WithAdopted(
-            lost.BoundaryElementIds,
-            DimLineLogText.FormatOppositeRoomReason(lost.Rooms.Select(static room => ElementIdHelper.GetRaw(room.Id))));
-        return taken.WithAdopted(lost.DimensionElementIds.Select(ElementIdHelper.Create), string.Empty);
+            => RoomMergePair.TryAbsorbNeighbour(won, lost, context);
     }
 }

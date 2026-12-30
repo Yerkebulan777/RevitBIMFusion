@@ -106,6 +106,43 @@ public class DimLineContextTests
     }
 
     [Fact]
+    public void BoundaryMutationsResetStaleScore()
+    {
+        DimLineContext context = Context(wallAxes: [Wall(ParallelHost), PerpWall(PerpHost)], gapWalls: []);
+        DimLine scored = context.PrepareAndScoreLine(PerpendicularOnlyLine());
+
+        Assert.NotNull(scored.Score);
+        Assert.Null(scored.KeepBoundaryIds(static raw => raw != PerpHost).Score);       // ids dropped
+        Assert.Null(scored.WithAdopted([new ElementId(99)], "crossing").Score);         // ids added
+        Assert.Same(scored, scored.KeepBoundaryIds(static _ => true));                  // nothing dropped keeps the score
+        Assert.Same(scored, scored.WithAdopted([new ElementId(PerpHost)], "known"));    // already known keeps the score
+        Assert.Same(scored, context.ResolveBoundarySources(scored));                    // resolved twice keeps the score
+
+        // A scored line that acquires an unresolved id loses its Score at the resolve boundary instead of carrying it into DimStep.Dimensions.
+        DimLine stale = scored with { OwnBoundaryElementIds = [new ElementId(ParallelHost), new ElementId(PerpHost)] };
+        Assert.NotNull(stale.Score);
+        DimLine resolved = context.ResolveBoundarySources(stale);
+        Assert.Null(resolved.Score);
+        Assert.Equal([PerpHost], Ids(resolved));
+
+        // A re-elected weight feeds Mass: the stale score goes with it.
+        DimLine weighted = PerpendicularOnlyLine() with
+        {
+            OwnBoundaryElementIds = [new ElementId(PerpHost)],
+            Weight = BoundaryWeight.Auxiliary,
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [PerpHost] = new(BoundaryWeight.Auxiliary, "test") },
+        };
+        DimLine stable = context.PrepareAndScoreLine(weighted);
+        DimLine flipped = stable with
+        {
+            ElementWeights = new Dictionary<long, BoundaryWeightVote> { [PerpHost] = new(BoundaryWeight.Brickwork, "test") },
+        };
+        DimLine reelected = context.ResolveBoundarySources(flipped);
+        Assert.Null(reelected.Score);
+        Assert.Equal(BoundaryWeight.Brickwork, reelected.Weight);
+    }
+
+    [Fact]
     public void RefreshCrowdingKeepsInputOrderAndMatchesCrowdingAgainstGapObstacles()
     {
         DimLineContext context = Context(wallAxes: [], gapWalls: [Wall(ThickHost)]);

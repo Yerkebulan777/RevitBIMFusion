@@ -179,6 +179,36 @@ internal static class LabelCandidates
         yield return CreateColumnCandidate(label, locked, row, preferPositive ? negative : positive);
     }
 
+    // Лестница «столбик/ёлочка» над якорем — единственное место, где задан порядок шагов над чужим слотом:
+    // фаза столбиков на сдвиге якоря по рядам firstRow..lastRow, затем ёлочка на ±pitch по тем же рядам
+    // (ближе к началу своей линии — раньше). Нулевые сдвиги — не шаги: позиция не менялась.
+    // Вызов с firstRow == lastRow даёт порядок одного ряда: столбик, потом ёлочка; счётчик свободных мест
+    // и первый поиск читают один и тот же порядок через EnumerateAnchorStackCandidates.
+    internal static IEnumerable<(LabelCandidate Candidate, bool IsColumn)> EnumerateStackLadder(
+        LayoutLabel label, LabelCandidate anchor, int firstRow, int lastRow, double? alongShift = null)
+    {
+        double shift = alongShift ?? anchor.AlongShift;
+        if (Math.Abs(shift) > LabelLayoutConfig.GeometryTolerance)
+        {
+            for (int row = firstRow; row <= lastRow; row++)
+            {
+                yield return (CreateColumnCandidate(label, anchor, row, shift), true);
+            }
+        }
+
+        for (int row = firstRow; row <= lastRow; row++)
+        {
+            // Столбик на сдвиге якоря уже отдала фаза столбиков.
+            foreach (LabelCandidate herringbone in EnumerateHerringboneCandidates(label, anchor, row, shift).Skip(1))
+            {
+                if (Math.Abs(herringbone.AlongShift) > LabelLayoutConfig.GeometryTolerance)
+                {
+                    yield return (herringbone, false);
+                }
+            }
+        }
+    }
+
     private static double CalculateAlongFromOrigin(LayoutLabel label, double alongShift) =>
         Math.Abs(RoundPreference((label.DefaultPosition - label.Origin).Dot(label.Along)) + alongShift);
 
