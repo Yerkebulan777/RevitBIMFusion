@@ -6,6 +6,7 @@ using AutoDimensionModule.Lines;
 using AutoDimensionModule.Merging;
 using AutoDimensionModule.Pipeline;
 using AutoDimensionModule.Settings;
+using AutoDimensionModule.Walls;
 using GeometryUtils;
 using RevitUtils.Helpers;
 
@@ -64,6 +65,7 @@ internal static class RoomBoundaryCollector
         IEnumerable<Room> rooms,
         ViewPlan view,
         PlanHostSnapshot hosts,
+        DimensionAlgorithmSettings settings,
         List<DimLine> perimeter,
         DimLineContext context)
     {
@@ -80,8 +82,26 @@ internal static class RoomBoundaryCollector
         DimLineJournal.LogStageMessage(DimLineStyles.Rooms, $"rooms: {shapes.Count}, bounds: {state.BoundCount}");
         DimLineJournal.CaptureSnapshot(DimLineStyles.Rooms, [.. roomLines.SelectMany(static lines => lines)]);
 
+        bool extend = settings.IsEnabled(DimStep.Extend);
+        if (extend)
+        {
+            DimensionRunProfile.MeasureDuration(DimensionSettingsCatalog.GetStage(DimStep.Extend).Title, () =>
+            {
+                var grids = RoomHoleTargetCollector.CollectGridAxes(view, hosts.CutElevation);
+                for (int i = 0; i < roomLines.Count; i++)
+                {
+                    roomLines[i] = RoomLineWallExtender.ExtendLinesToWallsAndGrids(roomLines[i], grids, context);
+                }
+            });
+        }
+
         (List<List<DimLine>> scoredRooms, List<DimLine> scoredPerimeter) =
             RoomBoundaryFilter.ScoreAllLines(roomLines, perimeter, context);
+        if (extend)
+        {
+            DimLineJournal.CaptureSnapshot(DimLineStyles.Extend, [.. scoredRooms.SelectMany(static lines => lines)], scoredPerimeter);
+        }
+
         // A room cannot absorb a line from another room or the perimeter at DimStep.SmallRoom.
         // Keep already processed rooms current as their spans can grow.
         List<List<DimLine>> filteredRooms = [.. scoredRooms];

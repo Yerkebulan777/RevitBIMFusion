@@ -133,7 +133,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         settings.DebugEnabled[DimStep.Creation] = true;
         settings.PlanningEnabled = true;
 
-        Assert.Equal("Settings: disabled 07; debug 08,10; visible 10. Stage 05 room pairs and Id hand-off on, face duplicate selection on.", settings.DescribeSettings());
+        Assert.Equal("Settings: disabled 07; debug 08,10; visible 10. Stage 06 room pairs and Id hand-off on, face duplicate selection on.", settings.DescribeSettings());
     }
 
     [Theory]
@@ -151,8 +151,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.Equal(selectionEnabled, settings.IsExecutionOptionEnabled(DimStep.SmallRoom));
         string summary = settings.DescribeSettings();
         string[] disabled = summary.Split(';')[0]["Settings: disabled ".Length..].Split(',');
-        Assert.Equal(!roomsEnabled && !selectionEnabled, disabled.Contains("05"));
-        Assert.Contains($"Stage 05 room pairs and Id hand-off {(roomsEnabled ? "on" : "off")}, face duplicate selection {(selectionEnabled ? "on" : "off")}.", summary);
+        Assert.Equal(!roomsEnabled && !selectionEnabled, disabled.Contains("06"));
+        Assert.Contains($"Stage 06 room pairs and Id hand-off {(roomsEnabled ? "on" : "off")}, face duplicate selection {(selectionEnabled ? "on" : "off")}.", summary);
     }
 
     [Fact]

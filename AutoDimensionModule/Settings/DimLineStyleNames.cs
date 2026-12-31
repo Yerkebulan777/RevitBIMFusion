@@ -6,8 +6,8 @@ public static partial class DimLineStyles
     public const string Contour = "01 DIM Contour";
     public const string Perim = "02 DIM Perim";
     public const string Rooms = "04 DIM Rooms";
-    public const string Extend = "06 DIM Extend";
-    public const string SmallRoom = "05 DIM LineSelection";
+    public const string Extend = "05 DIM Extend";
+    public const string SmallRoom = "06 DIM LineSelection";
     public const string Faces = "03 DIM Faces";
     public const string CrossMerge = "07 DIM CrossMerge";
     public const string References = "08 DIM References";
@@ -16,6 +16,8 @@ public static partial class DimLineStyles
 
     internal static readonly (DimStep Step, string Name)[] RenumberedLayers =
     [
+        (DimStep.SmallRoom, "05 DIM LineSelection"),
+        (DimStep.Extend, "06 DIM Extend"),
         (DimStep.Rooms, "04 DIM Finish"),
         (DimStep.Rooms, "05 DIM CornerJoin"),
         (DimStep.Rooms, "06 DIM Weight"),

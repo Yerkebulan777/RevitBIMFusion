@@ -38,7 +38,7 @@ internal static class RoomLineWallExtender
                 LogExtension(line, outcome);
             }
 
-            extended.Add(context.PrepareAndScoreLine(WithReachHosts(moved, hosts)));
+            extended.Add(WithReachHosts(moved, hosts));
         }
 
         return extended;
