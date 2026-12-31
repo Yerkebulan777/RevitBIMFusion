@@ -151,6 +151,7 @@ public static class PlanDimensionCoordinator
         }
 
         PlanViewRun run = state.Run;
+        ViewHelper.PreparePlanVisibility(state.View, _collectCategories);
         state.WallMerge = DimensionRunProfile.MeasureDuration("Wall stubs", () => RoomHoleTargetCollector.CollectWallStubMerge(state.View, run.CutZ));
         if (state.WallMerge.Removed.Count > 0)
         {

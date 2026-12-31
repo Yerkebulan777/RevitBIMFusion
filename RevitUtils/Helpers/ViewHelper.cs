@@ -332,10 +332,21 @@ public static class ViewHelper
 
         doc.Regenerate();
 
+        PreparePlanVisibility(view, categories);
         IList<Element> collected = CollectInView(view, categories);
 
         _ = trx.RollBack();
+        PreparePlanVisibility(view, categories);
         return collected;
+    }
+
+    // До отрисовки плана и после смены шаблона Revit уточняет видимость при запросе габаритов.
+    public static void PreparePlanVisibility(ViewPlan view, ICollection<BuiltInCategory> categories)
+    {
+        foreach (Element element in CollectInView(view, categories))
+        {
+            using BoundingBoxXYZ? box = element.get_BoundingBox(view);
+        }
     }
 
     public static FilteredElementCollector CollectOwnedByView(this Document doc, View view)
