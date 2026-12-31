@@ -599,6 +599,25 @@ public sealed class LabelStackColumnTests
     private static LayoutLabel Fit(int id, double x, double length) =>
         Label(id, x, id, length, charCount: 0);
 
+    // Обратная сторона свободна только с ряда 4, а он там запрещён: такое место не должно отменять обмен.
+    [Fact]
+    public void ForbiddenOppositeRowDoesNotBlockColumnSwap()
+    {
+        LayoutLabel[] labels =
+        [
+            Label(0, 0.25, 0, 0.5, 3), Label(1, 0.75, 1, 0.5, 3), Label(2, 1.25, 2, 0.5, 3),
+            Label(3, 1.625, 3, 0.25, 3), Label(4, 4.75, 4, 6, 3),
+        ];
+        IReadOnlyList<LabelQuad> walls = [LabelQuad.FromBox(new XyBox(-2.3, -5, 8.8, -1.1))];
+
+        LabelLayoutResult result = LabelBatchLayout.ArrangeLabels(labels, [.. labels.Select(_ => walls)]);
+
+        Assert.Equal(0, result.UnresolvedCount);
+        LabelLayoutTestKit.AssertClear(result);
+        Assert.Equal((1, 2), (result.Placements[1]!.Row, result.Placements[2]!.Row));
+        Assert.Equal(2, result.Traces![1].SwappedWith);
+    }
+
     private static LayoutLabel Short(int id, double x, int sequence, int charCount) =>
         Label(id, x, sequence, 0.7, charCount);
 

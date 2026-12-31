@@ -11,7 +11,7 @@ internal static partial class LabelBatchLayout
         var alternatives = new Dictionary<int, List<LabelCandidate>>();
         var moves = new List<(LabelCandidate Candidate, int OwnStep, int Blocker, LabelCandidate Alternative, int BlockerStep)>();
         int ownSteps = 0;
-        foreach (LabelCandidate candidate in EnumerateRepairCandidates(batch, i))
+        foreach (LabelCandidate candidate in EnumerateAllowedCandidates(batch, i))
         {
             if ((lineOnly && candidate.Row != 0) || !IsObstacleClear(batch, i, candidate))
             {
@@ -100,7 +100,7 @@ internal static partial class LabelBatchLayout
     }
 
     // Предел рядов стоит здесь, а не в общем перечислении: по тому считаются свободные места и порядок расстановки.
-    private static IEnumerable<LabelCandidate> EnumerateRepairCandidates(Batch batch, int i) =>
+    private static IEnumerable<LabelCandidate> EnumerateAllowedCandidates(Batch batch, int i) =>
         EnumeratePlacementCandidates(batch, i).Select(static item => item.Candidate)
             .Where(static candidate => candidate.Row <= LabelLayoutConfig.MaxRowOn(candidate.Side));
 
@@ -108,7 +108,7 @@ internal static partial class LabelBatchLayout
     {
         string current = batch.Placements[blocker]!.CandidateKey;
         var options = new List<LabelCandidate>();
-        foreach (LabelCandidate alternative in EnumerateRepairCandidates(batch, blocker))
+        foreach (LabelCandidate alternative in EnumerateAllowedCandidates(batch, blocker))
         {
             if (alternative.CandidateKey != current && IsObstacleClear(batch, blocker, alternative)
                 && HasNeighborGap(batch, blocker, alternative)
@@ -153,7 +153,7 @@ internal static partial class LabelBatchLayout
             || column.Locked.Row < 1
             || column.MaxRow != column.Locked.Row
             || column.MaxRow >= LabelLayoutConfig.MaxRowOn(column.Locked.Side)
-            || EnumeratePlacementCandidates(batch, i).Any(item => IsCandidateFree(batch, i, item.Candidate, placed)))
+            || EnumerateAllowedCandidates(batch, i).Any(candidate => IsCandidateFree(batch, i, candidate, placed)))
         {
             return false;
         }

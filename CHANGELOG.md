@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **AutoDIM** no longer leaves a short label without a place when swapping it with its neighbour in the column would help. A free spot past row 3 on the other side of the dimension line, where labels are not allowed, used to cancel the swap. [Text layout](Docs/AutoDimension-TextLayout.md#порядок-прохода).
 - **ClashWorks** turns a floor opening or task with the section of a rectangular or oval duct or cable tray, upright or leaning. Before, one turned in plan could get an opening larger than needed, or be refused by its diagonal. An opening made earlier for such a run at any other angle than the new one, or 90° to it, now counts as turned and is not merged with. [ClashWorks](Docs/ClashWorks.md).
 - **ClashWorks** takes a floor task turned by 90° into account. Before, it was skipped, so a new task could overlap it. [ClashWorks](Docs/ClashWorks.md).
 
