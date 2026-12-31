@@ -26,14 +26,23 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         internal DimLine? GetLineAtAxis(int axis) => axis == 0 ? Source : PositionAtShift?.Invoke(CalculateShiftMm(axis))
             ?? (Source is DimLine source ? MoveLine(source, CalculateShiftMm(axis)) : null);
 
-        internal ChainFact GetFactAtAxis(int axis) => Fact with
+        internal ChainFact GetFactAtAxis(int axis)
         {
-            PerpMm = AxesMm[axis],
-            Normal = GetLineAtAxis(axis) is DimLine source
-                && Normal.Dot(new LabelPoint(source.ShiftNormal.X, source.ShiftNormal.Y)) < 0 ? Normal * -1 : Normal,
-            FrontGapMm = axis != 0 && PositionAtShift is not null ? GetLineAtAxis(axis)!.WallAxisGapMm
-                : Fact.FrontGapMm == int.MaxValue ? int.MaxValue : Fact.FrontGapMm - (int)Math.Round(CalculateShiftMm(axis)),
-        };
+            DimLine? line = GetLineAtAxis(axis);
+            bool reversed = line is DimLine source
+                && Normal.Dot(new LabelPoint(source.ShiftNormal.X, source.ShiftNormal.Y)) < 0;
+            int gap = Fact.FrontGapMm;
+            if (axis != 0 && PositionAtShift is not null)
+            {
+                gap = line!.WallAxisGapMm;
+            }
+            else if (gap != int.MaxValue)
+            {
+                gap -= (int)Math.Round(CalculateShiftMm(axis));
+            }
+
+            return Fact with { PerpMm = AxesMm[axis], Normal = reversed ? Normal * -1 : Normal, FrontGapMm = gap };
+        }
     }
 
     internal readonly record struct Result(PlanKey Key, Diagnostics? Details = null);
