@@ -96,7 +96,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     private readonly Dictionary<(int Chain, int Axis), DimLineCrowding.PreparedLine> _scoredLines = [];
     // Входы сессии неизменны; ключ включает оси всего вида, а не только текущего куска.
     private readonly Dictionary<string, Result> _views = [];
-    private readonly Dictionary<string, PlanKey> _geometry = [];
+    private readonly Dictionary<string, (PlanKey Key, (int A, int B)[] Opposing)> _geometry = [];
     private readonly Queue<string> _viewOrder = [];
     private readonly LabelLayoutWorkspace _workspace = new();
     // При фиксированных гранях X/D пары зависят только от двух выбранных осей.
@@ -171,7 +171,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
     {
         int[] axes = ResolveAxes(group, choice);
         string id = string.Join(",", axes);
-        return new PlanScreen(EvaluateGeometry(id, axes), true);
+        return new PlanScreen(EvaluateGeometry(id, axes).Key, true);
     }
 
     internal Result EvaluatePlan(int[] group, int[] choice, bool layout, int abortUnresolved = int.MaxValue)
@@ -189,7 +189,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             LayoutEvaluations++;
         }
 
-        PlanKey geometry = EvaluateGeometry(id, axes);
+        var (geometry, opposing) = EvaluateGeometry(id, axes);
 
         _build.Start();
         var labels = new List<LayoutLabel>();
@@ -270,7 +270,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
         _conflicts.Stop();
         PlanKey key = geometry with { U = unresolved, C = conflicts.Pairs.Length, M = shift, R = traces?.Count(static trace => trace.LineFirst) ?? 0 };
-        PlanFocus focus = layout ? BuildFocus(placements, traces, ownerIndex, conflicts.IndexedPairs, blockedPairs) : PlanFocus.Empty;
+        PlanFocus focus = layout ? BuildFocus(placements, traces, ownerIndex, conflicts.IndexedPairs, blockedPairs, opposing) : PlanFocus.Empty;
         var evaluation = new Result(key, new(labels.Count, blocked, blockedPairs, focus, conflicts, capturedLayout, capturedLayout.HasValue ? chainRanks : []));
         if (layout)
         {
@@ -335,7 +335,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         _viewOrder.Enqueue(id);
     }
 
-    private static PlanFocus BuildFocus(LabelCandidate?[] placements, IReadOnlyList<LabelTrace>? traces, List<int> owner, List<(int A, int B)> conflicts, (int Chain, int Blocker)[] blockedPairs)
+    private static PlanFocus BuildFocus(LabelCandidate?[] placements, IReadOnlyList<LabelTrace>? traces, List<int> owner,
+        List<(int A, int B)> conflicts, (int Chain, int Blocker)[] blockedPairs, (int A, int B)[] opposing)
     {
         var problems = new SortedSet<int>();
         for (int i = 0; i < placements.Length; i++)
@@ -357,7 +358,14 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             }
         }
 
-        return new PlanFocus([.. problems], [.. collisions]);
+        foreach ((int a, int b) in opposing)
+        {
+            _ = problems.Add(a);
+            _ = problems.Add(b);
+            _ = collisions.Add((a, b));
+        }
+
+        return new PlanFocus([.. problems], [.. collisions]) { HasOpposingCrossings = opposing.Length > 0 };
     }
 
     private int[] ResolveAxes(int[] group, int[] choice)
@@ -371,9 +379,9 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         return axes;
     }
 
-    private PlanKey EvaluateGeometry(string id, int[] axes)
+    private (PlanKey Key, (int A, int B)[] Opposing) EvaluateGeometry(string id, int[] axes)
     {
-        if (_geometry.TryGetValue(id, out PlanKey cached))
+        if (_geometry.TryGetValue(id, out var cached))
         {
             return cached;
         }
@@ -384,6 +392,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
 
         _crossings.Start();
         int crossings = 0;
+        var opposing = new List<(int A, int B)>();
         int duplicateFaces = 0;
         var segments = new List<FaceDuplicates.Duplicate>();
         for (int a = 0; a < chains.Count; a++)
@@ -392,6 +401,10 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             {
                 var pair = GetGeometryPair(a, b, axes, facts);
                 crossings += pair.X;
+                if (pair.X > 0 && DimensionAnalysis.IsParallel(facts[a], facts[b]) && chains[a].Normal.Dot(chains[b].Normal) < 0)
+                {
+                    opposing.Add((a, b));
+                }
                 duplicateFaces += pair.Faces;
                 segments.AddRange(pair.Segments);
             }
@@ -408,8 +421,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             HasDepthViolation = HasInsufficientDepth(axes),
             HasNewDuplicates = segments.Count > 0 && FaceDuplicates.HasNewSegments(_duplicateBaseline, segments, traceIds),
         };
-        _geometry.Add(id, key);
-        return key;
+        return _geometry[id] = (key, [.. opposing]);
     }
 
     private bool HasInsufficientDepth(int[] axes)

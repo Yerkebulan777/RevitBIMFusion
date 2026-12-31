@@ -36,15 +36,13 @@ internal static class DimensionPlan
         int budget = DimensionThresholds.PlanMaxSimulations;
         var layoutTime = System.Diagnostics.Stopwatch.StartNew();
         // The full view is one interacting component until leader/repair reach proves smaller independent groups.
-        PlanResult result = searchBefore.U == 0 && searchBefore.C == 0
-            ? new PlanResult(new int[searchChains.Count], searchBefore, searchBefore, "no text problems", 0, 0)
-            : PlanSearch.FindBestAxisPositions(planChains, [],
-                choice => searchSimulator.EvaluatePlan(all, choice, layout: true).Key,
-                choice => searchSimulator.ScreenPlan(all, choice), budget,
-                (choice, limit) => searchSimulator.EvaluatePlan(all, choice, layout: true, abortUnresolved: limit).Key,
-                (current, next) => searchSimulator.HasMoveClearance(current, next, clearance),
-                choice => searchSimulator.FindFocus(all, choice),
-                DimensionThresholds.PlanMaxChainProbes);
+        PlanResult result = PlanSearch.FindBestAxisPositions(planChains, [],
+            choice => searchSimulator.EvaluatePlan(all, choice, layout: true).Key,
+            choice => searchSimulator.ScreenPlan(all, choice), budget,
+            (choice, limit) => searchSimulator.EvaluatePlan(all, choice, layout: true, abortUnresolved: limit).Key,
+            (current, next) => searchSimulator.HasMoveClearance(current, next, clearance),
+            choice => searchSimulator.FindFocus(all, choice),
+            DimensionThresholds.PlanMaxChainProbes);
         layoutTime.Stop();
         var coarseMoved = new Dictionary<int, DimLine>();
         if (result.Key.PreservesBaseline(searchBefore))

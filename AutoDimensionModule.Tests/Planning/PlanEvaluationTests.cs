@@ -488,6 +488,28 @@ public sealed class PlanEvaluationTests
         Assert.Equal(1, screen.Key.D);
     }
 
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(1, 1)]
+    public void OnlyOpposingWitnessCrossingsStartAxisSearchWithClearText(int normalY, int expectedCrossings)
+    {
+        PlanEvaluation.Chain[] prepared =
+        [
+            Prepared(Fact(1, 500, 0, 2000), [500, 0]),
+            Prepared(Fact(2, 1000, 1000, 3000), [1000]) with { Normal = new LabelPoint(0, normalY), Sign = normalY },
+        ];
+        var evaluation = new PlanEvaluation(prepared, static (_, _, _) => []);
+        int[] all = [0, 1];
+        PlanChain[] chains = [.. prepared.Select(chain => new PlanChain(chain.Fact.TraceId, chain.AxesMm, 100))];
+        PlanResult result = PlanSearch.FindBestAxisPositions(chains, [],
+            choice => evaluation.EvaluatePlan(all, choice, true).Key,
+            choice => evaluation.ScreenPlan(all, choice), 10, focus: choice => evaluation.FindFocus(all, choice));
+
+        Assert.Equal((0, 0, 1), (result.Baseline.U, result.Baseline.C, result.Baseline.X));
+        Assert.Equal(expectedCrossings, result.Key.X);
+        Assert.Empty(evaluation.FindFocus(all, result.Choice).Collisions);
+    }
+
     [Fact]
     public void ExactScreenIncludesCrossingsWithDistantObliqueChains()
     {

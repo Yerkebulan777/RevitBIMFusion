@@ -31,10 +31,11 @@ internal sealed record PlanChain(int TraceId, double[] AxesMm, double RowPitchMm
 
 internal readonly record struct PlanScreen(PlanKey Key, bool ExactGeometry);
 
-// Chains двигают свою линию; Collisions — пары цепочек с коллизией текст-текст, стены и колонны в них не входят.
+// Chains — одиночные сдвиги, Collisions — совместные сдвиги конфликтующих цепочек.
 internal sealed record PlanFocus(int[] Chains, (int A, int B)[] Collisions)
 {
     internal static readonly PlanFocus Empty = new([], []);
+    internal bool HasOpposingCrossings { get; init; }
 }
 
 internal sealed record PlanResult(int[] Choice, PlanKey Key, PlanKey Baseline, string Stop, int Simulations, int Screens, int Pruned = 0, int WinnerRank = -1);
@@ -294,16 +295,14 @@ internal static class PlanSearch
             return Result("unchecked");
         }
 
-        // План, шаг «Оси построением»: U/C запускают поиск; M только сравнивает его допустимые ходы.
-        if (baseline.U == 0 && baseline.C == 0)
+        PlanFocus? problems = focus?.Invoke(current);
+        if (baseline.U == 0 && baseline.C == 0 && problems?.HasOpposingCrossings != true)
         {
             return Result(baseline.IsClean ? "clean" : "no-text-conflict");
         }
 
         while (true)
         {
-            PlanFocus? problems = focus?.Invoke(current);
-            // Одиночные ходы проблемных линий и парные ходы по текстовым коллизиям оцениваются вместе: линия соседа часто лежит вне проблемного набора.
             var (winner, exhausted) = search.FindBestMove(chains, current, baseline, best, problems is null
                 ? EnumerateMoves(chains, pairs, current)
                 : EnumerateChainMoves(chains, problems.Chains, current)
@@ -325,6 +324,8 @@ internal static class PlanSearch
             {
                 return Result(search.ProbeBlockedLastMove ? "probes" : "no-gain");
             }
+
+            problems = focus?.Invoke(current);
         }
     }
 
