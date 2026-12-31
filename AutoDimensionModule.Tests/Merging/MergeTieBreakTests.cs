@@ -18,7 +18,7 @@ public sealed class MergeTieBreakTests
 
     [Fact]
     public void TotalsWithinTieShareAreEqual()
-        => Assert.Equal([1, 2], Best((1, 5, 3), (2, 5, 2.98)));
+        => Assert.Equal([1, 2], Best((1, 0.5, 0.3), (2, 0.5, 0.296)));
 
     [Fact]
     public void IdenticalTotalsAreAllKept()

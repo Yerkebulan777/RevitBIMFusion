@@ -33,9 +33,9 @@ internal sealed class PairMinScoreScope : IDisposable
         DimensionThresholds.CommonEndTouchMm = -1;
     }
 
-    // Минимумы склейки до 2026-10-26 (линия 2,5, пара 3,5): на них написаны тесты границ порогов.
+    // Минимумы склейки до 2026-10-26, приведённые к шкале [-1, +1] (линия 0.3, пара 0.4): на них написаны тесты границ порогов.
     internal static PairMinScoreScope Legacy()
-        => new(lineMin: 2.5, pairMin: 3.5);
+        => new(lineMin: 0.3, pairMin: 0.4);
 
     public void Dispose()
     {

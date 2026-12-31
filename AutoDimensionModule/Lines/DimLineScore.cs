@@ -14,9 +14,8 @@ internal readonly record struct DimLineScore(
 {
     private const double MinGapMm = 300;
     internal const double BestGapMm = 3000;
-    // Independent of CriticalDensityStepMm (crowded count, log only); equal to its default by choice.
-    internal const double WorstStepMm = 50;
-    internal const double BestStepMm = DimensionReferenceDensity.ShortDimensionMaxMm;
+    internal const double WorstStepMm = 25;
+    internal const double BestStepMm = 175;
     private const double MinSquareM2 = 1.5;
     private const double MaxSquareM2 = 15;
     internal const int WorstCollisions = 5;
@@ -57,10 +56,16 @@ internal readonly record struct DimLineScore(
 
     public double MeanDensity { get; init; }
 
-    // Сумма всех коэффициентов (включая Collision); максимум — Ceiling.
-    internal const double Ceiling = 9;
+    // Три равновесных показателя на шкале [-1, +1]; Ceiling — общий максимум Total.
+    internal const double Ceiling = 1;
 
-    public double Total => Gap + (OwnWall ?? 0) + Area + StepDensity + MeanDensity + Proportion + Mass + Crowding + Collision;
+    public double Placement => ((OwnWall ?? 0) + Collision + Crowding) / 3.0;
+
+    public double Context => (Area + Proportion + Mass) / 3.0;
+
+    public double Density => (Gap + MeanDensity + StepDensity) / 3.0;
+
+    public double Total => (Placement + Context + Density) / 3.0;
 
     internal double Proportion { get; init; }
 
@@ -170,9 +175,12 @@ internal readonly record struct DimLineScore(
 
     internal string FormatCompactFactors()
     {
-        string factors = "g=" + FormatValue(Gap) + " o=" + FormatValue(OwnWall ?? 0) + " a=" + FormatValue(Area)
-            + " sd=" + FormatValue(StepDensity) + " md=" + FormatValue(MeanDensity) + " cl=" + FormatValue(Collision)
-            + " p=" + FormatValue(Proportion) + " m=" + FormatValue(Mass) + " cr=" + FormatValue(Crowding);
+        string factors = "pl=" + FormatValue(Placement)
+            + "[o=" + FormatValue(OwnWall ?? 0) + " cl=" + FormatValue(Collision) + " cr=" + FormatValue(Crowding) + "]"
+            + " ctx=" + FormatValue(Context)
+            + "[a=" + FormatValue(Area) + " p=" + FormatValue(Proportion) + " m=" + FormatValue(Mass) + "]"
+            + " dn=" + FormatValue(Density)
+            + "[g=" + FormatValue(Gap) + " md=" + FormatValue(MeanDensity) + " sd=" + FormatValue(StepDensity) + "]";
         string extras = (IsCritical ? " crowded=" + CrowdedCount : string.Empty)
             + (LineCrossings > 0 ? " cross=" + LineCrossings : string.Empty)
             + (CollisionCount > 0 ? " hits=" + CollisionCount : string.Empty)
@@ -181,11 +189,13 @@ internal readonly record struct DimLineScore(
     }
 
     internal string FormatFactors()
-        => "gap=" + FormatValue(Gap) + " + own=" + FormatValue(OwnWall ?? 0) + " + area=" + FormatValue(Area)
-        + " + stepDens=" + FormatValue(StepDensity) + " + meanDens=" + FormatValue(MeanDensity)
-        + " + clash=" + FormatValue(Collision)
-        + " + prop=" + FormatValue(Proportion) + " + mass=" + FormatValue(Mass)
-        + (Crowding != 0 ? " + crowd=" + FormatValue(Crowding) : "")
+        => "pl=" + FormatValue(Placement)
+        + " (own=" + FormatValue(OwnWall ?? 0) + " clash=" + FormatValue(Collision)
+        + (Crowding != 0 ? " crowd=" + FormatValue(Crowding) : "") + ")"
+        + " + ctx=" + FormatValue(Context)
+        + " (area=" + FormatValue(Area) + " prop=" + FormatValue(Proportion) + " mass=" + FormatValue(Mass) + ")"
+        + " + dn=" + FormatValue(Density)
+        + " (gap=" + FormatValue(Gap) + " meanDens=" + FormatValue(MeanDensity) + " stepDens=" + FormatValue(StepDensity) + ")"
         + "; rows=" + FormatValue(DensityRows) + " (not in total)";
 
     internal static string FormatValue(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);

@@ -192,9 +192,9 @@ internal static class RoomMergePair
         DimLineScore left = line.Score!.Value;
         DimLineScore right = sibling.Score!.Value;
         double difference = right.Total - left.Total;
-        // Before hand-off a missing segment can still gain or lose up to two density points.
+        // Before hand-off a missing segment can still gain or lose up to two density factors (2/9 of Total).
         // Defer an ambiguous axis choice instead of discarding either parent.
-        if (left.NoSegments != right.NoSegments && Math.Abs(difference) <= 2)
+        if (left.NoSegments != right.NoSegments && Math.Abs(difference) <= 2.0 / 9)
         {
             return 0;
         }

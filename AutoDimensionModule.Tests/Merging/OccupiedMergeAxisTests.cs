@@ -40,7 +40,7 @@ public sealed class OccupiedMergeAxisTests
     [InlineData(-1)]
     public void OneIneligibleNeighbourPreventsPartialMerge(int sign)
     {
-        using var thresholds = new PairMinScoreScope(-100, 7);
+        using var thresholds = new PairMinScoreScope(-100, 7.0 / 9);
         DimLine[] parents = [Line(10, 0), Line(11, 0), Line(12, 0)];
         Assert.Single(RoomLineMerger.MergeAcrossRooms(parents, Context(new())));
         DimLine blocker = Line(13, 0, sign, 100) with { ReferenceFaces = [], Rooms = [], IsPerimeter = true };

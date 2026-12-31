@@ -62,13 +62,13 @@ public sealed class CombinedMergeTests
         using var pairMin = new PairMinScoreScope();
         var line = new DimLineScore(1, 1, CoefficientContractTests.NeutralStepMm, CollisionCount: 0) { MeanDensity = 0.5 };
         var pair = new DimPairScore(1, 1) { Collinearity = 1 };
-        DimensionThresholds.MergeLineMinScore = 3;
-        DimensionThresholds.MergePairMinScore = 3;
+        DimensionThresholds.MergeLineMinScore = 0.3;
+        DimensionThresholds.MergePairMinScore = 0.3;
         Assert.Null(MergeScoreGate.Evaluate(line, pair));
-        DimensionThresholds.MergeLineMinScore = 2;
+        DimensionThresholds.MergeLineMinScore = 0.2;
         Assert.Null(MergeScoreGate.Evaluate(line, pair)?.Text);
-        DimensionThresholds.MergePairMinScore = 4;
-        Assert.StartsWith("pair-score 3<4", MergeScoreGate.Evaluate(line, pair)?.Text);
+        DimensionThresholds.MergePairMinScore = 0.5;
+        Assert.StartsWith("pair-score 0.33<0.5", MergeScoreGate.Evaluate(line, pair)?.Text);
     }
 
 
@@ -130,13 +130,13 @@ public sealed class CombinedMergeTests
         Assert.Equal(betterAxis, RoomLineMerger.SelectBestMerge([lowerParentPair, betterAxis]));
         Assert.Equal(betterAxis, RoomLineMerger.SelectBestMerge([betterAxis, lowerParentPair]));
 
-        // Within DimLineScoreTieShare of BestParentScore, staying on the better parent's axis (distance 0) beats being forced off it.
-        var tiedHigherParentOffAxis = new RoomLineMerger.JoinOption(0, 1, 1, 2, lowOffset, "merge", pair, BestParentScore: 5.02, BestParentAxisDistance: 1000);
+        // Within DimLineScoreTieShare (0.005) of BestParentScore, staying on the better parent's axis (distance 0) beats being forced off it.
+        var tiedHigherParentOffAxis = new RoomLineMerger.JoinOption(0, 1, 1, 2, lowOffset, "merge", pair, BestParentScore: 5.004, BestParentAxisDistance: 1000);
         Assert.Equal(betterAxis, RoomLineMerger.SelectBestMerge([tiedHigherParentOffAxis, betterAxis]));
         Assert.Equal(betterAxis, RoomLineMerger.SelectBestMerge([betterAxis, tiedHigherParentOffAxis]));
 
         // When BestParentAxisDistance also ties within the BestParentScore tie band, higher BestParentScore wins.
-        var tiedHigherParentOnAxis = new RoomLineMerger.JoinOption(0, 1, 1, 2, lowOffset, "merge", pair, BestParentScore: 5.02, BestParentAxisDistance: 0);
+        var tiedHigherParentOnAxis = new RoomLineMerger.JoinOption(0, 1, 1, 2, lowOffset, "merge", pair, BestParentScore: 5.004, BestParentAxisDistance: 0);
         Assert.Equal(tiedHigherParentOnAxis, RoomLineMerger.SelectBestMerge([tiedHigherParentOnAxis, betterAxis]));
         Assert.Equal(tiedHigherParentOnAxis, RoomLineMerger.SelectBestMerge([betterAxis, tiedHigherParentOnAxis]));
     }

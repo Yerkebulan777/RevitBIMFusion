@@ -211,7 +211,7 @@ internal static class DimensionThresholds
         return (ahead || onTextSide) ? largeLimitMm ?? RoomOffsetBaseRightOrBelowMm : smallLimitMm ?? RoomOffsetBaseLeftOrAboveMm;
     }
 
-    public static double DimLineScoreTieShare { get; set; } = 0.025;
+    public static double DimLineScoreTieShare { get; set; } = 0.005;
     public static double SimilarLineLengthMm { get; set; } = 500;
     public static double SimilarLineEndMm { get; set; } = 500;
 

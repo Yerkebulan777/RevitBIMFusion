@@ -133,11 +133,11 @@ public sealed class SharedSupportsScoreTests
         using var minimums = PairMinScoreScope.Legacy();
         var line = new DimLineScore(1, 1, double.PositiveInfinity);
         var below = new DimPairScore(3, 0);
-        DimPairScore enough = below with { Common = 0.5 };
-        DimLineScore goodMerge = line with { Mass = 2.5 };
+        DimPairScore enough = below with { Common = 0.6 };
+        DimLineScore goodMerge = line with { Mass = 1 };
 
         Assert.StartsWith("pair-score", MergeScoreGate.Evaluate(goodMerge, below)?.Text);
-        Assert.Equal(3.5, enough.Total);
+        Assert.Equal(3.6 / 9, enough.Total, 9);
         Assert.Null(MergeScoreGate.Evaluate(goodMerge, enough)?.Text);
     }
 

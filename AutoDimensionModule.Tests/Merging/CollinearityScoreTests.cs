@@ -31,7 +31,7 @@ public sealed class CollinearityScoreTests
     public void CollinearityContributesToTotalAndJournal()
     {
         var pair = new DimPairScore(0, 0) { Collinearity = 0.75 };
-        Assert.Equal(0.75, pair.Total);
+        Assert.Equal(0.75 / 9, pair.Total, 9);
         Assert.Contains(" + Collinearity=0.75", pair.FormatFactors());
     }
 
@@ -64,7 +64,7 @@ public sealed class CollinearityScoreTests
     [Fact]
     public void MergeRejectionInputsLogTransverseGapWithoutAlongGap()
     {
-        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: 8.5);
+        using var pairMin = new PairMinScoreScope(lineMin: -100, pairMin: 0.95);
         DimLineJournal.Lines.Clear();
         DimLine first = Line(1, 0, length: 900);
         DimLine second = Line(2, 825, length: 900) with

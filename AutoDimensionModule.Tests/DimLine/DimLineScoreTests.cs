@@ -92,7 +92,7 @@ public class DimLineScoreTests
             Assert.Equal(0, score.MeanDensity);
         }
 
-        Assert.Equal(-1, OfFaces([0, 29.5]).StepDensity);
+        Assert.Equal(-14d / 15, OfFaces([0, 29.5]).StepDensity, 9);
         Assert.Equal(1, OfFaces([0, 601]).StepDensity);
         Assert.Equal(1, OfFaces([0, 1000]).MeanDensity);
     }
@@ -125,14 +125,14 @@ public class DimLineScoreTests
 
     [Theory]
     [InlineData(double.PositiveInfinity, 1)]
-    [InlineData(600, 1)]
-    [InlineData(500, 1)]
-    [InlineData(275, 0)]
-    [InlineData(100, -7.0 / 9)]
-    [InlineData(50, -1)]
-    [InlineData(49, -1)]
+    [InlineData(200, 1)]
+    [InlineData(175, 1)]
+    [InlineData(100, 0)]
+    [InlineData(62.5, -0.5)]
+    [InlineData(25, -1)]
+    [InlineData(24, -1)]
     [InlineData(10, -1)]
-    public void DensityRampsFromMinusOneAt50ToOneAt500(double densityStepMm, double expected)
+    public void DensityRampsFromMinusOneAt25ToOneAt175(double densityStepMm, double expected)
     {
         Assert.Equal(expected, new DimLineScore(0, 0, densityStepMm).StepDensity, 9);
     }
@@ -142,8 +142,8 @@ public class DimLineScoreTests
     {
         DimLineScore score = OfFaces(Row(6000, 100, 4).Prepend(0).Append(12000));
         Assert.Equal(3, score.CrowdedCount);
-        Assert.Equal(100, score.DensityStepMm, 9);
-        Assert.Equal(-7.0 / 9, score.StepDensity, 9);
+        Assert.Equal(300d / 9, score.DensityStepMm, 9);
+        Assert.Equal(-8d / 9, score.StepDensity, 9);
     }
 
     [Fact]
@@ -151,7 +151,8 @@ public class DimLineScoreTests
     {
         DimLineScore alone = OfFaces(Row(0, 300, 4));
         DimLineScore tails = OfFaces(Row(0, 300, 4).Prepend(-5000).Append(5900));
-        Assert.Equal(1.0 / 9, alone.StepDensity, 9);
+        Assert.Equal(100, alone.DensityStepMm, 9);
+        Assert.Equal(0, alone.StepDensity, 9);
         Assert.Equal(alone.StepDensity, tails.StepDensity, 9);
     }
 
@@ -253,24 +254,32 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void PairTotalSumsOnlyPairShares()
+    public void PairTotalAveragesOnlyPairShares()
     {
         DimPairScore pair = new DimPairScore(Rooms: 1, Shift: 1);
-        Assert.Equal(2, pair.Total, 9);
-        Assert.Equal("2 (Rooms=1 + Overlap=0 + Shift=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + EndGap=0 + WallBetween=0 + Duplicates=0 + Center=0)", pair.ToString());
+        Assert.Equal(2.0 / 9, pair.Total, 9);
+        Assert.Equal("0.22 (Rooms=1 + Overlap=0 + Shift=1 + Collinearity=0 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + EndGap=0 + WallBetween=0 + Duplicates=0 + Center=0)", pair.ToString());
     }
 
     [Theory]
-    [InlineData(1, 0, 3.5, "line-score 2<2.5 line=1 (g=1 o=0 a=0 sd=0 md=0 cl=0 p=0 m=0 cr=0) pair=3.5")]
-    [InlineData(2.5, 0, 3.49, "pair-score 3.49<3.5 Rooms=0 + Overlap=0 + Shift=0 + Collinearity=3.49 + Common=0 faces=0 bonus=0 supports=[] evidence=0 + EndGap=0 + WallBetween=0 + Duplicates=0 + Center=0 short 0.01")]
-    [InlineData(2.5, 1.5, 7, null)]
-    [InlineData(2.5, 1.5, 5, null)]
-    public void ScoreBelowMinimumIsRefused(double gap, double length, double pair, string? why)
+    [InlineData(1, 0.8, 0.4, null)]
+    [InlineData(0.3, 0, 0.39, "pair-score 0.39<0.4 ")]
+    [InlineData(0.2, 0.2, 0.4, "line-score 0.22<0.3 ")]
+    [InlineData(0.9, 0.9, 0.5, null)]
+    public void ScoreBelowMinimumIsRefused(double gap, double mass, double pair, string? whyPrefix)
     {
         using var minimums = PairMinScoreScope.Legacy();
-        DimLineScore score = new DimLineScore(gap, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 0) with { Mass = length };
-        DimPairScore pairScore = Pair(collinearity: pair);
-        Assert.Equal(why, MergeScoreGate.Evaluate(score, pairScore)?.Text);
+        DimLineScore score = new DimLineScore(gap, 0, CoefficientContractTests.NeutralStepMm, CollisionCount: 0) with { Mass = mass };
+        DimPairScore pairScore = Pair(collinearity: pair * 9);
+        string? actual = MergeScoreGate.Evaluate(score, pairScore)?.Text;
+        if (whyPrefix is null)
+        {
+            Assert.Null(actual);
+        }
+        else
+        {
+            Assert.StartsWith(whyPrefix, actual);
+        }
     }
 
     private static DimPairScore Pair(double collinearity = 0) => new DimPairScore(0, 0) with { Collinearity = collinearity };
@@ -329,8 +338,9 @@ public class DimLineScoreTests
     public void TotalAndFactorsIncludeProportionAndMass()
     {
         DimLineScore merge = new DimLineScore(0, 0, double.PositiveInfinity) with { Proportion = 0.5, Mass = 0.5 };
-        Assert.Equal(2, merge.Total, 9);
-        Assert.Contains("prop=0.5 + mass=0.5; rows=0 (not in total)", merge.FormatFactors());
+        Assert.Equal(2.0 / 9, merge.Total, 9);
+        Assert.Contains("prop=0.5 mass=0.5)", merge.FormatFactors());
+        Assert.Contains("; rows=0 (not in total)", merge.FormatFactors());
     }
 
     [Theory]
@@ -346,7 +356,7 @@ public class DimLineScoreTests
     public void PairTotalAndFactorsIncludeOverlap()
     {
         DimPairScore pair = new DimPairScore(Rooms: 1, Shift: 1) with { Overlap = 0.5 };
-        Assert.Equal(2.5, pair.Total, 9);
+        Assert.Equal(2.5 / 9, pair.Total, 9);
         Assert.Contains(" + Overlap=0.5 ", pair.ToString());
     }
 
@@ -423,8 +433,25 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void LineTotalSumsOnlyLineShares() =>
-        Assert.Equal(0.5 * 2 + 1, Base.Total, 9);
+    public void LineTotalAveragesThreeEqualGroups() =>
+        Assert.Equal((0.5 * 2 + 1) / 9, Base.Total, 9);
+
+    [Fact]
+    public void ThreeGroupsAreEachAverageOfThreeFactors()
+    {
+        DimLineScore score = new DimLineScore(Gap: 0.6, Area: 0.3, DensityStepMm: 175, Crowding: -0.3)
+        {
+            OwnWall = 0.9,
+            CollisionCount = 0,
+            MeanDensity = 0.3,
+            Proportion = 0.6,
+            Mass = -0.3,
+        };
+        Assert.Equal((0.9 + 0 - 0.3) / 3, score.Placement, 9);
+        Assert.Equal((0.3 + 0.6 - 0.3) / 3, score.Context, 9);
+        Assert.Equal((0.6 + 0.3 + 1.0) / 3, score.Density, 9);
+        Assert.Equal((score.Placement + score.Context + score.Density) / 3, score.Total, 9);
+    }
 
     [Fact]
     public void HigherTotalWins()
@@ -442,7 +469,7 @@ public class DimLineScoreTests
     }
 
     [Fact]
-    public void CompactStringShowsFactorsWithoutRowsOrInfiniteDensityStep()
+    public void CompactStringShowsThreeGroupsWithoutRowsOrInfiniteDensityStep()
     {
         DimLineScore score = new DimLineScore(0.5, 0.25, double.PositiveInfinity, Crowding: -0.5)
         {
@@ -452,13 +479,13 @@ public class DimLineScoreTests
             Mass = -0.5,
             DensityRows = 2,
         };
-        Assert.Equal("2.25 (g=0.5 o=0.75 a=0.25 sd=1 md=0.5 cl=0 p=0.25 m=-0.5 cr=-0.5)", score.ToCompactString());
+        Assert.Equal("0.25 (pl=0.08[o=0.75 cl=0 cr=-0.5] ctx=0[a=0.25 p=0.25 m=-0.5] dn=0.67[g=0.5 md=0.5 sd=1])", score.ToCompactString());
 
         DimLineScore critical = score with { DensityStepMm = 20, CrowdedCount = 2, LineCrossings = 1 };
-        Assert.Equal("0.05 (g=0.5 o=0.75 a=0.25 sd=-1 md=0.5 cl=-0.2 p=0.25 m=-0.5 cr=-0.5 crowded=2 cross=1)", critical.ToCompactString());
+        Assert.Equal("0.01 (pl=0.02[o=0.75 cl=-0.2 cr=-0.5] ctx=0[a=0.25 p=0.25 m=-0.5] dn=0[g=0.5 md=0.5 sd=-1] crowded=2 cross=1)", critical.ToCompactString());
 
         DimLineScore blocked = critical with { CollisionCount = 2, CrossingWalls = 2 };
-        Assert.Equal("0.05 (g=0.5 o=0.75 a=0.25 sd=-1 md=0.5 cl=-0.2 p=0.25 m=-0.5 cr=-0.5 crowded=2 cross=1 hits=2 walls=2)", blocked.ToCompactString());
+        Assert.Equal("0.01 (pl=0.02[o=0.75 cl=-0.2 cr=-0.5] ctx=0[a=0.25 p=0.25 m=-0.5] dn=0[g=0.5 md=0.5 sd=-1] crowded=2 cross=1 hits=2 walls=2)", blocked.ToCompactString());
     }
 
     [Fact]

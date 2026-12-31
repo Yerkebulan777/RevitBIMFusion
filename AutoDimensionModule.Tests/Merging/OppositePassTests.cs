@@ -11,7 +11,7 @@ public sealed class OppositePassTests
     [InlineData(1, 1, -1, 1)]
     public void ScoreTiesAreAnchoredAtBestGroupScoreInEveryPermutation(int firstNormal, int secondNormal, int thirdNormal, params int[] expected)
     {
-        double[] originalScores = [5.00, 5.02, 5.04];
+        double[] originalScores = [5.000, 5.004, 5.008];
         int[] originalNormals = [firstNormal, secondNormal, thirdNormal];
         int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
         foreach (int[] permutation in permutations)

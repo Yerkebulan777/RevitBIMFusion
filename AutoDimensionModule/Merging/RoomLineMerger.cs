@@ -628,7 +628,7 @@ internal static class RoomLineMerger
         }
 
         DimLine joined = DimLineCrowding.RecalculateCrowdingAndCrossings(prepared, state.Neighbours, crowdingNeighbours);
-        StayReason? scoreWhy = MergeScoreGate.Evaluate(joined.Score!.Value, candidate.Pair, pair.HasOpposingShift);
+        StayReason? scoreWhy = MergeScoreGate.Evaluate(joined.Score!.Value, candidate.Pair, pair.HasOpposingShift, MergeScoreGate.ParentMinDensity(left, right));
         if (scoreWhy is not null)
         {
             return new(null, chosenAxis, spec.CollectStays ? scoreWhy : null);

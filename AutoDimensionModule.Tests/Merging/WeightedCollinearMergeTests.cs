@@ -120,10 +120,10 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     }
 
     [Theory]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1, 3.0, 1)]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1, 4.0, 2)]
-    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, 3.0, 2)]
-    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, 2.0, 1)]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, 1, 3.0 / 9, 1)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, 1, 4.0 / 9, 2)]
+    [InlineData((int)BoundaryWeight.Brickwork, (int)BoundaryWeight.Brickwork, -1, 3.0 / 9, 2)]
+    [InlineData((int)BoundaryWeight.Insulation, (int)BoundaryWeight.Brickwork, -1, 2.0 / 9, 1)]
     public void MixedWeightZeroShiftAffectsPairScoreThreshold(int leftWeight, int rightWeight, int secondNormal, double pairMinScore, int expectedCount)
     {
         DimensionThresholds.MergePairMinScore = pairMinScore;
@@ -144,7 +144,7 @@ public sealed class WeightedCollinearMergeTests : IDisposable
         DimLine first = Line(1, BoundaryWeight.Insulation);
         DimLine second = Line(2, BoundaryWeight.Brickwork, normal: 1);
         DimLineJournal.Lines.Clear();
-        DimensionThresholds.MergePairMinScore = 3.5;
+        DimensionThresholds.MergePairMinScore = 3.5 / 9;
         Assert.Equal(2, Merge(first, second).Count);
 
         double savedTouch = DimensionThresholds.CommonEndTouchMm;

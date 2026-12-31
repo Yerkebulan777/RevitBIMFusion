@@ -65,7 +65,7 @@ public sealed class UnifiedDuplicateMergeTests
 
         DimLine retained = Assert.Single(result.Rooms);
         Assert.Equal(longer.ReferenceKeys, retained.ReferenceKeys);
-        Assert.Equal(total, retained.Score!.Value.Total, 8);
+        Assert.Equal(total / 9, retained.Score!.Value.Total, 8);
     }
 
     [Theory]
@@ -310,7 +310,7 @@ public sealed class UnifiedDuplicateMergeTests
         Assert.Equal(FaceKeepRules.FaceRank.WallEnd, comparison.First.Rank);
         Assert.Equal(FaceKeepRules.FaceRank.Cross, comparison.Second.Rank);
         Assert.Equal(f1.Score!.Value.Total, comparison.First.Score, 8);
-        Assert.Equal(f2.Score!.Value.Total + 0.5, comparison.Second.Score, 8);
+        Assert.Equal(f2.Score!.Value.Total + 0.5 / 9, comparison.Second.Score, 8);
         // CrossesLine is merged into Inner (-0.5) and ties with non-crossing Inner (-0.5), falling back to ShiftScore.
         Assert.Equal(1, FaceKeepRules.CompareWitnessPriority(f1, 4, f2, 2).Result);
 
@@ -341,7 +341,7 @@ public sealed class UnifiedDuplicateMergeTests
         WitnessFact face = new(0, 100, 300, 101, WitnessHost.Along) { Weight = BoundaryWeight.Brickwork };
         DimLineScore score = new(0, 0, 50);
         ChainFact chain = new(1, false, 1, 0, axisMm, [face], 3000, Score: score);
-        Assert.Equal(score.Total + expected, FaceKeepRules.WitnessScore(chain, 0).Score, 8);
+        Assert.Equal(score.Total + expected / 9, FaceKeepRules.WitnessScore(chain, 0).Score, 8);
     }
 
     [Fact]

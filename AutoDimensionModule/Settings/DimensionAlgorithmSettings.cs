@@ -16,7 +16,7 @@ internal sealed class DimensionAlgorithmSettings
 
     private const string RootName = "AutoDimensionAlgorithm";
 
-    private const string ScoreVersion = "2";
+    private const string ScoreVersion = "3";
 
     private const string MergeThresholdVersion = "1";
 
@@ -173,7 +173,7 @@ internal sealed class DimensionAlgorithmSettings
             {
                 continue;
             }
-            if ((name == nameof(DimensionThresholds.MergePairMinScore) || name == nameof(DimensionThresholds.MergeLineMinScore))
+            if (name is nameof(DimensionThresholds.MergePairMinScore) or nameof(DimensionThresholds.MergeLineMinScore) or nameof(DimensionThresholds.DimLineScoreTieShare)
                 && (string?)root.Attribute(nameof(ScoreVersion)) != ScoreVersion)
             {
                 continue;

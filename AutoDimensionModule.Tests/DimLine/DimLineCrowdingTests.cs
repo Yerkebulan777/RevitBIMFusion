@@ -267,7 +267,7 @@ public sealed class DimLineCrowdingTests
         DimLineScore score = DimLineScore.Calculate(3000, [20], new(double.PositiveInfinity, 0));
         DimLineScore crowded = score with { Crowding = -0.75 };
 
-        Assert.Equal(-0.75, crowded.Total - score.Total, 9);
+        Assert.Equal(-0.75 / 9, crowded.Total - score.Total, 9);
     }
 
     [Fact]

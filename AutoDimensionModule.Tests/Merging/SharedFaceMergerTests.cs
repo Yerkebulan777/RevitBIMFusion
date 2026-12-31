@@ -332,7 +332,7 @@ public sealed class SharedFaceMergerTests
     [Fact]
     public void PairScoreCanOffsetOpposingLineGapAtFrontFloor()
     {
-        using var scope = new PairMinScoreScope(lineMin: 1);
+        using var scope = new PairMinScoreScope(lineMin: 1.0 / 9);
         var behind = new PlanWallAxes.Axis(new XYZ(0, Mm(-700), 0), XYZ.BasisX, Mm(5000), HalfWidth: 0, HostId: 12);
         DimLineContext scoring = Context(new DimensionReferenceCounter(), [behind]);
         var type = new DimensionType(new ElementId(1), 0.003, 1);

@@ -59,7 +59,7 @@ public sealed class DuplicateLineGeometryTests
     [Fact]
     public void LargeRoomsBreakTheTieTowardTheirOwnCenter()
     {
-        var first = Line(1, 5.01, 1000, 0, [0, 500]);
+        var first = Line(1, 5.004, 1000, 0, [0, 500]);
         var second = Line(2, 5, 1000, 0, [0, 500]);
         var room = new RoomRef(new ElementId(1), 120) { Center = new XYZ(0, -2, 0) };
         first = first with { Line = first.Line with { Rooms = [room], BuildingCenter = new XYZ(0, 2, 0) } };

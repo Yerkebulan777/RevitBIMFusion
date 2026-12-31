@@ -51,7 +51,7 @@ public sealed class CoefficientContractTests
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
         Assert.Equal(0, zero.Total);
-        Assert.Equal(1, score.Total);
+        Assert.Equal(1.0 / 9, score.Total, 9);
     }
 
     [Theory]
@@ -76,7 +76,7 @@ public sealed class CoefficientContractTests
             "Center" => zero with { Center = 0.25 },
             _ => throw new ArgumentOutOfRangeException(nameof(factor)),
         };
-        Assert.Equal(expected, score.Total);
+        Assert.Equal(expected / 9, score.Total, 9);
     }
 
     [Theory]
@@ -105,7 +105,7 @@ public sealed class CoefficientContractTests
         Assert.Equal(0, score.Collision);
         Assert.Equal(-2452d / 9000, score.Mass, 9);
         Assert.Equal(0, score.Proportion, 9);
-        Assert.Equal(expectedGap - 2452d / 9000, score.Total, 9);
+        Assert.Equal((expectedGap - 2452d / 9000) / 9, score.Total, 9);
     }
 
     [Theory]
@@ -216,7 +216,7 @@ public sealed class CoefficientContractTests
         using var minimums = PairMinScoreScope.Legacy();
         var line = new DimLineScore(1, 1, double.PositiveInfinity);
         var pair = new DimPairScore(1, 1) { Overlap = 1, Collinearity = 1, WallBetween = wallBetween };
-        Assert.Equal(4 + wallBetween, pair.Total);
-        Assert.Equal(rejected, MergeScoreGate.Evaluate(line with { Mass = 2.5 }, pair)?.Text is not null);
+        Assert.Equal((4 + wallBetween) / 9, pair.Total, 9);
+        Assert.Equal(rejected, MergeScoreGate.Evaluate(line with { Mass = 1 }, pair)?.Text is not null);
     }
 }

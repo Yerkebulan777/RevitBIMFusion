@@ -37,7 +37,7 @@ internal readonly record struct DimPairScore(
 
     internal double Center { get; init; }
 
-    public double Total => Rooms + Shift + Overlap + Collinearity + Common + WallBetween + EndGap + Duplicates + Center;
+    public double Total => (Rooms + Shift + Overlap + Collinearity + Common + WallBetween + EndGap + Duplicates + Center) / 9.0;
 
     internal static double EndGapShare(double endGapMm)
         => 1 - 2 * DimLineScore.NormalizeRange(endGapMm, BestEndGapMm, Math.Max(DimensionThresholds.CollinearGapMm, BestEndGapMm + 1));

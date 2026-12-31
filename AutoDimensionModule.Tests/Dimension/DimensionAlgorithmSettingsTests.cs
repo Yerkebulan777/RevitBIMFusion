@@ -283,10 +283,10 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.False(migrated.Values.ContainsKey("MergeMinScore"));
         Assert.False(migrated.Values.ContainsKey("MergeResultMinScore"));
         Assert.Equal(1500, migrated.Values[nameof(DimensionThresholds.MergeMaxPerpMm)]);
-        migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)] = 2.5;
+        migrated.Values[nameof(DimensionThresholds.MergeLineMinScore)] = 0.5;
         Assert.True(migrated.TrySave(path));
         DimensionAlgorithmSettings reloaded = DimensionAlgorithmSettings.Load(path);
-        Assert.Equal(2.5, reloaded.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
+        Assert.Equal(0.5, reloaded.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
         Assert.False(reloaded.Values.ContainsKey("MergeMinScore"));
     }
 
@@ -313,9 +313,9 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
         Assert.Equal("Custom V", migrated.VerticalTypeName);
         Assert.True(migrated.TrySave(path));
         Assert.Equal(0, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
-        migrated.Values[nameof(DimensionThresholds.MergePairMinScore)] = 2.5;
+        migrated.Values[nameof(DimensionThresholds.MergePairMinScore)] = 0.5;
         Assert.True(migrated.TrySave(path));
-        Assert.Equal(2.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(0.5, DimensionAlgorithmSettings.Load(path).Values[nameof(DimensionThresholds.MergePairMinScore)]);
     }
 
     [Fact]
@@ -381,7 +381,7 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "legacy-caps.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm ScoreVersion="2">
+            <AutoDimensionAlgorithm ScoreVersion="3">
               <Thresholds>
                 <Threshold Name="MergeMinScore" Value="17.5"/>
                 <Threshold Name="MergeLineMinScore" Value="4.5"/>
@@ -392,8 +392,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         Assert.False(loaded.Values.ContainsKey("MergeMinScore"));
-        Assert.Equal(3, loaded.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
-        Assert.Equal(3, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(1, loaded.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
+        Assert.Equal(1, loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
     }
 
     [Fact]
@@ -401,9 +401,11 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
     {
         string path = Path.Combine(_temp.Create(), "old-pair-version.xml");
         File.WriteAllText(path, """
-            <AutoDimensionAlgorithm ScoreVersion="0">
+            <AutoDimensionAlgorithm ScoreVersion="2">
               <Thresholds>
-                <Threshold Name="MergePairMinScore" Value="7"/>
+                <Threshold Name="MergePairMinScore" Value="0.8"/>
+                <Threshold Name="MergeLineMinScore" Value="0.7"/>
+                <Threshold Name="DimLineScoreTieShare" Value="0.025"/>
                 <Threshold Name="WallBetweenMaxMm" Value="1500"/>
               </Thresholds>
             </AutoDimensionAlgorithm>
@@ -411,6 +413,8 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
         DimensionAlgorithmSettings loaded = DimensionAlgorithmSettings.Load(path);
         Assert.Equal(DimensionAlgorithmSettings.GetDefaultValue(nameof(DimensionThresholds.MergePairMinScore)), loaded.Values[nameof(DimensionThresholds.MergePairMinScore)]);
+        Assert.Equal(DimensionAlgorithmSettings.GetDefaultValue(nameof(DimensionThresholds.MergeLineMinScore)), loaded.Values[nameof(DimensionThresholds.MergeLineMinScore)]);
+        Assert.Equal(DimensionAlgorithmSettings.GetDefaultValue(nameof(DimensionThresholds.DimLineScoreTieShare)), loaded.Values[nameof(DimensionThresholds.DimLineScoreTieShare)]);
         Assert.False(loaded.Values.ContainsKey("WallBetweenMaxMm"));
     }
 
@@ -922,16 +926,16 @@ public sealed class DimensionAlgorithmSettingsTests : IDisposable
 
     [Theory]
     [InlineData(nameof(DimensionThresholds.MergeLineMinScore), "0", true, 0)]
-    [InlineData(nameof(DimensionThresholds.MergeLineMinScore), "3", true, 3)]
-    [InlineData(nameof(DimensionThresholds.MergeLineMinScore), "3.1", false, 0)]
-    [InlineData(nameof(DimensionThresholds.MergeLineMinScore), "4", false, 0)]
+    [InlineData(nameof(DimensionThresholds.MergeLineMinScore), "1", true, 1)]
+    [InlineData(nameof(DimensionThresholds.MergeLineMinScore), "1.1", false, 0)]
+    [InlineData(nameof(DimensionThresholds.MergeLineMinScore), "2", false, 0)]
     [InlineData(nameof(DimensionThresholds.MergeLineMinScore), "-0.1", false, 0)]
     [InlineData(nameof(DimensionThresholds.MergePairMinScore), "0", true, 0)]
-    [InlineData(nameof(DimensionThresholds.MergePairMinScore), "3", true, 3)]
-    [InlineData(nameof(DimensionThresholds.MergePairMinScore), "3.1", false, 0)]
-    [InlineData(nameof(DimensionThresholds.MergePairMinScore), "4", false, 0)]
+    [InlineData(nameof(DimensionThresholds.MergePairMinScore), "1", true, 1)]
+    [InlineData(nameof(DimensionThresholds.MergePairMinScore), "1.1", false, 0)]
+    [InlineData(nameof(DimensionThresholds.MergePairMinScore), "2", false, 0)]
     [InlineData(nameof(DimensionThresholds.MergePairMinScore), "-0.1", false, 0)]
-    public void MergeMinScoreTryParseEnforcesZeroToThreeRange(string name, string text, bool expected, double value)
+    public void MergeMinScoreTryParseEnforcesZeroToOneRange(string name, string text, bool expected, double value)
     {
         ThresholdInfo info = DimensionSettingsCatalog.Items.Single(item => item.Name == name);
 

@@ -34,9 +34,9 @@ public sealed class LazyMergeQueueTests
     [Fact]
     public void DuplicatesContributeToPairMinimumExactlyOnce()
     {
-        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: 4);
+        using var minimums = new PairMinScoreScope(lineMin: -100, pairMin: 4.0 / 9);
         var pair = new DimPairScore(1, 1) { Duplicates = 1, Collinearity = 1 };
-        Assert.Equal(4, pair.Total);
+        Assert.Equal(4.0 / 9, pair.Total, 9);
         Assert.Null(MergeScoreGate.Evaluate(default, pair)?.Text);
         Assert.StartsWith("pair-score", MergeScoreGate.Evaluate(default, pair with { Duplicates = 0.99 })?.Text);
     }

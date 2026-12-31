@@ -8,7 +8,8 @@ namespace AutoDimensionModule.Merging;
 
 internal struct MergeAxisBudget
 {
-    internal const double StopScore = 5;
+    internal const double StopScore = 5.0 / 9;
+    internal const double SoftScore = 3.0 / 9;
     private int? _remaining;
     internal readonly bool Done => _remaining == 0;
 
@@ -23,7 +24,7 @@ internal struct MergeAxisBudget
         {
             _remaining--;
         }
-        else if (_remaining is null && total >= 3)
+        else if (_remaining is null && total >= SoftScore)
         {
             _remaining = 3;
         }

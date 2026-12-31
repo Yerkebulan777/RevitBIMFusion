@@ -42,7 +42,7 @@ public sealed class WallBetweenScoreTests
         double saved = DimensionThresholds.MergePairMinScore;
         try
         {
-            DimensionThresholds.MergePairMinScore = 6.25;
+            DimensionThresholds.MergePairMinScore = 6.25 / 9;
             DimLineJournal.Lines.Clear();
             PlanWallAxes.Axis[] walls =
             [
@@ -73,7 +73,7 @@ public sealed class WallBetweenScoreTests
     public void PenaltyEntersTotalOnceAndIsExplainedInOneLegend()
     {
         DimPairScore score = new(1, 1) { WallBetween = -1 };
-        Assert.Equal(1, score.Total, 9);
+        Assert.Equal(1.0 / 9, score.Total, 9);
         Assert.Contains(" + WallBetween=-1", score.FormatFactors());
         DimLineJournal.Lines.Clear();
         RoomLineMerger.MergeAcrossRooms([Line(1, 0), Line(2, 100)], Context(new DimensionReferenceCounter()));

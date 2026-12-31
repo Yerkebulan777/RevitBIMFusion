@@ -19,23 +19,23 @@ public sealed class MergeAxisSearchTests
         var budget = new MergeAxisBudget();
         for (int i = 0; i < 15; i++)
         {
-            budget.Record(2.999);
+            budget.Record(MergeAxisBudget.SoftScore - 0.001);
         }
 
-        budget.Record(3);
+        budget.Record(MergeAxisBudget.SoftScore);
         budget.Record(null);
-        budget.Record(4.5);
+        budget.Record(0.5);
         Assert.False(budget.Done);
-        budget.Record(4.999);
+        budget.Record(MergeAxisBudget.StopScore - 0.001);
         Assert.True(budget.Done);
     }
 
     [Fact]
-    public void FiveEndsSearchEvenDuringFurtherAttempts()
+    public void StopScoreEndsSearchEvenDuringFurtherAttempts()
     {
         var budget = new MergeAxisBudget();
-        budget.Record(3.5);
-        budget.Record(5);
+        budget.Record(0.4);
+        budget.Record(MergeAxisBudget.StopScore);
         Assert.True(budget.Done);
     }
 

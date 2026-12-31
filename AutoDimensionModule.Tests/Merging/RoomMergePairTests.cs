@@ -74,7 +74,7 @@ public sealed class RoomMergePairTests
         Assert.True(RoomMergePair.CompareSmallRoomPriority(inward, outward) < 0);
         Assert.True(RoomMergePair.CompareSmallRoomPriority(inward, outward with
         {
-            Score = inward.Score!.Value with { Gap = inward.Score.Value.Gap + 0.03 },
+            Score = inward.Score!.Value with { Gap = inward.Score.Value.Gap + 0.05 },
         }) > 0);
     }
 

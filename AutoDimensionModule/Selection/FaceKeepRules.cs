@@ -450,16 +450,17 @@ internal static class FaceKeepRules
         WitnessFact face = chain.Witnesses[index];
         double distanceMm = Math.Max(0, Math.Max(face.PerpMinMm - chain.PerpMm, chain.PerpMm - face.PerpMaxMm));
         FaceRank rank = FacePriority(chain, index);
-        return new(rank, chain.Score!.Value.Total + FaceScore(rank, distanceMm, face.ElementWeight));
+        // Счёт цепочки (±1) весит втрое больше счёта грани (±1/3), как до перехода на шкалу [-1, +1].
+        return new(rank, chain.Score!.Value.Total + FaceScore(rank, distanceMm, face.ElementWeight) / 3.0);
     }
 
     private const double FaceNearMm = 150;
     private const double FaceFarMm = 1500;
 
-    // Единый счёт грани для всех шагов: ранг (−1…+1) + близость к линии (FaceNearMm и ближе +1, FaceFarMm и дальше −1) + вес элемента (−1…+1).
+    // Единый счёт грани для всех шагов на шкале [-1, +1]: среднее из ранга (−1…+1), близости к линии (FaceNearMm и ближе +1, FaceFarMm и дальше −1) и веса элемента (−1…+1).
     // NormalizeRange ограничивает расстояние, поэтому double.MaxValue (неизвестное расстояние) даёт худшую близость.
     internal static double FaceScore(FaceRank rank, double distanceMm, BoundaryWeight weight)
-        => FaceRankScore(rank) + 1 - 2 * DimLineScore.NormalizeRange(distanceMm, FaceNearMm, FaceFarMm) + DimLineScore.WeightShare(weight);
+        => (FaceRankScore(rank) + 1 - 2 * DimLineScore.NormalizeRange(distanceMm, FaceNearMm, FaceFarMm) + DimLineScore.WeightShare(weight)) / 3.0;
 
     private static double FaceRankScore(FaceRank rank) => rank switch
     {

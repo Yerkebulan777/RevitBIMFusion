@@ -7,8 +7,6 @@ internal static class DimensionReferenceDensity
 {
     internal const int MaxDimensionsInRow = 7;
 
-    internal const double ShortDimensionMaxMm = 500;
-
     internal const double MinDimensionMm = 30;
 
     // MeanSegmentMm: first to last face / placed segments (≥ MinDimensionMm); ∞ with none, like StepMm.
@@ -32,7 +30,7 @@ internal static class DimensionReferenceDensity
             placed += sizes[i] >= MinDimensionMm ? 1 : 0;
         }
 
-        double step = SmoothedStep(sizes);
+        double step = WorstRowStep(sizes);
         var crowded = new bool[segments];
         int crowdedCount = 0;
         for (int start = 0; start < segments; start++)
@@ -66,58 +64,24 @@ internal static class DimensionReferenceDensity
         return new Profile(step, crowdedCount, meanSegment);
     }
 
-    // Average the worst row over cutoffs 500..599 mm. Only a distinct segment length
-    // can change the rows, so ordinary chains need a single pass.
-    private static double SmoothedStep(double[] sizes)
+    // Worst window total / count² across placed segments (≥ MinDimensionMm), up to MaxDimensionsInRow in a row.
+    private static double WorstRowStep(double[] sizes)
     {
-        const int transitionMm = 100;
-        const double end = ShortDimensionMaxMm + transitionMm;
-        double weighted = 0;
-        double limit = ShortDimensionMaxMm;
-        while (limit < end)
+        double[] placed = Array.FindAll(sizes, static s => s >= MinDimensionMm);
+        double worst = double.PositiveInfinity;
+        for (int start = 0; start < placed.Length; start++)
         {
-            double next = end;
-            double worst = double.PositiveInfinity;
-            double sum = 0;
-            int count = 0;
-            foreach (double size in sizes)
+            double total = 0;
+            int limit = Math.Min(placed.Length, start + MaxDimensionsInRow);
+            for (int end = start; end < limit; end++)
             {
-                if (size < MinDimensionMm)
-                {
-                    continue;
-                }
-
-                if (size <= limit)
-                {
-                    sum += Math.Min(size, ShortDimensionMaxMm);
-                    count++;
-                    continue;
-                }
-
-                next = Math.Min(next, size);
-                if (count > 0)
-                {
-                    worst = Math.Min(worst, sum / count);
-                    sum = 0;
-                    count = 0;
-                }
+                total += placed[end];
+                int count = end - start + 1;
+                worst = Math.Min(worst, total / (count * count));
             }
-
-            if (count > 0)
-            {
-                worst = Math.Min(worst, sum / count);
-            }
-
-            if (double.IsPositiveInfinity(worst) || next == end && limit == ShortDimensionMaxMm)
-            {
-                return worst;
-            }
-
-            weighted += worst * (next - limit);
-            limit = next;
         }
 
-        return weighted / transitionMm;
+        return worst;
     }
 
     internal static Profile MeasureSpacing(IReadOnlyList<double> alongMm) => MeasureSpacing(alongMm, DimensionThresholds.CriticalDensityStepMm);

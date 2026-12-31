@@ -50,7 +50,7 @@ public class FaceDuplicatesTests
     {
         DimPairScore pair = new(0, 0) { Duplicates = 0.75 };
 
-        Assert.Equal(0.75, pair.Total);
+        Assert.Equal(0.75 / 9, pair.Total, 9);
         Assert.Contains(" + Duplicates=0.75", pair.FormatFactors());
     }
 

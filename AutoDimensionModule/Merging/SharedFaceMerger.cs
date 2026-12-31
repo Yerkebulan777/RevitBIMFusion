@@ -463,7 +463,7 @@ internal static class SharedFaceMerger
             }
 
             DimLineScore score = scored.Score!.Value;
-            if (MergeScoreGate.Line(score, pair, frame.HasOpposingShift) is { } lineReject)
+            if (MergeScoreGate.Line(score, pair, frame.HasOpposingShift, MergeScoreGate.ParentMinDensity(left, right)) is { } lineReject)
             {
                 Reject(lineReject.Text);
             }

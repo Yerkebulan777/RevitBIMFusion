@@ -50,7 +50,7 @@ public class PairTextPackingTests
     public void RowsAreOnlyLogged()
     {
         var merge = new DimLineScore(0, 0, double.PositiveInfinity) with { DensityRows = 0.5 };
-        Assert.Equal(1, merge.Total);
+        Assert.Equal(1.0 / 9, merge.Total, 9);
         Assert.Contains("; rows=0.5 (not in total)", merge.FormatFactors());
     }
 

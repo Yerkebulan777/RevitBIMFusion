@@ -518,9 +518,9 @@ public sealed class DuplicateLineFilterTests
     {
         DuplicateLineFilter.Candidate[] original =
         [
-            At(1, 5.00, TestLine with { ShiftNormal = XYZ.BasisY }, "a", "b"),
-            At(2, 5.02, TestLine with { ShiftNormal = XYZ.BasisY.Negate() }, "a", "b"),
-            At(3, 5.04, TestLine with { ShiftNormal = XYZ.BasisY.Negate() }, "a", "b"),
+            At(1, 5.000, TestLine with { ShiftNormal = XYZ.BasisY }, "a", "b"),
+            At(2, 5.004, TestLine with { ShiftNormal = XYZ.BasisY.Negate() }, "a", "b"),
+            At(3, 5.008, TestLine with { ShiftNormal = XYZ.BasisY.Negate() }, "a", "b"),
         ];
         int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
         foreach (int[] permutation in permutations)
@@ -583,9 +583,9 @@ public sealed class DuplicateLineFilterTests
     {
         DuplicateLineFilter.Candidate[] original =
         [
-            At(1, 5.00, TestLine with { ShiftNormal = XYZ.BasisY }, "a", "b"),
-            At(2, 5.02, TestLine with { ShiftNormal = XYZ.BasisY.Negate() }, "a", "b"),
-            At(3, 5.04, Shifted(2, 12), "a", "c"),
+            At(1, 5.000, TestLine with { ShiftNormal = XYZ.BasisY }, "a", "b"),
+            At(2, 5.004, TestLine with { ShiftNormal = XYZ.BasisY.Negate() }, "a", "b"),
+            At(3, 5.008, Shifted(2, 12), "a", "c"),
         ];
         int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
         foreach (int[] permutation in permutations)

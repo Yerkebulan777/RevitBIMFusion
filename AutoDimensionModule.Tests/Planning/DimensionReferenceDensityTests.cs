@@ -87,9 +87,9 @@ public class DimensionReferenceDensityTests
         double[] Line(params double[] row) => [.. Enumerable.Repeat(1500d, longBefore), .. row, .. Enumerable.Repeat(1500d, longAfter)];
 
         DimensionReferenceDensity.Profile five = ProfileOf(Line(120, 100, 80, 100, 120));
-        Assert.Equal((5, 520d / 5), (five.CrowdedCount, five.StepMm));
+        Assert.Equal((5, 520d / 25), (five.CrowdedCount, five.StepMm));
         DimensionReferenceDensity.Profile two = ProfileOf(Line(60, 130));
-        Assert.Equal((2, 95d), (two.CrowdedCount, two.StepMm));
+        Assert.Equal((2, 190d / 4), (two.CrowdedCount, two.StepMm));
     }
 
     // Equality first so that two infinite steps compare equal (inf - inf is NaN).
@@ -119,35 +119,17 @@ public class DimensionReferenceDensityTests
                 }
             }
 
-            // Independent oracle: enumerate every integer cutoff, including repeated transition lengths.
+            // Independent oracle: worst total / count² across placed segments (≥ 30 mm), up to 7 in a row.
+            double[] placed = [.. segments.Where(static x => x >= 30)];
             double step = double.PositiveInfinity;
-            if (segments.Any(x => x is >= 30 and <= 500))
+            for (int n = 1; n <= Math.Min(placed.Length, DimensionReferenceDensity.MaxDimensionsInRow); n++)
             {
-                step = Enumerable.Range(500, 100).Average(limit =>
+                for (int start = 0; start + n <= placed.Length; start++)
                 {
-                    double worst = 500;
-                    var row = new List<double>();
-                    foreach (double segment in segments.Append(double.PositiveInfinity))
-                    {
-                        if (segment < 30)
-                        {
-                            continue;
-                        }
-
-                        if (segment <= limit)
-                        {
-                            row.Add(Math.Min(segment, 500));
-                        }
-                        else if (row.Count > 0)
-                        {
-                            worst = Math.Min(worst, row.Average());
-                            row.Clear();
-                        }
-                    }
-
-                    return worst;
-                });
+                    step = Math.Min(step, placed.Skip(start).Take(n).Sum() / (n * n));
+                }
             }
+
             DimensionReferenceDensity.Profile forward = ProfileOf(segments);
             DimensionReferenceDensity.Profile mirror = ProfileOf([.. Enumerable.Reverse(segments)]);
             bool same = crowded.Count == forward.CrowdedCount && forward.CrowdedCount == mirror.CrowdedCount
@@ -164,26 +146,33 @@ public class DimensionReferenceDensityTests
         Assert.Equal(0, DimensionReferenceDensity.MeasureSpacing(Faces(2000, 149, 120, 149, 2000), 40).CrowdedCount);
 
     [Fact]
-    public void ThreeInRowGiveAverageLength() => Assert.Equal(400d / 3, StepOf(2000, 140, 120, 140, 2000), 9);
+    public void Single100MmPartitionGives100WhileClusterDropsByCountSquared()
+    {
+        Assert.Equal(100, StepOf(2000, 100, 2000), 9);
+        Assert.Equal(20, StepOf(2000, 100, 100, 100, 100, 100, 2000), 9);
+    }
 
     [Fact]
-    public void RunStepIsAverageLengthNotShorterWithMoreDimensions() => Assert.Equal(240, StepOf(9000, 240, 240, 240, 240, 240, 9000), 9);
+    public void ThreeInRowDivideTotalByCountSquared() => Assert.Equal(400d / 9, StepOf(2000, 140, 120, 140, 2000), 9);
 
     [Fact]
-    public void RunLongerThanSevenIsOneRow() => Assert.Equal(240, StepOf(240, 240, 240, 240, 240, 240, 240, 240), 9);
+    public void RunStepDropsWithMoreDimensionsInWindow() => Assert.Equal(240d * 5 / 25, StepOf(9000, 240, 240, 240, 240, 240, 9000), 9);
 
     [Fact]
-    public void DimensionAt600BreaksTheRow() => Assert.Equal(100, StepOf(100, 100, 600, 400, 400), 9);
+    public void RunLongerThanSevenCapsWindowAtSeven() => Assert.Equal(240d * 7 / 49, StepOf(240, 240, 240, 240, 240, 240, 240, 240), 9);
+
+    [Fact]
+    public void DimensionAt600ParticipatesInWindow() => Assert.Equal(200d / 4, StepOf(100, 100, 600, 400, 400), 9);
 
     [Theory]
-    [InlineData(499, 299.5)]
-    [InlineData(500, 300)]
-    [InlineData(501, 298)]
-    [InlineData(550, 200)]
-    [InlineData(599, 102)]
+    [InlineData(499, 100)]
+    [InlineData(500, 100)]
+    [InlineData(501, 100)]
+    [InlineData(550, 100)]
+    [InlineData(599, 100)]
     [InlineData(600, 100)]
     [InlineData(601, 100)]
-    public void TransitionIsSmoothInBothDirections(double size, double expected)
+    public void SingleShortPlusLongerNeighborKeepsWorstSingleInBothDirections(double size, double expected)
     {
         Assert.Equal(expected, StepOf(100, size), 9);
         Assert.Equal(expected, StepOf(size, 100), 9);
@@ -192,33 +181,34 @@ public class DimensionReferenceDensityTests
     [Fact]
     public void DimensionsUnder30AreIgnoredAndDoNotBreakTheRow()
     {
-        Assert.Equal(100, StepOf(100, 29, 100), 9);
-        Assert.Equal(100, StepOf(100, 0, 0, 100), 9);
-        Assert.Equal(70, StepOf(100, 30, 29, 80), 9);
-        Assert.True(double.IsPositiveInfinity(StepOf(2000, 10, 20, 2000)));
+        Assert.Equal(50, StepOf(100, 29, 100), 9);
+        Assert.Equal(50, StepOf(100, 0, 0, 100), 9);
+        Assert.Equal(210d / 9, StepOf(100, 30, 29, 80), 9);
+        Assert.Equal(1000, StepOf(2000, 10, 20, 2000), 9);
+        Assert.True(double.IsPositiveInfinity(StepOf(10, 20)));
     }
 
     [Fact]
     public void DimensionOf30IsStillCounted() => Assert.Equal(30, StepOf(2000, 30, 2000), 9);
 
     [Fact]
-    public void DimensionOf500IsStillShort() => Assert.Equal(500, StepOf(501, 500, 501), 9);
+    public void DimensionOf500IsStillCounted() => Assert.Equal(1502d / 9, StepOf(501, 500, 501), 9);
 
     [Fact]
     public void SingleShortSegmentIsRun() => Assert.Equal(40, StepOf(2000, 40, 2000), 9);
 
     [Fact]
-    public void TwoInRowGiveAverageLength()
+    public void TwoInRowDivideTotalByFour()
     {
-        Assert.Equal(90, StepOf(2000, 90, 90, 2000), 9);
-        Assert.Equal(90, StepOf(2000, 60, 120, 2000), 9);
+        Assert.Equal(45, StepOf(2000, 90, 90, 2000), 9);
+        Assert.Equal(45, StepOf(2000, 60, 120, 2000), 9);
     }
 
     [Fact]
-    public void OnlyDimensionsAbove500GiveInfinity() => Assert.True(double.IsPositiveInfinity(StepOf(2000, 1500, 3000)));
+    public void LongSegmentsStillComputeWorstRowStep() => Assert.Equal(6500d / 9, StepOf(2000, 1500, 3000), 9);
 
     [Fact]
-    public void SegmentsRoundToWholeMm() => Assert.Equal(150, StepOf(150.4, 150, 149.6), 9);
+    public void SegmentsRoundToWholeMm() => Assert.Equal(450d / 9, StepOf(150.4, 150, 149.6), 9);
 
     [Fact]
     public void OrderOfFacesDoesNotMatter() =>
