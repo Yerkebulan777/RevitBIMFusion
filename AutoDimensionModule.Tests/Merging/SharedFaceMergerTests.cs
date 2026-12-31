@@ -18,6 +18,22 @@ namespace AutoDimensionModule.Tests;
 [Collection("DimLineJournal")]
 public sealed class SharedFaceMergerTests
 {
+    [Theory]
+    [InlineData(16537.5, true)]
+    [InlineData(16949, true)]
+    [InlineData(16950, false)]
+    [InlineData(17275, false)]
+    public void MergeKeepsOverlappingParentOnItsSideOfOpposingLine(double x, bool rejected)
+    {
+        var parent = Line(1, -17275, -1) with { AlongMin = Mm(14755), AlongMax = Mm(22305) };
+        var other = Line(2, 16650) with { AlongMin = Mm(16355), AlongMax = Mm(19325) };
+        var axis = parent.Span with { PerpOffset = Mm(-x), AlongMin = Mm(12605) };
+
+        Assert.Equal(rejected, SharedFaceMerger.ClosesOpposingGap(parent, axis, [other]));
+        Assert.Equal(rejected, SharedFaceMerger.ClosesOpposingGap(parent, axis.Reversed, [other]));
+        Assert.False(SharedFaceMerger.ClosesOpposingGap(parent with { AlongMax = Mm(15055) }, axis, [other]));
+    }
+
     [Fact]
     public void MergesChainsEvenWhenBothAreLongerThanLegacyShortThreshold()
     {

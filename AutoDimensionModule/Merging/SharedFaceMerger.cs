@@ -451,6 +451,12 @@ internal static class SharedFaceMerger
                 continue;
             }
 
+            if (ClosesOpposingGap(left, axis, neighbours) || ClosesOpposingGap(right, axis, neighbours))
+            {
+                Reject("opposing line clearance");
+                continue;
+            }
+
             hasValidGeometry = true;
             DimLine built = RoomMergePair.BuildPlanLine(frame, axis, context.Scoring.GapWalls, roomOutlines: context.Scoring.RoomOutlines);
             var selection = new MergeFaceSelection();
@@ -519,6 +525,34 @@ internal static class SharedFaceMerger
                 string.Join(", ", group.Select(static miss => miss.Axis)) + ": " + group.Key)));
         }
         return plan;
+    }
+
+    // Проверяем порядок осей до склейки. После перехода через соседа он уже позади новой оси.
+    internal static bool ClosesOpposingGap(DimLine parent, AxisSpan axis, DimLine[] neighbours)
+    {
+        double shift = axis.PerpOffset * axis.ShiftNormal.DotProduct(parent.ShiftNormal) - parent.PerpOffset;
+        if (shift <= SegmentMergePredicate.AlmostEqualTolerance)
+        {
+            return false;
+        }
+
+        double floor = UnitManager.MmToFoot(DimensionThresholds.MergeFrontFloorMm);
+        foreach (DimLine other in neighbours)
+        {
+            if (!parent.HasOpposingShift(other) || !VectorHelper.IsParallel(parent.Direction, other.Direction))
+            {
+                continue;
+            }
+
+            (double overlap, double ahead) = RoomMergePair.AheadAndOverlap(parent.Span, other);
+            if (overlap > SegmentMergePredicate.AlmostEqualTolerance && ahead > SegmentMergePredicate.AlmostEqualTolerance
+                && ahead - shift < floor - SegmentMergePredicate.AlmostEqualTolerance)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static MergePlan? TryJoinOnAxis(MergeCache trialCache, DimLine current, DimLine other, DimLine[] rest)
