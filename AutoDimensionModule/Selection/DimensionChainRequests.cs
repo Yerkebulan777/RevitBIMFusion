@@ -212,6 +212,7 @@ internal static class DimensionChainRequests
             request.Source.WallAxisGapMm)
         {
             TraceId = request.Source.TraceId,
+            Normal = new LabelPoint(request.Source.ShiftNormal.X, request.Source.ShiftNormal.Y),
             RoomIds = CollectRoomIds(request.Source),
             ElementIds = [.. request.Source.BoundaryRawIds.Where(static id => id != 0)],
             Score = request.Source.Score,

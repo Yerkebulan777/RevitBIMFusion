@@ -489,14 +489,20 @@ public sealed class PlanEvaluationTests
     }
 
     [Theory]
-    [InlineData(-1, 0)]
-    [InlineData(1, 1)]
-    public void OnlyOpposingWitnessCrossingsStartAxisSearchWithClearText(int normalY, int expectedCrossings)
+    [InlineData(-1, 1000, true, 1, 0)]
+    [InlineData(-1, 1000, false, 1, 1)]
+    [InlineData(-1, 1100, true, 1, 0)]
+    [InlineData(1, 1000, true, 0, 0)]
+    [InlineData(1, 1100, true, 1, 1)]
+    public void OnlyOpposingWitnessCrossingsStartAxisSearchWithClearText(
+        int normalY, int along, bool canShift, int before, int after)
     {
+        ChainFact first = Fact(1, 500, 0, 1000, 2000);
+        first = first with { Witnesses = [.. first.Witnesses.Select(w => w with { PerpMinMm = -600, PerpMaxMm = -500 })] };
         PlanEvaluation.Chain[] prepared =
         [
-            Prepared(Fact(1, 500, 0, 2000), [500, 0]),
-            Prepared(Fact(2, 1000, 1000, 3000), [1000]) with { Normal = new LabelPoint(0, normalY), Sign = normalY },
+            Prepared(first, canShift ? [500, -250] : [500]),
+            Prepared(Fact(2, 1000, along, 3000), [1000]) with { Normal = new LabelPoint(0, normalY), Sign = normalY },
         ];
         var evaluation = new PlanEvaluation(prepared, static (_, _, _) => []);
         int[] all = [0, 1];
@@ -505,9 +511,26 @@ public sealed class PlanEvaluationTests
             choice => evaluation.EvaluatePlan(all, choice, true).Key,
             choice => evaluation.ScreenPlan(all, choice), 10, focus: choice => evaluation.FindFocus(all, choice));
 
-        Assert.Equal((0, 0, 1), (result.Baseline.U, result.Baseline.C, result.Baseline.X));
-        Assert.Equal(expectedCrossings, result.Key.X);
-        Assert.Empty(evaluation.FindFocus(all, result.Choice).Collisions);
+        Assert.Equal((0, 0, before), (result.Baseline.U, result.Baseline.C, result.Baseline.X));
+        Assert.Equal(after, result.Key.X);
+        Assert.Equal(normalY < 0, result.Stop == "no-gain");
+        ChainFact[] selected = [.. prepared.Select((chain, i) => chain.GetFactAtAxis(result.Choice[i]))];
+        Assert.Equal(after, PlanVerification.VerifyMeasurements(selected, selected, 0).X);
+    }
+
+    [Fact]
+    public void ReversedNormalAtSelectedAxisActivatesSharedWitnessCrossing()
+    {
+        var source = new DimLine(XYZ.BasisX, XYZ.BasisY, 0, 10, UnitManager.MmToFoot(750), []);
+        var first = Prepared(Fact(1, 750, 0, 1000, 2000), [750, 500]) with
+        {
+            Source = source,
+            PositionAtShift = shift => DimLineCrowding.ReverseNormal(PlanEvaluation.MoveLine(source, shift)),
+        };
+        var evaluation = new PlanEvaluation([first, Prepared(Fact(2, 1000, 1000, 3000), [1000])], static (_, _, _) => []);
+        Assert.Empty(evaluation.FindFocus([0, 1], [0, 0]).Collisions);
+        Assert.Equal((0, 1), Assert.Single(evaluation.FindFocus([0, 1], [1, 0]).Collisions));
+        Assert.Empty(evaluation.FindFocus([0, 1], [0, 0]).Collisions);
     }
 
     [Fact]

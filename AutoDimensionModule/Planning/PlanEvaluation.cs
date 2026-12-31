@@ -29,6 +29,8 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         internal ChainFact GetFactAtAxis(int axis) => Fact with
         {
             PerpMm = AxesMm[axis],
+            Normal = GetLineAtAxis(axis) is DimLine source
+                && Normal.Dot(new LabelPoint(source.ShiftNormal.X, source.ShiftNormal.Y)) < 0 ? Normal * -1 : Normal,
             FrontGapMm = axis != 0 && PositionAtShift is not null ? GetLineAtAxis(axis)!.WallAxisGapMm
                 : Fact.FrontGapMm == int.MaxValue ? int.MaxValue : Fact.FrontGapMm - (int)Math.Round(CalculateShiftMm(axis)),
         };
@@ -401,7 +403,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
             {
                 var pair = GetGeometryPair(a, b, axes, facts);
                 crossings += pair.X;
-                if (pair.X > 0 && DimensionAnalysis.IsParallel(facts[a], facts[b]) && chains[a].Normal.Dot(chains[b].Normal) < 0)
+                if (pair.X > 0 && DimensionAnalysis.AreOpposing(facts[a], facts[b]))
                 {
                     opposing.Add((a, b));
                 }
@@ -667,9 +669,7 @@ internal sealed class PlanEvaluation(IReadOnlyList<PlanEvaluation.Chain> chains,
         {
             Chain item = chains[chain];
             ChainFact fact = item.GetFactAtAxis(axis);
-            LabelPoint normal = item.GetLineAtAxis(axis) is DimLine source
-                && item.Normal.Dot(new LabelPoint(source.ShiftNormal.X, source.ShiftNormal.Y)) < 0 ? item.Normal * -1 : item.Normal;
-            labels = fact.Witnesses.Count < 2 ? [] : prepareLabels(fact, item.Metrics, normal);
+            labels = fact.Witnesses.Count < 2 ? [] : prepareLabels(fact, item.Metrics, fact.Normal);
             _labels.Add((chain, axis), labels);
         }
 

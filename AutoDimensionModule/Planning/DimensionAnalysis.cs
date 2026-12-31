@@ -1,6 +1,7 @@
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Selection;
 using AutoDimensionModule.Settings;
+using AutoDimensionModule.TextLayout;
 using AutoDimensionModule.Walls;
 using GeometryUtils;
 using RevitUtils.Helpers;
@@ -39,6 +40,7 @@ internal sealed record ChainFact(
     DimLineScore? Score = null)
 {
     internal int ShiftScore { get; init; }
+    internal LabelPoint Normal { get; init; }
 
     internal IReadOnlyList<long> RoomIds { get; init; } = [];
 
@@ -164,6 +166,9 @@ internal static class DimensionAnalysis
         return null;
     }
 
+    internal static bool AreOpposing(ChainFact chain, ChainFact other)
+        => IsParallel(chain, other) && chain.Normal.Dot(other.Normal) < 0;
+
     internal static int CountWitnessCrossings(ChainFact chain, ChainFact other, bool parallel)
     {
         if (chain.Witnesses.Count < 2)
@@ -173,9 +178,10 @@ internal static class DimensionAnalysis
 
         ((double X, double Y) Start, (double X, double Y) End) segment = GetDimensionSegment(chain);
         int crossings = 0;
+        bool skipShared = parallel && chain.Normal.Dot(other.Normal) >= 0;
         foreach (WitnessFact witness in other.Witnesses)
         {
-            if (parallel && FindWitnessAt(chain, witness.AlongMm) is not null)
+            if (skipShared && FindWitnessAt(chain, witness.AlongMm) is not null)
             {
                 continue;
             }
