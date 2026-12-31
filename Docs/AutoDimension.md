@@ -14,7 +14,7 @@
 | Общие правила склейки и стеновые ограничения    | [Склейки](AutoDimension-Merging.md)                                                   |
 | Положение линий и проверка результата, этап 09  | [Размещение](AutoDimension-Planning.md)                                               |
 | Место подписи, этап 10                          | [Раскладка текста](AutoDimension-TextLayout.md)                                       |
-| Открытые проблемы и приёмка · отложенные идеи   | [Улучшение](AutoDimension-Improvement.md) · [Предложения](AutoDimension-Proposals.md) |
+| Критерии приёмки · отложенные идеи              | [Улучшение](AutoDimension-Improvement.md) · [Предложения](AutoDimension-Proposals.md) |
 | Прогон всех планов без интерфейса               | [Контракт AUTODIM](BimPluginContract.md#autodim)                                      |
 | Термины                                         | [GLOSSARY](../GLOSSARY.md#autodim)                                                    |
 | Точки входа в коде, как добавить этап или порог | [AGENTS модуля](../AutoDimensionModule/AGENTS.md)                                     |

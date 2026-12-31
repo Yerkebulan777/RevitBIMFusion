@@ -49,4 +49,4 @@
 
 В журнале: `Placement` — ход поиска, `Placement check` — прогноз и факт, `Quality after Apply` — итоговые метрики, `Measurements not preserved` — причина отката.
 
-Логика проверяется без Revit в тестах `Plan*Tests` и `DimensionPlanTests`, работа API — [прогоном AUTODIM](BimPluginContract.md#autodim). Старые замеры — [Research](Research/2026-10-23-autodim-acceptance-runs.md) и [сводка прогонов](../AutoDimensionModule/placement-baseline-notes.md); к текущей версии они не относятся.
+Логика проверяется без Revit в тестах `Plan*Tests` и `DimensionPlanTests`, работа API — [прогоном AUTODIM](BimPluginContract.md#autodim).
