@@ -43,7 +43,7 @@ public sealed class OccupiedMergeAxisTests
         using var thresholds = new PairMinScoreScope(-100, 7);
         DimLine[] parents = [Line(10, 0), Line(11, 0), Line(12, 0)];
         Assert.Single(RoomLineMerger.MergeAcrossRooms(parents, Context(new())));
-        DimLine blocker = Line(13, 0, sign, 100) with { ReferenceFaces = [], Rooms = [] };
+        DimLine blocker = Line(13, 0, sign, 100) with { ReferenceFaces = [], Rooms = [], IsPerimeter = true };
         DimLine[] lines = [.. parents, blocker];
         Assert.Equal(4, RoomLineMerger.MergeAcrossRooms(lines, Context(new())).Count);
         Assert.Equal(4, RoomLineMerger.MergeAcrossRoomsExhaustively(lines, Context(new())).Count);

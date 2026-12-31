@@ -1006,7 +1006,7 @@ public class RoomLineReachTests
     [Fact]
     public void PerimeterLineEntersNoRooms()
     {
-        DimLine perimeter = ReachLine(Room(1)) with { Rooms = [] };
+        DimLine perimeter = ReachLine(Room(1)) with { Rooms = [], IsPerimeter = true };
         DimLine moved = perimeter with { AlongMax = 14 };
 
         (DimLine result, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(perimeter, moved, [Box(Room(2), -1, 20)]);

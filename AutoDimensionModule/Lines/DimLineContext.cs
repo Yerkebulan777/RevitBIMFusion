@@ -43,7 +43,7 @@ internal sealed class DimLineContext(
     /// <summary>Column centres and half-extents in plan: a merged axis that runs past a column keeps <see cref="DimensionThresholds.RoomOffsetBaseRightOrBelowMm"/> ahead or on Revit's text side, and <see cref="DimensionThresholds.RoomOffsetBaseLeftOrAboveMm"/> behind on the non-text side from its face.</summary>
     internal IReadOnlyList<ColumnCenter> ColumnCenters { get; init; } = [];
 
-    internal List<RoomOutline> RoomOutlines { get; } = [];
+    internal Dictionary<long, RoomOutline> RoomOutlines { get; } = [];
 
     private ILookup<long, PlanWallAxes.Axis>? _own;
 

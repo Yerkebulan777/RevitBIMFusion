@@ -110,6 +110,7 @@ public sealed class BoundaryWeightReweightTests
         DimLine line = RoomLine() with
         {
             Rooms = [],
+            IsPerimeter = true,
             OwnBoundaryElementIds = [],
             ElementWeights = new Dictionary<long, BoundaryWeightVote>(),
             Adopted = new Dictionary<long, string> { [4] = "contour" },

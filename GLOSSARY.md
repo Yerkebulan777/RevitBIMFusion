@@ -8,7 +8,7 @@ Stages and documents: [AutoDimension](Docs/AutoDimension.md).
 
 ### Lines
 
-- **`DimLine`** — a plan line before dimensions are created: axis, shift side, rooms and element ids. Without rooms it is a perimeter line. [Model](Docs/AutoDimension-Model.md)
+- **`DimLine`** — a plan line before dimensions are created: axis, shift side, rooms, element ids and `IsPerimeter` (set at creation, kept across merges). [Model](Docs/AutoDimension-Model.md)
 - **Perimeter** — the outer shell of the building and the line offset from it. [Perimeter](Docs/AutoDimension-Perimeter.md)
 - **Room boundary** — the finish contour of a room and the lines built from it. [Rooms](Docs/AutoDimension-Rooms.md)
 - **`ShiftNormal`** — unit normal of the shift: into the room, or outward for the perimeter. **`PerpOffset`** — position of the axis along it; larger is farther from the face.

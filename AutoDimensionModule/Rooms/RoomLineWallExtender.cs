@@ -27,7 +27,7 @@ internal static class RoomLineWallExtender
             }
 
             (DimLine moved, List<long> hosts) = RoomLineReach.ExtendToTargets(line, targets, limits);
-            (moved, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(line, moved, context.RoomOutlines);
+            (moved, IReadOnlyList<RoomRef> entered) = RoomLineReach.WithEnteredRooms(line, moved, context.RoomOutlines.Values);
             if (hosts.Count == 0 || entered.Count > 0)
             {
                 // Only the lines that need a look: no target found, or the tail entered a room.

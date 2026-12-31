@@ -70,4 +70,69 @@ public class PlanarMathTests
         Assert.Equal(1, center.Y, 6);
         Assert.Equal(4, center.Z, 6);
     }
+
+    [Fact]
+    public void SegmentIntersectsPolygonInteriorHandlesInsideCrossingOutsideAndBoundary()
+    {
+        IReadOnlyList<XYZ> square =
+        [
+            new XYZ(0, 0, 0),
+            new XYZ(10, 0, 0),
+            new XYZ(10, 10, 0),
+            new XYZ(0, 10, 0),
+        ];
+
+        // Completely inside
+        Assert.True(PlanarMath.SegmentIntersectsPolygonInterior(new XYZ(2, 5, 0), new XYZ(8, 5, 0), [square]));
+        // Crossing through polygon with both endpoints and overall midpoint outside
+        Assert.True(PlanarMath.SegmentIntersectsPolygonInterior(new XYZ(-5, 5, 0), new XYZ(35, 5, 0), [square]));
+        // Completely outside
+        Assert.False(PlanarMath.SegmentIntersectsPolygonInterior(new XYZ(-5, 15, 0), new XYZ(15, 15, 0), [square]));
+        // Lying collinearly on boundary edge
+        Assert.False(PlanarMath.SegmentIntersectsPolygonInterior(new XYZ(0, 0, 0), new XYZ(10, 0, 0), [square]));
+        // Grazing a corner vertex from outside
+        Assert.False(PlanarMath.SegmentIntersectsPolygonInterior(new XYZ(-5, 5, 0), new XYZ(5, -5, 0), [square]));
+    }
+
+    [Fact]
+    public void SegmentIntersectsPolygonInteriorHandlesConcaveShapeAndHoles()
+    {
+        IReadOnlyList<XYZ> uShape =
+        [
+            new XYZ(0, 0, 0),
+            new XYZ(10, 0, 0),
+            new XYZ(10, 10, 0),
+            new XYZ(8, 10, 0),
+            new XYZ(8, 2, 0),
+            new XYZ(2, 2, 0),
+            new XYZ(2, 10, 0),
+            new XYZ(0, 10, 0),
+        ];
+
+        // Stays inside the empty notch between legs -> false.
+        Assert.False(PlanarMath.SegmentIntersectsPolygonInterior(new XYZ(3, 6, 0), new XYZ(7, 6, 0), [uShape]));
+        // Crosses through the legs and notch -> true.
+        Assert.True(PlanarMath.SegmentIntersectsPolygonInterior(new XYZ(-1, 6, 0), new XYZ(11, 6, 0), [uShape]));
+
+        IReadOnlyList<IReadOnlyList<XYZ>> withHole =
+        [
+            [
+                new XYZ(0, 0, 0),
+                new XYZ(10, 0, 0),
+                new XYZ(10, 10, 0),
+                new XYZ(0, 10, 0),
+            ],
+            [
+                new XYZ(3, 3, 0),
+                new XYZ(7, 3, 0),
+                new XYZ(7, 7, 0),
+                new XYZ(3, 7, 0),
+            ],
+        ];
+
+        // Strictly inside the hole
+        Assert.False(PlanarMath.SegmentIntersectsPolygonInterior(new XYZ(4, 5, 0), new XYZ(6, 5, 0), withHole));
+        // Crosses the ring around the hole
+        Assert.True(PlanarMath.SegmentIntersectsPolygonInterior(new XYZ(1, 5, 0), new XYZ(9, 5, 0), withHole));
+    }
 }

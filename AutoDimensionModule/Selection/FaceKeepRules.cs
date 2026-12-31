@@ -422,19 +422,27 @@ internal static class FaceKeepRules
         return true;
     }
 
+    internal enum ComparisonBasis { Score, Shift, Perimeter }
+
     internal readonly record struct WitnessPriority(FaceRank Rank, double Score);
 
-    internal readonly record struct WitnessComparison(WitnessPriority First, WitnessPriority Second, int Result, bool UsedShift);
+    internal readonly record struct WitnessComparison(WitnessPriority First, WitnessPriority Second, int Result, ComparisonBasis Basis);
 
     // Result > 0 — первая грань, < 0 — вторая, 0 — равенство.
     internal static WitnessComparison CompareWitnessPriority(ChainFact first, int a, ChainFact second, int b)
     {
         WitnessPriority left = WitnessScore(first, a);
         WitnessPriority right = WitnessScore(second, b);
+        if (first.IsPerimeter != second.IsPerimeter)
+        {
+            return new(left, right, first.IsPerimeter ? 1 : -1, ComparisonBasis.Perimeter);
+        }
+
         double diff = left.Score - right.Score;
         bool useShift = diff == 0 || Math.Abs(diff) < DimensionThresholds.DimLineScoreTieShare;
         int result = useShift ? first.ShiftScore.CompareTo(second.ShiftScore) : left.Score.CompareTo(right.Score);
-        return new(left, right, result, useShift);
+        ComparisonBasis basis = useShift ? ComparisonBasis.Shift : ComparisonBasis.Score;
+        return new(left, right, result, basis);
     }
 
     internal static WitnessPriority WitnessScore(ChainFact chain, int index)

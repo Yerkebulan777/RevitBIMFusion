@@ -1,6 +1,7 @@
 using AutoDimensionModule.Journal;
 using AutoDimensionModule.Lines;
 using AutoDimensionModule.Planning;
+using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Selection;
 using AutoDimensionModule.Settings;
 using AutoDimensionModule.Walls;
@@ -11,7 +12,7 @@ namespace AutoDimensionModule.Merging;
 // Final collinear merge: the last merge of line placement (DimStep.Planning). Joins surviving collinear lines on the axis of the winner.
 internal static class FinalCollinearMerge
 {
-    internal static DimLine? BuildLine(DimLine left, DimLine right, AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls)
+    internal static DimLine? BuildLine(DimLine left, DimLine right, AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, IReadOnlyDictionary<long, RoomOutline>? roomOutlines = null)
     {
         MergeFrame pair = MergeFrame.Create(left, right);
         if (!pair.HaveSameShiftWithinGap(DimensionThresholds.MergeMaxPerpMm)
@@ -21,7 +22,7 @@ internal static class FinalCollinearMerge
             return null;
         }
 
-        return RoomMergePair.BuildPlanLine(pair, axis, walls);
+        return RoomMergePair.BuildPlanLine(pair, axis, walls, roomOutlines: roomOutlines);
     }
 
     internal static RunLines Run(DimensionRunContext context, RunLines input, IReadOnlyList<PlanWallAxes.Axis> clearance)
@@ -76,7 +77,7 @@ internal static class FinalCollinearMerge
             MergeFrame frame = MergeFrame.Create(left, right);
             // The merged line takes the axis of the winner (the longer line); no 250 mm step rule.
             AxisSpan span = frame.CreateSpanAtOffset(frame.Frame.PerpOffset);
-            if (BuildLine(left, right, span, context.Scoring.GapWalls) is not DimLine joined)
+            if (BuildLine(left, right, span, context.Scoring.GapWalls, context.Scoring.RoomOutlines) is not DimLine joined)
             {
                 return null;
             }

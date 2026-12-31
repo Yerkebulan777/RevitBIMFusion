@@ -1,6 +1,7 @@
 using Autodesk.Revit.DB;
 using AutoDimensionModule.Journal;
 using AutoDimensionModule.Lines;
+using AutoDimensionModule.Rooms;
 using AutoDimensionModule.Selection;
 using AutoDimensionModule.Settings;
 using AutoDimensionModule.Walls;
@@ -215,20 +216,34 @@ internal static class RoomMergePair
     }
 
     // The winner keeps its own axis (stretched to cover a shorter loser); everything taken moves over as adopted ids.
-    internal static DimLine AbsorbLineData(DimLine won, DimLine lost)
+    internal static DimLine AbsorbLineData(DimLine won, DimLine lost, IReadOnlyDictionary<long, RoomOutline>? roomOutlines = null)
     {
         if (won.Length < lost.Length)
         {
             won = won.ExtendToCover(lost);
         }
 
+        IReadOnlyList<RoomRef> rooms = DimLine.DistinctRooms(
+        [
+            .. won.Rooms,
+            .. DimLine.FilterRoomsForSpan(DimLine.DistinctRooms(lost.Rooms), won.Span, roomOutlines, keepWhenEmpty: false),
+        ]);
+        IReadOnlyList<RoomRef> entered = DimLine.DistinctRooms(
+        [
+            .. won.EnteredRooms,
+            .. DimLine.FilterRoomsForSpan(
+                DimLine.DistinctRooms(lost.EnteredRooms.Where(room => !rooms.Any(kept => kept.Id == room.Id))),
+                won.Span, roomOutlines, keepWhenEmpty: false),
+        ]);
         DimLine taken = won with
         {
+            IsPerimeter = won.IsPerimeter || lost.IsPerimeter,
             OpposingParents = won.MergeOpposingParents(lost),
-            Rooms = DimLine.UnionRooms(won, lost),
-            EnteredRooms = DimLine.UnionEnteredRooms(won, lost),
+            Rooms = rooms,
+            EnteredRooms = entered,
             RoomlessSpans = [.. won.RetainedRoomlessSpans(), .. lost.RetainedRoomlessSpans()],
             DimensionElementIds = DimLine.UnionDimensionElementIds([won, lost]),
+            Score = null,
         };
         taken = taken.WithAdopted(
             lost.BoundaryElementIds,
@@ -244,7 +259,7 @@ internal static class RoomMergePair
         DimLine? joined = null;
         if (miss is null)
         {
-            joined = context.PrepareAndScoreLine(AbsorbLineData(won, lost));
+            joined = context.PrepareAndScoreLine(AbsorbLineData(won, lost, context.RoomOutlines));
             miss = GetMeasuredSegmentRejection(joined, context.Own);
         }
 
@@ -1064,8 +1079,8 @@ internal static class RoomMergePair
         return line.IsPerimeter ? bare.WithWallAxis(walls) : bare;
     }
 
-    internal static DimLine BuildPlanLine(MergeFrame pair, AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, bool preserveAxis = false)
-        => WithPerimeterWallAxes(BuildMergedLine(pair, axis, preserveAxis), walls);
+    internal static DimLine BuildPlanLine(MergeFrame pair, AxisSpan axis, IReadOnlyList<PlanWallAxes.Axis> walls, bool preserveAxis = false, IReadOnlyDictionary<long, RoomOutline>? roomOutlines = null)
+        => WithPerimeterWallAxes(BuildMergedLine(pair, axis, preserveAxis, roomOutlines), walls);
 
     internal static AxisSpan ChooseSmallRoomNormal(
         MergeFrame pair, AxisSpan winnerAxis, IGapObstacles obstacles, IReadOnlyList<DimLine> neighbours)
@@ -1089,7 +1104,7 @@ internal static class RoomMergePair
         };
     }
 
-    internal static DimLine BuildMergedLine(MergeFrame pair, AxisSpan target, bool preserveAxis = false)
+    internal static DimLine BuildMergedLine(MergeFrame pair, AxisSpan target, bool preserveAxis = false, IReadOnlyDictionary<long, RoomOutline>? roomOutlines = null)
     {
         DimLine frame = pair.Frame;
         DimLine item = pair.Item;
@@ -1105,14 +1120,21 @@ internal static class RoomMergePair
             adopted.Remove(ElementIdHelper.GetRaw(id));
         }
 
-        return new DimLine(span.Direction, span.ShiftNormal, span.AlongMin, span.AlongMax, span.PerpOffset, DimLine.UnionRooms(frame, item))
+        bool isPerimeter = frame.IsPerimeter || item.IsPerimeter;
+        IReadOnlyList<RoomRef> rooms = DimLine.FilterRoomsForSpan(
+            DimLine.UnionRooms(frame, item), span, roomOutlines, keepWhenEmpty: !isPerimeter);
+        IReadOnlyList<RoomRef> entered = DimLine.FilterRoomsForSpan(
+            DimLine.UnionEnteredRooms(frame, item), span, roomOutlines, keepWhenEmpty: false);
+
+        return new DimLine(span.Direction, span.ShiftNormal, span.AlongMin, span.AlongMax, span.PerpOffset, rooms)
         {
+            IsPerimeter = isPerimeter,
             Weight = weight,
             HostId = hostId,
             WeightWhy = why,
             BuildingCenter = frame.BuildingCenter ?? item.BuildingCenter,
             ElementWeights = votes,
-            EnteredRooms = DimLine.UnionEnteredRooms(frame, item),
+            EnteredRooms = entered,
             RoomlessSpans = [.. frame.RetainedRoomlessSpans(), .. item.RetainedRoomlessSpans()],
             DimensionElementIds = DimLine.UnionDimensionElementIds(lines),
             OpposingParents = frame.MergeOpposingParents(item),

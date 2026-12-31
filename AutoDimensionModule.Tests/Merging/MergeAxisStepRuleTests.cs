@@ -242,7 +242,7 @@ public sealed class MergeAxisStepRuleTests
         PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(1000), 0), XYZ.BasisX, Mm(4000), 0, 1);
         DimLine first = Line(1, 0, length: 900) with { Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
         // The second line contributes no room bonus.
-        DimLine second = Line(2, 0, length: 900) with { Rooms = [], AlongMin = Mm(1800), AlongMax = Mm(2700), Weight = BoundaryWeight.Insulation, ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };
+        DimLine second = Line(2, 0, length: 900) with { Rooms = [], IsPerimeter = true, AlongMin = Mm(1800), AlongMax = Mm(2700), Weight = BoundaryWeight.Insulation, ReferenceFaces = [new FaceKey(2, 0, 0, 0)] };
         var context = Context(new DimensionReferenceCounter(), [], [ownWall]);
 
         DimLine merged = Assert.Single(RoomLineMerger.MergeAcrossRooms([first, second], context));
@@ -322,6 +322,7 @@ public sealed class MergeAxisStepRuleTests
             DimLine worseParent = Line(2, 40, length: 900) with
             {
                 Rooms = [],
+                IsPerimeter = true,
                 AlongMin = Mm(1400),
                 AlongMax = Mm(2300),
                 Weight = BoundaryWeight.Auxiliary,
@@ -361,10 +362,11 @@ public sealed class MergeAxisStepRuleTests
         ];
         PlanWallAxes.Axis ownWall = new(new XYZ(0, Mm(1100), 0), XYZ.BasisX, Mm(5000), 0, 1);
         // The second line contributes no room bonus.
-        DimLine bestParent = Line(1, 0, length: 900) with { Rooms = [], Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
+        DimLine bestParent = Line(1, 0, length: 900) with { Rooms = [], IsPerimeter = true, Weight = BoundaryWeight.Brickwork, ReferenceFaces = [new FaceKey(1, 0, 0, 0)] };
         DimLine worseParent = Line(2, 1000, length: 900) with
         {
             Rooms = [],
+            IsPerimeter = true,
             AlongMin = Mm(1800),
             AlongMax = Mm(2700),
             Weight = BoundaryWeight.Insulation,

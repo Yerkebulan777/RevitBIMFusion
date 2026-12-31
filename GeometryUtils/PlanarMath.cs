@@ -162,6 +162,95 @@ public static class PlanarMath
         return inside;
     }
 
+    public static bool SegmentIntersectsPolygonInterior(XYZ start, XYZ end, IReadOnlyList<IReadOnlyList<XYZ>> loops)
+    {
+        const double BoundaryTolerance = 1e-6;
+        const double ParallelEpsilon = 1e-12;
+        const double ParameterEpsilon = 1e-9;
+
+        XYZ segmentVector = new(end.X - start.X, end.Y - start.Y, 0);
+        XYZ midpoint = new((start.X + end.X) * 0.5, (start.Y + end.Y) * 0.5, start.Z);
+        if (IsStrictlyInside(midpoint))
+        {
+            return true;
+        }
+
+        var splits = new List<double> { 0.0, 1.0 };
+        foreach (IReadOnlyList<XYZ> loop in loops)
+        {
+            if (loop.Count < 3)
+            {
+                continue;
+            }
+
+            for (int i = 0; i < loop.Count; i++)
+            {
+                XYZ edgeStart = loop[i];
+                XYZ edgeEnd = loop[(i + 1) % loop.Count];
+                XYZ edgeVector = new(edgeEnd.X - edgeStart.X, edgeEnd.Y - edgeStart.Y, 0);
+                double cross = CrossZ(segmentVector, edgeVector);
+                if (Math.Abs(cross) <= ParallelEpsilon)
+                {
+                    continue;
+                }
+
+                XYZ delta = new(edgeStart.X - start.X, edgeStart.Y - start.Y, 0);
+                double segmentParameter = CrossZ(delta, edgeVector) / cross;
+                double edgeParameter = CrossZ(delta, segmentVector) / cross;
+                if (segmentParameter > ParameterEpsilon && segmentParameter < 1 - ParameterEpsilon
+                    && edgeParameter >= -ParameterEpsilon && edgeParameter <= 1 + ParameterEpsilon)
+                {
+                    splits.Add(segmentParameter);
+                }
+            }
+        }
+
+        splits.Sort();
+        for (int i = 0; i < splits.Count - 1; i++)
+        {
+            if (splits[i + 1] - splits[i] <= ParameterEpsilon)
+            {
+                continue;
+            }
+
+            double subMidParameter = (splits[i] + splits[i + 1]) * 0.5;
+            XYZ subMidpoint = new(start.X + (segmentVector.X * subMidParameter), start.Y + (segmentVector.Y * subMidParameter), start.Z);
+            if (IsStrictlyInside(subMidpoint))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        bool IsStrictlyInside(XYZ point)
+            => IsPointInsidePolygon(point, loops)
+                && !IsPointNearPolygonBoundary(point, loops, BoundaryTolerance);
+    }
+
+    private static bool IsPointNearPolygonBoundary(XYZ point, IReadOnlyList<IReadOnlyList<XYZ>> loops, double tolerance)
+    {
+        foreach (IReadOnlyList<XYZ> loop in loops)
+        {
+            if (loop.Count < 3)
+            {
+                continue;
+            }
+
+            for (int i = 0; i < loop.Count; i++)
+            {
+                XYZ edgeStart = loop[i];
+                XYZ edgeEnd = loop[(i + 1) % loop.Count];
+                if (DistanceToSegment(point, edgeStart, edgeEnd) <= tolerance)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     public static bool IsWithinSegmentBand(double parameter, double length, double maxExtension) =>
         parameter >= -maxExtension && parameter <= length + maxExtension;
 

@@ -380,7 +380,7 @@ public class DimLineScoreTests
     {
         RoomRef small = new(new ElementId(1), SquareIsoFtSq(1.5));
         DimLine room = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [small]);
-        DimLine outside = room with { Rooms = [] };
+        DimLine outside = room with { Rooms = [], IsPerimeter = true };
         DimLine merged = FinalCollinearMerge.BuildLine(room, outside, room.Span, [])!;
         Assert.Equal(0, merged.WithScore([], 0).Score!.Value.Area, 9);
 
@@ -396,7 +396,7 @@ public class DimLineScoreTests
     {
         RoomRef small = new(new ElementId(1), SquareIsoFtSq(1.5));
         DimLine room = new(XYZ.BasisX, XYZ.BasisY, 0, 10, 0, [small]);
-        DimLine outside = room with { AlongMin = 10, AlongMax = 20, Rooms = [] };
+        DimLine outside = room with { AlongMin = 10, AlongMax = 20, Rooms = [], IsPerimeter = true };
         DimLine joined = FinalCollinearMerge.BuildLine(room, outside, room.Span with { AlongMax = 20 }, [])!;
 
         Assert.Equal(0, joined.WithScore([], 0).Score!.Value.Area, 9);

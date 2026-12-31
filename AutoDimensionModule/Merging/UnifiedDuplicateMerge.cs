@@ -291,6 +291,10 @@ internal static class UnifiedDuplicateMerge
 
             var (index, shorter, order, longer) = first.Length < second.Length
                 ? (i, left, first, right) : (j, right, second, left);
+            if (shorter.IsPerimeter && !longer.IsPerimeter)
+            {
+                return false;
+            }
             LogOnce($"#{shorter.TraceId} dropped: fully covered by #{longer.TraceId}");
             ApplySegmentRemoval(index, shorter, [.. order], longer);
             return true;
@@ -361,13 +365,16 @@ internal static class UnifiedDuplicateMerge
 
                     string CompareFace(FaceKeepRules.WitnessComparison pairResult)
                     {
-                        var (first, second, result, usedShift) = pairResult;
+                        var (first, second, result, basis) = pairResult;
                         string sign = result > 0 ? ">" : result < 0 ? "<" : "=";
-                        string shift = usedShift
-                            ? FormattableString.Invariant($" shift {line.ShiftScore:0.##}{sign}{other.ShiftScore:0.##}")
-                            : "";
-                        string separator = usedShift ? "/" : sign;
-                        return FormattableString.Invariant($"{first.Rank}({first.Score:0.##}){separator}{second.Rank}({second.Score:0.##}){shift}");
+                        string reason = basis switch
+                        {
+                            FaceKeepRules.ComparisonBasis.Perimeter => " perimeter",
+                            FaceKeepRules.ComparisonBasis.Shift => FormattableString.Invariant($" shift {line.ShiftScore:0.##}{sign}{other.ShiftScore:0.##}"),
+                            _ => "",
+                        };
+                        string separator = basis == FaceKeepRules.ComparisonBasis.Score ? sign : "/";
+                        return FormattableString.Invariant($"{first.Rank}({first.Score:0.##}){separator}{second.Rank}({second.Score:0.##}){reason}");
                     }
                 }
 

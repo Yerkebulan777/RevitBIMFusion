@@ -394,6 +394,7 @@ internal static class PerimeterContour
             span.PerpOffset,
             [])
         {
+            IsPerimeter = true,
             Weight = BoundaryWeight.Auxiliary,
             HostId = source,
             Adopted = adopted,

@@ -44,11 +44,11 @@ internal static class RoomLineReach
 
     private readonly record struct EndRay(AxisSpan Line, double Along, XYZ Direction);
 
-    internal static (DimLine Line, IReadOnlyList<RoomRef> Entered) WithEnteredRooms(DimLine line, DimLine moved, IReadOnlyList<RoomOutline> outlines)
+    internal static (DimLine Line, IReadOnlyList<RoomRef> Entered) WithEnteredRooms(DimLine line, DimLine moved, IReadOnlyCollection<RoomOutline> outlines)
     {
         bool minExtended = moved.AlongMin < line.AlongMin;
         bool maxExtended = moved.AlongMax > line.AlongMax;
-        if ((!minExtended && !maxExtended) || line.Rooms.Count == 0 || outlines.Count == 0)
+        if ((!minExtended && !maxExtended) || line.IsPerimeter || line.Rooms.Count == 0 || outlines.Count == 0)
         {
             return (moved, []);
         }

@@ -42,6 +42,7 @@ internal static partial class RoomOffsetLineBuilder
             span.PerpOffset,
             [roomRef])
         {
+            IsPerimeter = false,
             TraceId = traceIds.Allocate(),
         };
     }

@@ -88,7 +88,7 @@ public sealed class WeightedCollinearMergeTests : IDisposable
     [InlineData(1500, -1, 1)]
     [InlineData(1501, -1, 2)]
     public void LinesWithoutRoomsUseSameUnifiedLimit(double offsetMm, int normal, int count)
-        => Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { Rooms = [] }, Line(2, BoundaryWeight.Brickwork, offsetMm, normal) with { Rooms = [] }).Count);
+        => Assert.Equal(count, Merge(Line(1, BoundaryWeight.Brickwork) with { Rooms = [], IsPerimeter = true }, Line(2, BoundaryWeight.Brickwork, offsetMm, normal) with { Rooms = [], IsPerimeter = true }).Count);
 
     [Theory]
     [InlineData(30, 2)]

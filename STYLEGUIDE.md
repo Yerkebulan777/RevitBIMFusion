@@ -154,22 +154,17 @@ void Export(                                                    // ✗
 
 ### Count limits and parameter objects
 
-Apply in order:
-
-1. More than 5 parameters: extract a `record`. Hard limit.
-2. More than 3 parameters, and any is a dictionary or a long tuple (3+ elements, or >~80 characters): extract a `record` even when the total is ≤5.
-3. Otherwise up to 5 simple parameters inline, on one line.
+- Prefer up to 5 parameters; **≤ 7 is the hard limit**. Above 7, extract a `record`.
+- With more than 3 parameters, extract a `record` if any is a dictionary or a long tuple (3+ elements or >~80 characters).
 
 ```csharp
-// ✗ 6 parameters
-void Process(string path, bool color, int dpi, bool overwrite, string format, bool addBookmarks) { }
+// ✗ 8 parameters
+void Process(string path, bool color, int dpi, bool overwrite, string format, bool addBookmarks, bool embedFonts, string author) { }
 
 // ✓
 void Process(string path, ExportOptions options) { }
-public record ExportOptions(bool Color, int Dpi, bool Overwrite, string Format, bool AddBookmarks);
+public record ExportOptions(bool Color, int Dpi, bool Overwrite, string Format, bool AddBookmarks, bool EmbedFonts, string Author);
 ```
-
-Prefer `record` for parameter objects.
 
 ### DTO instead of sidecar tuples
 

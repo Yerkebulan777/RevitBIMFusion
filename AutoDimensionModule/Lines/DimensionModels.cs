@@ -119,7 +119,7 @@ internal sealed record DimLine(
     internal bool MeetsMinimumLength => Weight != BoundaryWeight.Invisible
         && UnitManager.FootToWholeMm(Length) >= Weight.GetMinLengthMm();
 
-    internal bool IsPerimeter => Rooms.Count == 0;
+    internal bool IsPerimeter { get; init; } = Rooms.Count == 0;
 
     internal IReadOnlyList<AxisSpan> RoomlessSpans { get; init; } = [];
 
@@ -359,7 +359,7 @@ internal sealed record DimLine(
 
     internal IEnumerable<AxisSpan> RetainedRoomlessSpans()
     {
-        if (IsPerimeter)
+        if (Rooms.Count == 0)
         {
             yield return Span;
             yield break;
@@ -405,6 +405,18 @@ internal sealed record DimLine(
     internal static List<RoomRef> UnionEnteredRooms(DimLine left, DimLine right)
         => DistinctRooms(left.EnteredRooms.Concat(right.EnteredRooms));
 
+    internal static IReadOnlyList<RoomRef> FilterRoomsForSpan(
+        IReadOnlyList<RoomRef> rooms, AxisSpan span, IReadOnlyDictionary<long, RoomOutline>? outlines, bool keepWhenEmpty)
+    {
+        if (outlines is null || outlines.Count == 0 || rooms.Count == 0)
+        {
+            return rooms;
+        }
+
+        List<RoomRef> kept = [.. rooms.Where(room => !outlines.TryGetValue(ElementIdHelper.GetRaw(room.Id), out RoomOutline? outline) || outline.Intersects(span))];
+        return kept.Count == 0 && keepWhenEmpty ? rooms : kept;
+    }
+
     internal static int CompareShiftDirection(DimLine line, DimLine sibling)
         => sibling.ShiftScore.CompareTo(line.ShiftScore);
 
@@ -419,7 +431,7 @@ internal sealed record DimLine(
         return Math.Abs(value) < SegmentMergePredicate.AlmostEqualTolerance ? 0 : Math.Sign(value);
     }
 
-    private static List<RoomRef> DistinctRooms(IEnumerable<RoomRef> rooms)
+    internal static List<RoomRef> DistinctRooms(IEnumerable<RoomRef> rooms)
     {
         var seen = new HashSet<long>();
         return [.. rooms.Where(room => seen.Add(ElementIdHelper.GetRaw(room.Id)))];

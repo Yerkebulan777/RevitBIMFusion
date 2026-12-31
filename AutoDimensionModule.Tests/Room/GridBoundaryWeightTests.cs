@@ -91,6 +91,7 @@ public class GridBoundaryWeightTests
         DimLine perimeter = RoomLine(BoundaryWeight.RoomHole) with
         {
             Rooms = [],
+            IsPerimeter = true,
             OwnBoundaryElementIds = [],
             ElementWeights = new Dictionary<long, BoundaryWeightVote>(),
             HostId = 0,
@@ -112,7 +113,7 @@ public class GridBoundaryWeightTests
         var hostId = new ElementId(42);
         view.Document.Elements[gridId] = new Grid();
         view.Document.Elements[hostId] = new Element();
-        DimLine perimeter = RoomLine(BoundaryWeight.RoomHole) with { Rooms = [], OwnBoundaryElementIds = [], ElementWeights = new Dictionary<long, BoundaryWeightVote>() };
+        DimLine perimeter = RoomLine(BoundaryWeight.RoomHole) with { Rooms = [], IsPerimeter = true, OwnBoundaryElementIds = [], ElementWeights = new Dictionary<long, BoundaryWeightVote>() };
         DimLine adopted = perimeter.WithAdopted([gridId, hostId], "contour");
 
         DimLine refreshed = adopted.WithBoundaryWeight(view);

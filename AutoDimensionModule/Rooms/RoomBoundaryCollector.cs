@@ -196,7 +196,7 @@ internal static class RoomBoundaryCollector
 
         if (loopBuffers.Count > 0 && loopBuffers[outerIndex].Polygon.Count >= 3)
         {
-            state.Context.RoomOutlines.Add(new RoomOutline(roomRef, loopBuffers[outerIndex].Polygon));
+            state.Context.RoomOutlines[ElementIdHelper.GetRaw(roomRef.Id)] = new RoomOutline(roomRef, polygonLoops);
         }
 
         return new RoomShape(room, roomRef, loopBuffers, outerIndex);

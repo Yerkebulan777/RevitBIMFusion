@@ -305,7 +305,7 @@ public sealed class UnifiedDuplicateMergeTests
         Assert.Equal(FaceKeepRules.FaceRank.End, FaceKeepRules.FacePriority(f1, 5));
 
         var comparison = FaceKeepRules.CompareWitnessPriority(f1, 1, f2, 0);
-        Assert.False(comparison.UsedShift);
+        Assert.Equal(FaceKeepRules.ComparisonBasis.Score, comparison.Basis);
         Assert.Equal(-1, comparison.Result);
         Assert.Equal(FaceKeepRules.FaceRank.WallEnd, comparison.First.Rank);
         Assert.Equal(FaceKeepRules.FaceRank.Cross, comparison.Second.Rank);
@@ -320,7 +320,7 @@ public sealed class UnifiedDuplicateMergeTests
         {
             DimensionThresholds.DimLineScoreTieShare = 0;
             var tie = FaceKeepRules.CompareWitnessPriority(f1, 4, f2, 2);
-            Assert.True(tie.UsedShift);
+            Assert.Equal(FaceKeepRules.ComparisonBasis.Shift, tie.Basis);
             Assert.Equal(1, tie.Result);
         }
         finally
@@ -885,6 +885,7 @@ public sealed class UnifiedDuplicateMergeTests
         DimLine auxPerimeter = Chain(context, 1, 5000, [0, 3000, 6000], ["P1", "P2", "P3"], [501, 502, 503], BoundaryWeight.Auxiliary) with
         {
             Rooms = [],
+            IsPerimeter = true,
         };
 
         RunLines result = UnifiedDuplicateMerge.Resolve(
@@ -949,7 +950,7 @@ public sealed class UnifiedDuplicateMergeTests
             ElementIds = [.. hosts],
         };
 
-    private static DimensionRunContext CreateContext(IReadOnlyList<PlanWallAxes.Axis> own)
+    internal static DimensionRunContext CreateContext(IReadOnlyList<PlanWallAxes.Axis> own)
     {
         DimLineContext scoring = Context(new DimensionReferenceCounter(), own: own);
         var type = new DimensionType(new ElementId(1), 0.003, 1);
@@ -967,7 +968,7 @@ public sealed class UnifiedDuplicateMergeTests
         BoundaryWeight weight)
         => Chain(context, wall, offset, [start, end], keys, hosts, weight);
 
-    private static DimLine Chain(
+    internal static DimLine Chain(
         DimensionRunContext context,
         int wall,
         double offset,
